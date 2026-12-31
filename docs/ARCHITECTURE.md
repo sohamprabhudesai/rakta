@@ -25,7 +25,7 @@ rakta/
   engine/          the speech process and its message format
   store/           reads and writes the history files
   native/asr/      Blood bindings to tinyasr.h and tinylid.h
-  native/mac/      Objective-C: keys, microphone, insertion, screen settings, downloads
+  native/mac/      Objective-C: keys, microphone, insertion, screen settings, menu bar, downloads
   android/         Kotlin shell and Gradle project
   scripts/  tests/  docs/  design/
 ```
@@ -41,6 +41,15 @@ rakta/
 | Scribe | Runs TinyASR, saves the text, inserts it and records what happened |
 
 They talk through channels. While you speak, Scribe sends Main the words that settled and the ones that may still change, numbered by dictation so late words never show in the next one. Words are never printed or logged. The text is saved and goes in as soon as it is ready, without waiting for a frame: Rules is a thread of its own for this reason. Scribe keeps the audio until it has the words, so if TinyASR fails during a recording, the whole recording is recognised once more. Task 1.2 moves TinyASR to its own process.
+
+## The Mac app
+
+`scripts/build-app.sh` puts the program, the speech models and the icons in `build/Rakta.app`. [MAC-APP.md](MAC-APP.md) covers installing, signing and permissions.
+
+- **Models** are looked for in the app, then in `~/Library/Application Support/Rakta/models/`. A build run from the repository uses its `models/` folder first.
+- **One copy.** Rakta holds a lock on `running.lock` in its folder while it runs. A second copy says so and closes.
+- **Problems** show in the menu bar: a `!` beside the icon, the reason at the top of the menu, and a shortcut to System Settings when a permission is missing. If Rakta cannot start, an alert says why.
+- **Open at Login** is off until it is chosen in the menu. macOS keeps the setting.
 
 ## Dictation states
 

@@ -96,10 +96,10 @@ priv fn hear(mic: rakta.mic.MicHandle, mut meter: rakta.mic.Meter, jobs: std.syn
     }
 }
 
-pub fn write_down(root: str, jobs: std.sync.Channel<Job>, events: std.sync.Channel<Heard>, news: std.sync.Channel<News>) needs { rakta.asr.TinyAsr, rakta.core.Desktop, std.sys.Fs, std.sys.Clock } {
+pub fn write_down(root: str, models: str, jobs: std.sync.Channel<Job>, events: std.sync.Channel<Heard>, news: std.sync.Channel<News>) needs { rakta.asr.TinyAsr, rakta.core.Desktop, std.sys.Fs, std.sys.Clock } {
     let keeper = Keeper.new(root)
     keeper.open() catch { std.sys.IoError { .. } => { let _ = news.send(.Failed { reason: "The history folder could not be opened. Words are inserted only once they can be saved." }) } }
-    let asr = try { rakta.asr.Asr.load("models/en-ru-uk.tzf", "models/silero_vad.onnx")? } catch {
+    let asr = try { rakta.asr.Asr.load("$models/en-ru-uk.tzf", "$models/silero_vad.onnx")? } catch {
         rakta.asr.Failure { reason } => {
             let _ = news.send(.NoModel { reason })
             return

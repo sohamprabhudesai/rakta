@@ -28,7 +28,8 @@ Create these in task 0.1 and keep them working:
 - `scripts/check.sh`: checks and tests everything
 - `scripts/build-tinyasr.sh`: builds the speech library
 - `scripts/get-models.sh`: downloads and verifies models
-- `scripts/run-mac.sh`: builds and opens the Mac app
+- `scripts/run-mac.sh`: builds the Mac app and runs it from the terminal
+- `scripts/build-app.sh`: builds `build/Rakta.app`
 
 ## Decisions already made
 

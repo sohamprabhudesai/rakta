@@ -1,0 +1,20 @@
+namespace rakta.menu
+
+pub extern service MenuLib {
+    fn open(icon: [u8], can_open_at_login: bool) -> bool = "rk_menu_open"
+    fn show(text: [u8], problem: bool, pane: u32) -> () = "rk_menu_show"
+    fn alert(title: [u8], text: [u8]) -> () = "rk_menu_alert"
+    fn close() -> () = "rk_menu_close"
+}
+
+@derive(Copy, Eq)
+pub enum Pane { None, Microphone, Accessibility }
+
+pub fn open(icon: str, can_open_at_login: bool) -> bool needs { MenuLib } { MenuLib.open(std.bytes.of_str(icon), can_open_at_login) }
+
+pub fn show(line: str, problem: bool, pane: Pane) needs { MenuLib } {
+    let number: u32 = match pane { .None => 0, .Microphone => 1, .Accessibility => 2 }
+    MenuLib.show(std.bytes.of_str(line), problem, number)
+}
+
+pub fn alert(title: str, text: str) needs { MenuLib } { MenuLib.alert(std.bytes.of_str(title), std.bytes.of_str(text)) }

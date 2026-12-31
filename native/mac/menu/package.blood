@@ -1,0 +1,13 @@
+Package {
+    name: "rakta.menu"
+    version: "0.0.0"
+    caps: []
+    ffi: Ffi {
+        symbols: ["rk_menu_*"]
+        macos: Link {
+            c_sources: ["rk_menu.m"]
+            c_flags: ["-fobjc-arc", "-Wall", "-Wextra", "-Werror", "-O2"]
+            frameworks: ["AppKit", "ServiceManagement"]
+        }
+    }
+}

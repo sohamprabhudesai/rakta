@@ -4,7 +4,7 @@ A private dictation app for Mac, then Android, written in Blood.
 
 Hold Fn, speak, let go, and the words appear in the app you are using. Speech is recognised on your device.
 
-> **Status: early development.** There is nothing to install yet. The current work is [stage 0](https://github.com/sohamprabhudesai/rakta/milestone/1), which tests the riskiest parts on real devices.
+> **Status: early development.** There is no download yet, but you can [build the Mac app](docs/MAC-APP.md). The current work is [stage 0](https://github.com/sohamprabhudesai/rakta/milestone/1), which tests the riskiest parts on real devices.
 
 ![Design for the Rakta home window](design/screens/Main.png)
 
