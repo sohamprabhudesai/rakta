@@ -1,9 +1,9 @@
 /// The overlay as a plain, still red pill. The real blob is task 1.4.
 namespace rakta.pill
 
-// The "listening" shape and skin in design/blob.json, in points.
-priv const BODY_W: f32 = 224.0
-priv const BODY_H: f32 = 84.0
+// The "ready" shape and skin in design/blob.json, in points.
+priv const BODY_W: f32 = 60.0
+priv const BODY_H: f32 = 22.0
 priv const SKIN: f32 = 9.0
 priv const LINE_W: f32 = 1.5
 /// The gap below the pill: the largest space in design/tokens.json.
