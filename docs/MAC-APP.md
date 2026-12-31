@@ -6,6 +6,12 @@ scripts/build-app.sh
 
 This builds `build/Rakta.app` for this Mac and prints the commands that install or update it. The app has no Dock icon: look for र in the menu bar.
 
+## Speech packs
+
+Choose Speech Pack or Letters for Hindi in the menu. The change is remembered and starts within a few seconds, or after the next dictation if one is in progress.
+
+The script puts the English pack, the pack you last chose and any other pack already in `models/` in the app. If you choose a pack the app does not have, Rakta says so and stays open. Choose another one, or build and update the app: the script then downloads and adds the pack you chose.
+
 ## Updating
 
 Rakta has no signing certificate for now. That is the current choice, and it means allowing Microphone and Accessibility again after each update:

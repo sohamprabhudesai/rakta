@@ -4,22 +4,47 @@
 #import <ServiceManagement/ServiceManagement.h>
 
 static const CGFloat ICON_PT = 18;
+static int32_t picked[RK_MENU_GROUPS] = {-1, -1};
 
 static NSString *string_of(const uint8_t *text, size_t len) {
     NSString *string = [[NSString alloc] initWithBytes:text length:len encoding:NSUTF8StringEncoding];
     return string ? string : @"";
 }
 
+@interface RkNote : NSObject
+@property(nonatomic) NSAlert *box;
+@end
+
+static RkNote *note;
+
+@implementation RkNote
+- (void)close:(id)sender {
+    (void)sender;
+    [self.box.window orderOut:nil];
+    if (note == self) note = nil;
+}
+@end
+
 static void alert(NSString *title, NSString *text) {
     [NSApplication sharedApplication];
     if (NSApp.activationPolicy == NSApplicationActivationPolicyProhibited) {
         [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
     }
+    [note close:nil];
+    RkNote *next = [[RkNote alloc] init];
+    next.box = [[NSAlert alloc] init];
+    next.box.messageText = title;
+    next.box.informativeText = text;
+    NSButton *button = [next.box addButtonWithTitle:@"OK"];
+    button.target = next;
+    button.action = @selector(close:);
+    [next.box layout];
+    note = next;
+    NSWindow *window = next.box.window;
+    window.level = NSModalPanelWindowLevel;
+    [window center];
     [NSApp activateIgnoringOtherApps:YES];
-    NSAlert *box = [[NSAlert alloc] init];
-    box.messageText = title;
-    box.informativeText = text;
-    [box runModal];
+    [window makeKeyAndOrderFront:nil];
 }
 
 @interface RkMenu : NSObject <NSMenuDelegate>
@@ -27,6 +52,8 @@ static void alert(NSString *title, NSString *text) {
 @property(nonatomic) NSMenuItem *status;
 @property(nonatomic) NSMenuItem *settings;
 @property(nonatomic) NSMenuItem *login;
+@property(nonatomic) NSMenuItem *tail;
+@property(nonatomic) NSMutableArray<NSMenu *> *groups;
 @property(nonatomic) uint32_t pane;
 @end
 
@@ -50,6 +77,11 @@ static void alert(NSString *title, NSString *text) {
     NSString *name = self.pane == RK_MENU_MICROPHONE ? @"Privacy_Microphone" : @"Privacy_Accessibility";
     NSString *link = [@"x-apple.systempreferences:com.apple.preference.security?" stringByAppendingString:name];
     [NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:link]];
+}
+
+- (void)pick:(NSMenuItem *)sender {
+    NSUInteger group = [self.groups indexOfObject:sender.menu];
+    if (group < RK_MENU_GROUPS) picked[group] = (int32_t)[sender.menu indexOfItem:sender];
 }
 
 - (void)toggleLogin:(id)sender {
@@ -99,6 +131,9 @@ bool rk_menu_open(const uint8_t *icon, size_t icon_len, bool can_open_at_login) 
         owner.settings.target = owner;
         owner.settings.hidden = YES;
         [menu addItem:NSMenuItem.separatorItem];
+        owner.groups = [NSMutableArray array];
+        owner.tail = NSMenuItem.separatorItem;
+        [menu addItem:owner.tail];
         if (can_open_at_login) {
             owner.login = [menu addItemWithTitle:@"Open at Login" action:@selector(toggleLogin:) keyEquivalent:@""];
             owner.login.target = owner;
@@ -125,9 +160,61 @@ void rk_menu_show(const uint8_t *text, size_t len, bool problem, uint32_t pane) 
     }
 }
 
-void rk_menu_alert(const uint8_t *title, size_t title_len, const uint8_t *text, size_t text_len) {
+void rk_menu_offer(uint32_t group, const uint8_t *title, size_t len) {
+    @autoreleasepool {
+        if (!shown || group != shown.groups.count || group >= RK_MENU_GROUPS) return;
+        NSString *name = string_of(title, len);
+        NSMenuItem *item = [[NSMenuItem alloc] initWithTitle:name action:nil keyEquivalent:@""];
+        item.submenu = [[NSMenu alloc] initWithTitle:name];
+        [shown.groups addObject:item.submenu];
+        NSMenu *menu = shown.item.menu;
+        [menu insertItem:item atIndex:[menu indexOfItem:shown.tail]];
+    }
+}
+
+void rk_menu_choice(uint32_t group, const uint8_t *name, size_t len) {
+    @autoreleasepool {
+        if (!shown || group >= shown.groups.count) return;
+        NSMenuItem *item = [shown.groups[group] addItemWithTitle:string_of(name, len)
+                                                         action:@selector(pick:)
+                                                  keyEquivalent:@""];
+        item.target = shown;
+    }
+}
+
+void rk_menu_tick(uint32_t group, uint32_t choice, bool on) {
+    @autoreleasepool {
+        if (!shown || group >= shown.groups.count) return;
+        NSMenuItem *item = [shown.groups[group] itemAtIndex:choice];
+        item.state = on ? NSControlStateValueOn : NSControlStateValueOff;
+    }
+}
+
+int32_t rk_menu_chosen(uint32_t group) {
+    if (group >= RK_MENU_GROUPS) return -1;
+    int32_t choice = picked[group];
+    picked[group] = -1;
+    return choice;
+}
+
+void rk_menu_alert(const uint8_t *title, size_t title_len, const uint8_t *text, size_t text_len, bool wait) {
     @autoreleasepool {
         alert(string_of(title, title_len), string_of(text, text_len));
+        while (wait && note) {
+            @autoreleasepool {
+                NSEvent *event = [NSApp nextEventMatchingMask:NSEventMaskAny
+                                                    untilDate:NSDate.distantFuture
+                                                       inMode:NSDefaultRunLoopMode
+                                                      dequeue:YES];
+                if (event) [NSApp sendEvent:event];
+            }
+        }
+    }
+}
+
+void rk_menu_dismiss(void) {
+    @autoreleasepool {
+        [note close:nil];
     }
 }
 

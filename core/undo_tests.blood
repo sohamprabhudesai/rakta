@@ -1,16 +1,16 @@
 namespace rakta.core
 
 @derive(Copy, Eq)
-priv enum Kind { Direct, PasteOnly, Terminal, StuckCursor, Silent, Slow }
+priv enum Kind { Direct, PasteOnly, Terminal, StuckCursor, Silent, Slow, LineStart, HalfRead }
 
 priv const HINT: str = "Jot something down"
 
-priv struct Doc { text: str, start: u64, selected: u64, asked: Option<(u64, u64)> = .None }
+priv struct Doc { text: str, start: u64, selected: u64, asked: Option<(u64, u64)> = .None, lent: str = "" }
 
-priv struct Paper { doc: std.sync.Mutex<Doc>, held: std.sync.Atomic<i64>, front: std.sync.Atomic<u64>, deletes: std.sync.Atomic<i64> }
+priv struct Paper { doc: std.sync.Mutex<Doc>, held: std.sync.Atomic<i64>, front: std.sync.Atomic<u64>, deletes: std.sync.Atomic<i64>, looks: std.sync.Atomic<i64> }
 
 priv fn Paper.new(text: str, start: u64, selected: u64) -> Paper {
-    Paper { doc: std.sync.Mutex.new(Doc { text: text.clone(), start, selected }), held: std.sync.Atomic.new(0), front: std.sync.Atomic.new(7), deletes: std.sync.Atomic.new(0) }
+    Paper { doc: std.sync.Mutex.new(Doc { text: text.clone(), start, selected }), held: std.sync.Atomic.new(0), front: std.sync.Atomic.new(7), deletes: std.sync.Atomic.new(0), looks: std.sync.Atomic.new(0) }
 }
 
 priv fn Paper.close(move page: Paper) {
@@ -46,6 +46,13 @@ priv layer Editor(page: Paper, kind: Kind): Desktop {
             .Some(Reading { count: shown.to_i64(), start: doc.start.to_i64(), selected: doc.selected.to_i64() })
         }
     }
+    fn text_in(_field: Field, start: i64, length: i64) -> Option<str> {
+        let _ = page.looks.fetch_add(1, .SeqCst)
+        assert length <= 2
+        if kind == .Silent || (kind == .HalfRead && length == 2) { return .None }
+        page.doc.with { doc => .Some(doc.text[start.to_u64()..(start + length).to_u64()].clone()) }
+    }
+    fn starts_line(_field: Field) -> bool { kind == .LineStart }
     fn has_text(_field: Field, start: i64, text: str) -> bool {
         if kind == .Silent { return false }
         page.doc.with { doc => start.to_u64() + text.len() <= doc.text.len() && doc.text[start.to_u64()..start.to_u64() + text.len()] == text }
@@ -65,13 +72,14 @@ priv layer Editor(page: Paper, kind: Kind): Desktop {
         page.put(text)
         .Answered
     }
-    fn lend_clipboard(_text: str, mut lent: bool) -> Loan {
+    fn lend_clipboard(text: str, mut lent: bool) -> Loan {
+        page.doc.with { mut doc => doc.lent = text.clone() }
         lent = true
         Loan { id: 1 }
     }
     fn return_clipboard(_loan: Loan) -> bool { true }
     fn press_paste() -> bool {
-        page.put(WORDS)
+        page.put(page.doc.with { doc => doc.lent.clone() })
         true
     }
     fn press_delete() -> bool {
@@ -208,4 +216,54 @@ test "words are counted for the chip" {
     assert words_in("") == 0
     assert words_in("  hello ") == 1
     assert words_in("Priya, meeting Monday ko shift kar do\nplease") == 8
+}
+
+priv fn let_go_of(page: Paper, kind: Kind, landing: Landing) { provide { Editor(page, kind) } { landing.release() } }
+
+priv fn after(text: str, selected: u64, kind: Kind) -> str {
+    let page = Paper.new(text, text.len() - selected, selected)
+    if dictated(page, kind) is .Some(landing) { let_go_of(page, kind, landing) }
+    let result = text_of(page)
+    assert page.held.load(.SeqCst) == 0
+    Paper.close(move page)
+    result
+}
+
+test "a second dictation is parted from the first" {
+    for kind in [Kind.Direct, Kind.PasteOnly, Kind.HalfRead] {
+        assert after("one.", 0, kind) == "one. hello there"
+        assert after("one. ", 0, kind) == "one. hello there"
+        assert after("one.\n", 0, kind) == "one.\nhello there"
+        assert after("", 0, kind) == "hello there"
+        assert after("(", 0, kind) == "(hello there"
+    }
+}
+
+test "words that replace a selection are parted from what stands before it" {
+    assert after("one.two", 3, .Direct) == "one. hello there"
+    assert after("one two", 3, .PasteOnly) == "one hello there"
+}
+
+test "no space where the app says the line starts, whatever it counts before the cursor" {
+    assert after("Jot something down", 0, .LineStart) == "Jot something downhello there"
+}
+
+test "no space is guessed where the text cannot be read" {
+    assert after("one.", 0, .Silent) == "one.hello there"
+}
+
+test "Undo takes out the added space with the words" {
+    for kind in [Kind.Direct, Kind.PasteOnly, Kind.Slow] {
+        let undone = undo_in("one.", 4, kind) { p => assert text_of(p) == "one. hello there" }
+        assert undone.removed && undone.text == "one." && undone.held == 0
+    }
+}
+
+test "nothing is read beside the cursor of a password field" {
+    let page = Paper.new("one.", 4, 0)
+    page.front.store(0, .SeqCst)
+    let landed = dictated(page, .Direct) is .Some(_)
+    let looks = page.looks.load(.SeqCst)
+    Paper.close(move page)
+    assert !landed && looks == 0
 }

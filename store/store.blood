@@ -131,15 +131,18 @@ priv fn Store.add(store: Store, entry: rakta.core.Entry) needs { std.sys.Fs } fa
 }
 
 priv fn Store.write(store: Store, entry: rakta.core.Entry, how: std.sys.OpenHow) needs { std.sys.Fs } fails { std.sys.IoError } {
-    let path = unfinished_path(store, entry.id)
-    let fd = std.sys.Fs.open_mode_os(std.path.OsPath.from_str(path), how, FILE_MODE)?
-    errdefer std.sys.Fs.remove(path) ?? ()
+    replace_file(unfinished_path(store, entry.id), saved_path(store, entry.id), entry.encode(), how)?
+}
+
+priv fn replace_file(unfinished: str, path: str, text: str, how: std.sys.OpenHow) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let fd = std.sys.Fs.open_mode_os(std.path.OsPath.from_str(unfinished), how, FILE_MODE)?
+    errdefer std.sys.Fs.remove(unfinished) ?? ()
     {
         defer std.sys.Fs.close_quiet(move fd)
-        std.sys.Fs.write_all(fd, std.bytes.of_str(entry.encode()))?
+        std.sys.Fs.write_all(fd, std.bytes.of_str(text))?
         std.sys.Fs.sync(fd, .Ordered)?
     }
-    std.sys.Fs.rename(path, saved_path(store, entry.id))?
+    std.sys.Fs.rename(unfinished, path)?
 }
 
 priv fn make_folder(path: str) needs { std.sys.Fs } fails { std.sys.IoError } {

@@ -3,7 +3,12 @@ namespace rakta.menu
 pub extern service MenuLib {
     fn open(icon: [u8], can_open_at_login: bool) -> bool = "rk_menu_open"
     fn show(text: [u8], problem: bool, pane: u32) -> () = "rk_menu_show"
-    fn alert(title: [u8], text: [u8]) -> () = "rk_menu_alert"
+    fn offer(group: u32, title: [u8]) -> () = "rk_menu_offer"
+    fn choice(group: u32, name: [u8]) -> () = "rk_menu_choice"
+    fn tick(group: u32, choice: u32, on: bool) -> () = "rk_menu_tick"
+    fn chosen(group: u32) -> i32 = "rk_menu_chosen"
+    fn alert(title: [u8], text: [u8], wait: bool) -> () = "rk_menu_alert"
+    fn dismiss() -> () = "rk_menu_dismiss"
     fn close() -> () = "rk_menu_close"
 }
 
@@ -17,4 +22,16 @@ pub fn show(line: str, problem: bool, pane: Pane) needs { MenuLib } {
     MenuLib.show(std.bytes.of_str(line), problem, number)
 }
 
-pub fn alert(title: str, text: str) needs { MenuLib } { MenuLib.alert(std.bytes.of_str(title), std.bytes.of_str(text)) }
+pub fn alert(title: str, text: str) needs { MenuLib } { MenuLib.alert(std.bytes.of_str(title), std.bytes.of_str(text), false) }
+
+pub fn last_words(title: str, text: str) needs { MenuLib } { MenuLib.alert(std.bytes.of_str(title), std.bytes.of_str(text), true) }
+
+pub fn offer(group: u32, title: str, names: [str]) needs { MenuLib } {
+    MenuLib.offer(group, std.bytes.of_str(title))
+    for name in names { MenuLib.choice(group, std.bytes.of_str(name)) }
+}
+
+pub fn chosen(group: u32) -> Option<u64> needs { MenuLib } {
+    let choice = MenuLib.chosen(group)
+    if choice < 0 { .None } else { .Some(choice.to_u64()) }
+}

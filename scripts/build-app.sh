@@ -40,15 +40,20 @@ add_margin() {
 }
 
 scripts/build-tinyasr.sh
-scripts/get-models.sh
 
 mkdir -p build "$new/Contents/MacOS" "$resources/models" "$tmp/Rakta.iconset"
 blood build rakta.main -o "$new/Contents/MacOS/Rakta"
 
+remembered="$("$new/Contents/MacOS/Rakta" pack)"
+scripts/get-models.sh "$remembered"
 while read -r name _; do
     [[ -z "$name" || "$name" == \#* || ! -f "models/$name" ]] && continue
     cp "models/$name" "$resources/models/"
 done < scripts/models.txt
+if [[ ! -f "$resources/models/$remembered" ]]; then
+    echo "error: $remembered, the chosen speech pack, is missing" >&2
+    exit 1
+fi
 
 for source in app-icon app-icon-small app-icon-tiny; do add_margin "$source"; done
 draw_icon app-icon-tiny 16 16x16
