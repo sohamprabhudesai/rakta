@@ -181,7 +181,7 @@ priv fn learn(root: str, mut writer: rakta.core.Writer, mut warned: bool, news: 
         return
     } catch {
         rakta.core.BadEntry.Newer => "Your corrected words were saved by a newer Rakta, so changes to them are not used."
-        _ => "Your corrected words could not be read, so changes to them are not used."
+        rakta.core.BadEntry.Damaged | std.sys.IoError { .. } => "Your corrected words could not be read, so changes to them are not used."
     }
     if !warned { let _ = news.send(.Failed { reason: trouble }) }
     warned = true
