@@ -25,6 +25,7 @@ All dictations, names and counts in them are samples.
 `design/artery-line.json` has every size, spring and time.
 
 - **The voice is the shape.** Each new level enters at the left and travels right, so the line shows the last two seconds of speech. Louder speech releases more cells.
+- **At rest it is a sliver of artery.** The line in miniature: dark inside, a thin red wall and four still cells.
 - **Let go, and it closes.** The line shrinks back to rest where it is. Nothing travels to the cursor: the words appearing are the answer.
 - **Never cover the text being written.** The line and its box open above the cursor when they would meet it.
 - **Words hang below the line.** Settled words are white, words that may still change are dimmed. The box shows the newest two rows. A settled word keeps its place, and rows only move up.

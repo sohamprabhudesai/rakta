@@ -1,6 +1,5 @@
 namespace rakta.kit
 
-priv const SKIN_OUTSET: f32 = 3.0
 priv const RIM: f32 = 0.14
 priv const PI: f32 = 3.1415927
 priv const CAP_SLICES: u64 = 10
@@ -13,13 +12,10 @@ pub fn draw_artery<Msg>(mut v: ui.View<Msg>, motion: rakta.core.Motion, corner: 
     let alpha = motion.alpha
     if alpha <= 0.0 || motion.spots.len() < 2 { return }
     let tris: Vec<ui.engine.TriInst> = Vec.with_capacity(4096)
-    vessel(mut tris, motion.spots, SKIN_OUTSET, ui.Color.from_rgb(0x150D0F, 1.0), alpha)
+    vessel(mut tris, motion.spots, motion.skin, ui.Color.from_rgb(0x150D0F, 1.0), alpha)
     vessel(mut tris, motion.spots, 0.0, ui.Color.from_rgb(0xE3203C, 1.0), alpha)
-    let inner = motion.inside * alpha
-    if inner > 0.02 {
-        vessel(mut tris, motion.spots, -rakta.core.WALL, ui.Color.from_rgb(0x5E0A18, 1.0), inner)
-        for disc in motion.discs { cell(mut tris, motion.spots, disc, inner) }
-    }
+    vessel(mut tris, motion.spots, -rakta.core.WALL, ui.Color.from_rgb(0x5E0A18, 1.0), alpha)
+    for disc in motion.discs { cell(mut tris, motion.spots, disc, alpha * disc.alpha) }
     for i in 0..tris.len() { tris[i] = ui.canvas.tri_shifted(tris[i], -corner.x, -corner.y) }
     v.tris(tris)
 }

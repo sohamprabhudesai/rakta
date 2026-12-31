@@ -18,8 +18,8 @@ priv fn drawn(listening: bool) -> u64 {
     shown(motion)
 }
 
-test "a resting line has a skin and a wall, and an open one has cells" {
+test "a resting line is a small vessel with four cells, and an open one has many" {
     let resting = drawn(false)
-    assert resting == 2 * (160 * 2 + 2 * 10)
+    assert resting == 3 * (160 * 2 + 2 * 10) + 4 * 3 * 18
     assert drawn(true) > resting + 1000
 }
