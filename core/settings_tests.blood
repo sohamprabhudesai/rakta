@@ -1,0 +1,33 @@
+namespace rakta.core
+
+priv fn decoded(text: str) -> Result<Settings, BadEntry> { try { Settings.decode(text)? } }
+
+test "settings read back as they were written" {
+    for pack in packs() {
+        let settings = Settings { pack }
+        assert Settings.decode(settings.encode())? == settings
+    }
+}
+
+test "without a choice the English pack is used" {
+    assert Settings {}.pack == .English
+}
+
+test "the settings file names the pack's file" {
+    assert Settings { pack: .Hindi }.encode() == "{\"version\":1,\"pack\":\"hi-mr-ur\"}"
+    assert Pack.Hindi.file() == "hi-mr-ur.tzf"
+    assert Pack.English.file() == "en-ru-uk.tzf"
+}
+
+test "damaged settings and settings from a newer Rakta are told apart" {
+    for text in ["", "{", "{}", "{\"version\":0,\"pack\":\"hi-mr-ur\"}", "{\"version\":1}", "{\"version\":1,\"pack\":\"none\"}"] {
+        assert decoded(text) == .Err(.Damaged)
+    }
+    assert decoded("{\"version\":2,\"pack\":7}") == .Err(.Newer)
+}
+
+test "a pack is found by the name people type" {
+    assert pack_named("english") == .Some(.English)
+    assert pack_named("Hindi") == .Some(.Hindi)
+    assert pack_named("hi") == .None
+}

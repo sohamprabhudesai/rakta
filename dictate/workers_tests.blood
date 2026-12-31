@@ -49,9 +49,9 @@ priv fn speak(jobs: std.sync.Channel<Job>, id: u64, samples: [f32]) {
     }
 }
 
-priv struct Finished { news: str, events: str }
+priv struct Finished { news: str, events: str, live: str }
 
-priv fn dictate(seen: Seen, samples: [f32], root: str) -> Finished needs { rakta.asr.TinyAsr, std.sys.Fs, std.sys.Clock } {
+priv fn dictate(seen: Seen, pack: rakta.core.Pack, samples: [f32], root: str) -> Finished needs { rakta.asr.TinyAsr, std.sys.Fs, std.sys.Clock } {
     let jobs: std.sync.Channel<Job> = std.sync.Channel.unbounded()
     let events: std.sync.Channel<Heard> = std.sync.Channel.unbounded()
     let news: std.sync.Channel<News> = std.sync.Channel.unbounded()
@@ -64,7 +64,7 @@ priv fn dictate(seen: Seen, samples: [f32], root: str) -> Finished needs { rakta
     let _ = jobs.send(.Insert { id: 2 })
     let _ = jobs.send(.Finish { id: 3, released: std.perf.now_ns() })
     jobs.close()
-    provide { Fake(seen) } { write_down(root, jobs, events, news) }
+    provide { Fake(seen) } { write_down(root, pack, jobs, events, news) }
     let order = ""
     let live = ["", "", "", ""]
     let guesses: u64 = 0
@@ -87,10 +87,9 @@ priv fn dictate(seen: Seen, samples: [f32], root: str) -> Finished needs { rakta
     events.release()
     news.release()
     assert live[1] == live[2]
-    assert live[2].starts_with("And so my fellow Americans")
     assert live[3].is_empty()
     assert guesses > 10
-    Finished { news: order, events: told }
+    Finished { news: order, events: told, live: live[2].clone() }
 }
 
 test "speech reaches the app in front once, and a discarded one never does" {
@@ -98,9 +97,10 @@ test "speech reaches the app in front once, and a discarded one never does" {
         let tmp = std.r#test.TempDir.with_prefix("rakta-workers")?
         defer tmp.close() ?? ()
         let seen = Seen { pastes: std.sync.Atomic.new(0), right: std.sync.Atomic.new(false), loans: std.sync.Atomic.new(0) }
-        let finished = dictate(seen, clip()?, tmp.path())
+        let finished = dictate(seen, .English, clip()?, tmp.path())
         assert finished.news == "ready placed silent settled "
         assert finished.events == shown([.TextReady { id: 2 }, .Saved { id: 2 }, .Inserted { id: 2 }, .NoSpeech { id: 3 }])
+        assert finished.live.starts_with("And so my fellow Americans")
         assert seen.pastes.load(.SeqCst) == 1
         assert seen.right.load(.SeqCst)
         assert seen.loans.load(.SeqCst) == 0
@@ -108,10 +108,21 @@ test "speech reaches the app in front once, and a discarded one never does" {
     }
 }
 
+test "the Hindi pack hears a dictation too" {
+    provide { std.sys.Host, rakta.asr.TinyAsr } {
+        let tmp = std.r#test.TempDir.with_prefix("rakta-workers")?
+        defer tmp.close() ?? ()
+        let seen = Seen { pastes: std.sync.Atomic.new(0), right: std.sync.Atomic.new(false), loans: std.sync.Atomic.new(0) }
+        let finished = dictate(seen, .Hindi, clip()?, tmp.path())
+        assert finished.news == "ready placed silent settled "
+        assert seen.pastes.load(.SeqCst) == 1
+    }
+}
+
 test "a recording whose live session broke is heard again from the start" {
     provide { std.sys.Host, rakta.asr.TinyAsr } {
         let asr = rakta.asr.Asr.load("models/en-ru-uk.tzf", "models/silero_vad.onnx")?
-        let text = words_of(mut asr, Recording { id: .Some(1), samples: clip()?, whole: false })?
+        let text = words_of(mut asr, "en", Recording { id: .Some(1), samples: clip()?, whole: false })?
         asr.unload()
         assert text == SPOKEN
     }

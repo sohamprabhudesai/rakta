@@ -1,0 +1,45 @@
+namespace rakta.core
+
+priv const SETTINGS_VERSION: u64 = 1
+
+@derive(Copy, Eq, Show)
+pub enum Pack { English, Hindi }
+
+@derive(Copy, Eq, Show)
+pub struct Settings { pub pack: Pack = .English }
+
+@derive(std.Json)
+priv struct SettingsPage { version: u64, pack: str }
+
+pub fn packs() -> Vec<Pack> { [Pack.English, Pack.Hindi] }
+
+pub fn Pack.name(pack: Pack) -> str { match pack { .English => "English", .Hindi => "Hindi" } }
+
+pub fn Pack.language(pack: Pack) -> str { match pack { .English => "en", .Hindi => "hi" } }
+
+pub fn Pack.file(pack: Pack) -> str { "${pack_id(pack)}.tzf" }
+
+pub fn pack_named(name: str) -> Option<Pack> {
+    let wanted = std.text.lower(name)
+    for pack in packs() { if std.text.lower(pack.name()) == wanted { return .Some(pack) } }
+    .None
+}
+
+pub fn Settings.encode(settings: Settings) -> str {
+    std.json.encode(SettingsPage { version: SETTINGS_VERSION, pack: pack_id(settings.pack) })
+}
+
+pub fn Settings.decode(text: str) -> Settings fails { BadEntry } {
+    let version = try { std.json.Cursor.new(std.bytes.of_str(text)).field("version")?.as_u64()? } catch {
+        std.json.Bad { .. } => fail .Damaged
+    }
+    if version > SETTINGS_VERSION { fail .Newer }
+    if version < SETTINGS_VERSION { fail .Damaged }
+    let page = try { std.json.decode<SettingsPage>(text)? } catch {
+        std.json.Bad { .. } => fail .Damaged
+    }
+    for pack in packs() { if pack_id(pack) == page.pack { return Settings { pack } } }
+    fail .Damaged
+}
+
+priv fn pack_id(pack: Pack) -> str { match pack { .English => "en-ru-uk", .Hindi => "hi-mr-ur" } }
