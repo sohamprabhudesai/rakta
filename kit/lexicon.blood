@@ -1,0 +1,137 @@
+namespace rakta.kit
+
+priv const FORM_PAD: f32 = 16.0
+priv const FORM_GAP: f32 = 16.0
+priv const FORM_LABEL_GAP: f32 = 4.0
+priv const FORM_BUTTONS: f32 = 176.0
+
+pub struct Lexicon {
+    pub spellings: Vec<rakta.core.Spelling> = []
+    pub ready: bool = false
+    pub form: Option<rakta.core.WordForm> = .None
+    pub place: Option<u64> = .None
+    pub removed: Option<rakta.core.Spelling> = .None
+    pub trouble: str = ""
+    priv removing: Option<rakta.core.Spelling> = .None
+    priv busy: bool = false
+    priv saving: bool = false
+}
+
+pub enum LexAct { Add, Change { at: u64 }, Hear { text: str }, Write { text: str }, Save, Cancel, Remove { at: u64 }, Restore }
+
+pub fn Lexicon.act(mut lexicon: Lexicon, move act: LexAct) -> Option<Change> {
+    match move act {
+        .Add => lexicon.edit(rakta.core.WordForm.new(), .None)
+        .Change { at } => if at < lexicon.spellings.len() { lexicon.edit(rakta.core.WordForm.of(lexicon.spellings[at]), .Some(at)) }
+        .Hear { text } => lexicon.change_form({ mut form => form.heard = text.clone() })
+        .Write { text } => lexicon.change_form({ mut form => form.written = text.clone() })
+        .Cancel => lexicon.close_form()
+        .Save => if lexicon.form is .Some(form) && form.ready() && !lexicon.busy {
+            let change = Change.Respell { old: form.old.clone(), heard: form.all_heard(), written: form.written.trim() }
+            lexicon.saving = true
+            return .Some(lexicon.ask(move change))
+        }
+        .Remove { at } => if at < lexicon.spellings.len() && !lexicon.busy {
+            let spelling = lexicon.spellings[at].clone()
+            let change = Change.Respell { old: spelling.heard.clone(), heard: [], written: "" }
+            lexicon.close_form()
+            lexicon.removing = .Some(move spelling)
+            return .Some(lexicon.ask(move change))
+        }
+        .Restore => if lexicon.removed is .Some(spelling) && !lexicon.busy {
+            let change = Change.Respell { old: [], heard: spelling.heard.clone(), written: spelling.written.clone() }
+            return .Some(lexicon.ask(move change))
+        }
+    }
+    .None
+}
+
+pub fn Lexicon.fill(mut lexicon: Lexicon, move spellings: Vec<rakta.core.Spelling>) {
+    lexicon.spellings = move spellings
+    lexicon.ready = true
+    lexicon.trouble = ""
+    if lexicon.busy { lexicon.removed = std.mem.replace(mut lexicon.removing, .None) }
+    if lexicon.saving { lexicon.close_form() }
+    lexicon.busy = false
+    if lexicon.place is .Some(at) && at >= lexicon.spellings.len() { lexicon.place = .None }
+}
+
+pub fn Lexicon.fail_with(mut lexicon: Lexicon, reason: str) {
+    lexicon.trouble = reason.clone()
+    lexicon.removing = .None
+    lexicon.busy = false
+    lexicon.saving = false
+}
+
+priv fn Lexicon.ask(mut lexicon: Lexicon, move change: Change) -> Change {
+    lexicon.busy = true
+    move change
+}
+
+priv fn Lexicon.edit(mut lexicon: Lexicon, move form: rakta.core.WordForm, place: Option<u64>) {
+    lexicon.form = .Some(move form)
+    lexicon.place = place
+    lexicon.saving = false
+}
+
+priv fn Lexicon.close_form(mut lexicon: Lexicon) {
+    lexicon.form = .None
+    lexicon.place = .None
+    lexicon.saving = false
+}
+
+priv fn Lexicon.change_form(mut lexicon: Lexicon, change: |mut rakta.core.WordForm| -> ()) {
+    let .Some(form) = std.mem.replace(mut lexicon.form, .None) else { return }
+    change(mut form)
+    lexicon.form = .Some(move form)
+}
+
+pub fn draw_lexicon<Msg: std.Storable>(mut v: ui.View<Msg>, lexicon: Lexicon, send: |move LexAct| -> Msg) {
+    v.col("lexicon", ui.Box {}) { mut v =>
+        page_head(mut v, "Dictionary", "Names and terms, spelled your way.") { mut v =>
+            if lexicon.form is .None { main_button(mut v, "add", "Add word", send(.Add)) }
+        }
+        if !lexicon.trouble.is_empty() { write(mut v, "trouble", lexicon.trouble, BODY_PT, .Regular, RED_SOFT_TEXT, SAY_PITCH) }
+        if lexicon.removed is .Some(spelling) {
+            v.key(.Char { ch: 'z' }, ui.Mods { cmd: true }, send(.Restore))
+            v.row("removed", ui.Box { pad: ui.Insets { bottom: FORM_PAD }, gap: ACT_GAP, align: .Center }) { mut v =>
+                write(mut v, "gone", "Deleted ${spelling.written}", LABEL_PT, .Regular, MUTED, 21.75)
+                quiet_button(mut v, "undo", "Undo", send(.Restore))
+            }
+        }
+        if lexicon.form is .Some(form) && lexicon.place is .None { draw_word_form(mut v, form, send) }
+        for i in 0..lexicon.spellings.len() {
+            if lexicon.form is .Some(form) && lexicon.place == .Some(i) {
+                draw_word_form(mut v, form, send)
+            } else {
+                let spelling = lexicon.spellings[i].clone()
+                list_row(mut v, i, spelling.written, "when it hears ${spelling.heard_text()}", send(.Change { at: i }), send(.Remove { at: i }))
+            }
+        }
+        if lexicon.ready && lexicon.spellings.is_empty() && lexicon.form is .None && lexicon.trouble.is_empty() {
+            write(mut v, "empty", "No words yet. Add one here, or choose Fix a word under anything you said.", ROW_PT, .Regular, MUTED, ROW_PITCH)
+        }
+    }
+}
+
+priv fn draw_word_form<Msg>(mut v: ui.View<Msg>, form: rakta.core.WordForm, send: |move LexAct| -> Msg) {
+    v.key(.Escape, ui.Mods {}, send(.Cancel))
+    let rest = column_width(v.width()) - ROW_NAME - FORM_BUTTONS
+    v.col("form", ui.Box {}) { mut v =>
+        rule(mut v)
+        v.row("fields", ui.Box { gap: ACT_GAP, align: .End, pad: ui.Insets { top: FORM_PAD, bottom: FORM_PAD } }) { mut v =>
+            v.col("written", ui.Box { w: .Fixed { pt: ROW_NAME - ACT_GAP }, gap: FORM_LABEL_GAP }) { mut v =>
+                write(mut v, "label", "Write", LABEL_PT, .Regular, MUTED, 21.75)
+                text_input(mut v, "field", "Priya", form.written, ROW_NAME - FORM_GAP, { move text => send(.Write { text: move text }) })
+                v.on_key(.Enter, ui.Mods {}, send(.Save))
+            }
+            v.col("heard", ui.Box { w: .Fixed { pt: rest }, gap: FORM_LABEL_GAP }) { mut v =>
+                write(mut v, "label", "When it hears, with commas between", LABEL_PT, .Regular, MUTED, 21.75)
+                text_input(mut v, "field", "pria, preeya", form.heard, rest - ACT_GAP, { move text => send(.Hear { text: move text }) })
+                v.on_key(.Enter, ui.Mods {}, send(.Save))
+            }
+            save_button(mut v, form.ready(), send(.Save))
+            quiet_button(mut v, "cancel", "Cancel", send(.Cancel))
+        }
+    }
+}

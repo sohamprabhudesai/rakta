@@ -2,7 +2,10 @@ namespace rakta
 
 priv const LOOK_EVERY_NS: u64 = 1000000000
 
-priv enum Shelved { Read { lines: Vec<rakta.core.DiaryLine>, damaged: u64 }, Unread, Erased { id: u64 }, NotErased { id: u64 }, Fixed { line: rakta.core.DiaryLine, remembered: bool }, NotFixed }
+priv const WORDS_DAMAGED: str = "Your corrected words could not be read. Adding a word starts a new list and keeps the old file."
+priv const WORDS_NEWER: str = "Your corrected words were saved by a newer Rakta, so this one cannot show or change them."
+
+priv enum Shelved { Read { lines: Vec<rakta.core.DiaryLine>, damaged: u64 }, Unread, Erased { id: u64 }, NotErased { id: u64 }, Fixed { line: rakta.core.DiaryLine, remembered: bool }, NotFixed, Words { spellings: Vec<rakta.core.Spelling> }, NoWords { reason: str } }
 
 priv enum Errand { Read, Change { change: rakta.kit.Change } }
 
@@ -19,6 +22,15 @@ priv fn do_errand(root: str, errand: Errand) -> Shelved needs { std.sys.Clock, s
                 Shelved.Erased { id }
             } catch { std.sys.IoError { .. } => Shelved.NotErased { id } }
             .Fix { id, heard, written } => try { fix(root, id, heard, written)? } catch { std.sys.IoError { .. } => Shelved.NotFixed }
+            .Words => try { Shelved.Words { spellings: rakta.store.load_words(root)?.spellings() } } catch {
+                rakta.core.BadEntry.Newer => Shelved.NoWords { reason: WORDS_NEWER }
+                rakta.core.BadEntry.Damaged => Shelved.NoWords { reason: WORDS_DAMAGED }
+                std.sys.IoError { .. } => Shelved.NoWords { reason: "Your corrected words could not be read." }
+            }
+            .Respell { old, heard, written } => try { Shelved.Words { spellings: rakta.store.respell_words(root, old, heard, written)?.spellings() } } catch {
+                rakta.core.BadEntry.Newer => Shelved.NoWords { reason: WORDS_NEWER }
+                rakta.core.BadEntry.Damaged | std.sys.IoError { .. } => Shelved.NoWords { reason: "That change could not be saved." }
+            }
         }
     }
 }
@@ -61,8 +73,7 @@ priv fn main_window(s: State) -> ui.app.WindowSpec {
 priv fn draw_desk(s: State, mut v: ui.View<Msg>) {
     s.desk.draw(mut v, rakta.kit.TRAFFIC_LIGHTS, { move msg => Msg.Desk { act: move msg } }) { mut v, page =>
         match page {
-            .Home => {}
-            .Words => rakta.kit.page_head(mut v, "Words", "Not built yet. This page will list the words you corrected.") { mut _v => }
+            .Home | .Words => {}
             .Models => rakta.kit.page_head(mut v, "Models", "Not built yet. Choose the speech pack from Rakta's icon in the menu bar.") { mut _v => }
             .Settings => rakta.kit.page_head(mut v, "Settings", "Not built yet. Rakta's icon in the menu bar has the choices there are so far.") { mut _v => }
         }
@@ -92,6 +103,8 @@ priv fn tend_window(mut r: ui.app.Runner<Win, Msg>, mut s: State, asks: std.sync
             .NotErased { id } => s.desk.not_erased(id)
             .Fixed { line, remembered } => s.desk.fixed(move line, remembered)
             .NotFixed => s.desk.not_fixed()
+            .Words { spellings } => s.desk.words_are(move spellings)
+            .NoWords { reason } => s.desk.no_words(reason)
         }
         r.invalidate(.Main)
     }

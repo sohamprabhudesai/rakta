@@ -76,6 +76,7 @@ Home is already there underneath. Any click or key ends the opening at once and 
 - **Delete** replaces the entry with "Deleted" and Undo for six seconds. ⌘Z does the same as Undo. There is no question to answer first.
 - **Fix a word** turns the words of the entry into buttons. Choose a word, or neighbouring words, type the right one and press Enter or Save. Escape leaves everything as it was.
 - **Words that never reached an app** say "not inserted". When there are any, a button under the heading shows only those.
+- **Words** lists what Rakta writes and what it hears. Choose a row to change it. A removed word can be brought back until you leave the page. Snippets join the page when they work.
 
 ## See the main window
 
@@ -85,6 +86,6 @@ Home is already there underneath. Any click or key ends the opening at once and 
 blood build rakta.window.main -o build/window && build/window
 ```
 
-`RAKTA_SHOW=bin`, `choose`, `fix` or `unsent` opens it with that part showing, and `RAKTA_PICTURE=file.png` saves a picture instead of opening a window.
+`RAKTA_SHOW=bin`, `choose`, `fix` or `unsent` opens it with that part showing. With `RAKTA_PAGE=words`, use `add`, `change` or `remove`.
 
 Set `RAKTA_MADE_UP=10000` for a long made-up history, `RAKTA_PICTURE=home.png` to save a picture instead of opening a window, and `RAKTA_PAGE=words` to start on another page. `RAKTA_OPENING_MS=650` with `RAKTA_PICTURE` saves that moment of the opening.

@@ -7,6 +7,7 @@ priv const FIELD_SIDE: f32 = 14.0
 priv const LABEL_PITCH: f32 = 23.0
 priv const ROW_HEIGHT: f32 = 55.0
 priv const ROW_NAME: f32 = 230.0
+priv const ROW_PAD: f32 = 14.0
 priv const ROW_PT: f32 = 18.0
 priv const ROW_PITCH: f32 = 26.0
 priv const ICON: f32 = 18.0
@@ -108,12 +109,16 @@ pub fn text_input<Msg>(mut v: ui.View<Msg>, key: str, label: str, value: str, wi
     v.field(key, label, value, ui.FieldSpec { w: .Fixed { pt: width }, h: .Fixed { pt: CONTROL_HEIGHT }, style }, { move text => send(move text) })
 }
 
-pub fn list_row<Msg>(mut v: ui.View<Msg>, at: u64, name: str, about: str, move delete: Msg) {
+pub fn list_row<Msg>(mut v: ui.View<Msg>, at: u64, name: str, about: str, move open: Msg, move delete: Msg) {
+    let clear = v.style(ui.Style { bg: .Some(ui.Color.clear()), hover_bg: .Some(ui.Color.clear()), pressed_bg: .Some(ui.Color.clear()), radius: CONTROL_RADIUS })
     v.col("row$at", ui.Box {}) { mut v =>
         rule(mut v)
-        v.row("line", ui.Box { h: .Fixed { pt: ROW_HEIGHT }, align: .Center }) { mut v =>
-            v.row("name", ui.Box { w: .Fixed { pt: ROW_NAME } }) { mut v => write(mut v, "text", name, ROW_PT, .Semibold, TEXT, ROW_PITCH) }
-            v.row("about", ui.Box { w: .Fill }) { mut v => write(mut v, "text", about, ROW_PT, .Regular, MUTED, ROW_PITCH) }
+        let lit = v.hover_within(v.scope_id().child("line"))
+        v.row("line", ui.Box { h: .Hug, min_h: ROW_HEIGHT, align: .Center, style: clear }) { mut v =>
+            v.on_click(move open)
+            v.describe_label("Change $name")
+            v.row("name", ui.Box { w: .Fixed { pt: ROW_NAME }, pad: ui.Insets { top: ROW_PAD, right: ROW_PAD, bottom: ROW_PAD } }) { mut v => write(mut v, "text", name, ROW_PT, .Semibold, TEXT, ROW_PITCH) }
+            v.row("about", ui.Box { w: .Fill, pad: ui.Insets { top: ROW_PAD, right: ROW_PAD, bottom: ROW_PAD } }) { mut v => write(mut v, "text", about, ROW_PT, .Regular, if lit { TEXT } else { MUTED }, ROW_PITCH) }
             delete_button(mut v, "delete", "Delete $name", move delete)
         }
     }

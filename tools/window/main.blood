@@ -4,18 +4,11 @@ priv const FONTS: str = "kit/fonts"
 priv const TODAY: i64 = 20818
 priv const NOW_MS: u64 = 1798700000000
 
-priv enum Msg { Desk { act: rakta.kit.DeskMsg }, Remove { list: List, name: str }, Nothing }
-
-@derive(Copy, Eq)
-priv enum List { Words, Snippets }
-
-@derive(Eq)
-priv struct Pair { name: str, about: str }
+priv enum Msg { Desk { act: rakta.kit.DeskMsg } }
 
 priv struct State {
     desk: rakta.kit.Desk
-    words: Vec<Pair>
-    snippets: Vec<Pair>
+    words: rakta.core.Words
     lead: f32
 }
 
@@ -24,18 +17,10 @@ priv fn sample(lead: f32, many: u64) -> State {
     let _ = desk.look(TODAY, NOW_MS)
     desk.fill(if many == 0 { samples() } else { made_up(many) })
     desk.choose(NOW_MS)
-    State {
-        desk
-        lead
-        words: [Pair { name: name.clone(), about: about.clone() } for (name, about) in [
-            ("Priya", "when it hears pria, preeya"), ("Bhubaneswar", "when it hears bhuvaneshwar"),
-            ("OAuth", "when it hears oh auth"), ("Kubernetes", "when it hears cooper netties"),
-        ]]
-        snippets: [Pair { name: name.clone(), about: about.clone() } for (name, about) in [
-            ("my calendar", "Pick any time that suits you: [your booking link]"), ("sign off", "Thanks, and speak soon."),
-            ("standup", "Yesterday, today, and anything blocking me"),
-        ]]
-    }
+    let words = rakta.core.Words {}
+    for (heard, written) in [("cooper netties", "Kubernetes"), ("oh auth", "OAuth"), ("bhuvaneshwar", "Bhubaneswar"), ("pria", "Priya"), ("preeya", "Priya")] { let _ = words.correct(heard, written) }
+    desk.words_are(words.spellings())
+    State { desk, lead, words }
 }
 
 priv fn samples() -> Vec<rakta.core.DiaryLine> {
@@ -70,36 +55,16 @@ priv fn made_up(count: u64) -> Vec<rakta.core.DiaryLine> {
 priv fn draw(s: State, mut v: ui.View<Msg>) {
     s.desk.draw(mut v, s.lead, { move msg => Msg.Desk { act: move msg } }) { mut v, page =>
         match page {
-            .Home => {}
-            .Words => draw_words(mut v, s)
+            .Home | .Words => {}
             .Models => rakta.kit.page_head(mut v, "Models", "This page is not built yet.") { mut _v => }
             .Settings => rakta.kit.page_head(mut v, "Settings", "This page is not built yet.") { mut _v => }
         }
     }
 }
 
-priv fn draw_words(mut v: ui.View<Msg>, s: State) {
-    rakta.kit.page_head(mut v, "Dictionary", "Names and terms, spelled your way.") { mut v => rakta.kit.main_button(mut v, "add", "Add word", .Nothing) }
-    v.col("words", ui.Box {}) { mut v => rows(mut v, s.words, .Words) }
-    rakta.kit.block_head(mut v, "snippet-head", "Snippets", "Say a short cue, get the full text.") { mut v => rakta.kit.plain_button(mut v, "add", "Add snippet", .Nothing) }
-    v.col("snippets", ui.Box {}) { mut v =>
-        rows(mut v, s.snippets, .Snippets)
-        rakta.kit.rule(mut v)
-    }
-}
-
-priv fn rows(mut v: ui.View<Msg>, pairs: [Pair], list: List) {
-    for i in 0..pairs.len() { rakta.kit.list_row(mut v, i, pairs[i].name, pairs[i].about, .Remove { list, name: pairs[i].name.clone() }) }
-}
-
 priv fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
     match move msg {
         .Desk { act } => s.desk.on(move act, mut cmds, { move msg => Msg.Desk { act: move msg } })
-        .Remove { list, name } => match list {
-            .Words => s.words.retain { pair => pair.name != name }
-            .Snippets => s.snippets.retain { pair => pair.name != name }
-        }
-        .Nothing => {}
     }
 }
 
@@ -109,18 +74,29 @@ priv fn make(mut s: State, change: rakta.kit.Change) {
         .Fix { id, heard, written } => {
             let text = s.desk.text_of(id) ?? ""
             s.desk.fixed(line(id, TODAY, 972, "Slack", text.replace(heard, written), .Inserted), true)
+            let _ = s.words.correct(heard, written)
+        }
+        .Words => s.desk.words_are(s.words.spellings())
+        .Respell { old, heard, written } => {
+            s.words.respell(old, heard, written)
+            s.desk.words_are(s.words.spellings())
         }
     }
 }
 
 priv fn show(mut s: State, name: str) {
     let cmds = ui.Cmds.new<Msg>()
+    if name == "add" { on(mut s, .Desk { act: .Lex { act: .Add } }, mut cmds) }
+    if name == "change" { on(mut s, .Desk { act: .Lex { act: .Change { at: 1 } } }, mut cmds) }
+    if name == "remove" { on(mut s, .Desk { act: .Lex { act: .Remove { at: 1 } } }, mut cmds) }
     let acts: Vec<rakta.kit.HomeAct> = if name == "bin" {
         [.Delete { id: NOW_MS - 1 }]
     } else if name == "choose" {
         [.Fix { id: NOW_MS }]
     } else if name == "fix" {
         [.Fix { id: NOW_MS }, .Pick { at: 14 }, .Write { text: "mock-up" }]
+    } else if name != "unsent" {
+        []
     } else {
         [.Unsent]
     }
@@ -171,7 +147,10 @@ priv fn start() -> u8 needs { std.sys.Env, std.sys.Stdio, ui.WindowHost, rakta.s
         { _w, s, mut v => draw(s, mut v) },
         on,
     ) {
-        for change in s.desk.take_changes() { make(mut s, change) }
+        for change in s.desk.take_changes() {
+            make(mut s, change)
+            r.invalidate(ui.app.MAIN)
+        }
         if s.desk.take_copy() is .Some(text) { let _ = r.with_window(ui.app.MAIN) { mut w => let _ = w.clipboard_write(text) } }
         if r.has_open_error(ui.app.MAIN) { return 2 }
         frames += 1
