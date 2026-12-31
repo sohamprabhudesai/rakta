@@ -1,0 +1,47 @@
+namespace rakta.core
+
+test "a space parts the words from what stands before them" {
+    for before in ["e.", "ne", "e,", "e!", "e:", "3)", "e”", "e’", "e%", ". …"] { assert needs_space(before, "First of all") }
+}
+
+test "no space at the start, after a space or on a new line" {
+    for before in ["", " ", ". ", ".\n", ".\t", ".\u{a0}", ".\u{2028}"] { assert !needs_space(before, "First") }
+}
+
+test "no space after an opening bracket or quote" {
+    for before in ["(", " (", " [", " {", " “", " ‘", " «", " \"", " '", "\"", "(\"", "\n\"", "“'"] { assert !needs_space(before, "First") }
+}
+
+test "a straight quote after a word has closed" {
+    for before in ["d\"", ".\"", "s'", "🙏\"", "दो\""] { assert needs_space(before, "First") }
+}
+
+test "no space after a sign that joins on to the next word" {
+    for before in ["d/", " @", " #", "l-", "e_", " ₹", " $"] { assert !needs_space(before, "first") }
+}
+
+test "no space before punctuation or text that brings its own" {
+    for text in [", and", ".", "!", "?", ";", ":", "…", ")", "]", "”", "%", "।", " one", "\none", ""] { assert !needs_space("ne", text) }
+    for text in ["(one)", "“one”", "\"one\"", "@one", "-1"] { assert needs_space("ne", text) }
+}
+
+test "Hindi is spaced as English is" {
+    for before in ["दो", "है", "है।", "क्"] { assert needs_space(before, "नमस्ते") && needs_space(before, "hello") }
+    assert needs_space("e.", "नमस्ते")
+}
+
+test "emoji are spaced as words are" {
+    for before in ["🙏", "❤️", "👨‍👩‍👧", "e🙏"] { assert needs_space(before, "First") }
+    assert needs_space("e.", "🙏")
+}
+
+test "scripts without spaces between words get none" {
+    for before in ["你好", "好。", "です", "カナ", "ไทย", "ខ្មែរ", "မြန်မာ"] { assert !needs_space(before, "你好") && !needs_space(before, "hello") }
+    assert !needs_space("e.", "你好")
+    assert needs_space("안녕", "하세요")
+}
+
+test "invisible marks are looked past" {
+    for before in ["\u{feff}", "\n\u{200b}", " \u{200b}", "\u{200b}\u{feff}"] { assert !needs_space(before, "First") }
+    assert needs_space(".\u{200b}", "First")
+}

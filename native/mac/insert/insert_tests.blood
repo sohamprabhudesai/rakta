@@ -21,8 +21,7 @@ priv extern service Fixture {
 priv fn write_over(kind: Kind, before: str, from: u64, selected: u64, text: str, after: str) -> rakta.core.Step needs { Fixture, InsertLib, rakta.core.Desktop } {
     let window = Fixture.open(kind, std.bytes.of_str(before), std.ffi.CSize.from_u64(from), std.ffi.CSize.from_u64(selected))
     let field = Fixture.field(false)
-    let before_it: Option<rakta.core.Reading> = .None
-    let step = rakta.core.write_in(rakta.core.Field { id: field.raw }, text, mut before_it)
+    let step = rakta.core.write_in(rakta.core.Field { id: field.raw }, text).step
     let right = Fixture.holds(window, std.bytes.of_str(after))
     InsertLib.release(field)
     Fixture.close(window)
@@ -73,10 +72,9 @@ test "text goes in at the caret and over a selection" {
 priv fn write_and_take_out(before: str, from: u64, text: str) -> bool needs { Fixture, InsertLib, rakta.core.Desktop } {
     let window = Fixture.open(.Plain, std.bytes.of_str(before), std.ffi.CSize.from_u64(from), std.ffi.CSize.from_u64(0))
     let field = Fixture.field(false)
-    let read: Option<rakta.core.Reading> = .None
-    let step = rakta.core.write_in(rakta.core.Field { id: field.raw }, text, mut read)
+    let written = rakta.core.write_in(rakta.core.Field { id: field.raw }, text)
     let removed = false
-    if step == .Done && rakta.core.land(rakta.core.Field { id: field.raw }, read, text, .Accessibility) is .Some(landing) {
+    if written.step == .Done && rakta.core.land(rakta.core.Field { id: field.raw }, written.before, written.words, .Accessibility) is .Some(landing) {
         removed = landing.take_out()
         landing.release()
     }
@@ -85,10 +83,24 @@ priv fn write_and_take_out(before: str, from: u64, text: str) -> bool needs { Fi
     removed && right
 }
 
+test "a second dictation is parted from the first" {
+    provide { std.sys.Host, Fixture, InsertLib, Mac } {
+        assert write_over(.Plain, "one.", 4, 0, "Two", "one. Two") == .Done
+        assert write_over(.Plain, "नमस्ते।", 7, 0, "दो", "नमस्ते। दो") == .Done
+        assert write_over(.Plain, "one 🙏", 6, 0, "Two", "one 🙏 Two") == .Done
+        assert write_over(.Plain, "🙏a", 3, 0, "Two", "🙏a Two") == .Done
+        assert write_over(.Plain, "one.\n", 5, 0, "Two", "one.\nTwo") == .Done
+        assert write_over(.Plain, "say \"", 5, 0, "Two", "say \"Two") == .Done
+        assert write_over(.Plain, "a \"b\"", 5, 0, "Two", "a \"b\" Two") == .Done
+        assert write_over(.Plain, "你好", 2, 0, "你好", "你好你好") == .Done
+    }
+}
+
 test "words that went in come out again, whatever surrounds them" {
     provide { std.sys.Host, Fixture, InsertLib, Mac } {
         assert write_and_take_out("", 0, "Hello, नमस्ते 🙏")
         assert write_and_take_out("one two", 4, "दो ")
+        assert write_and_take_out("one.two", 4, "दो")
         assert write_and_take_out("🙏🙏 end", 4, "🩸 hello ")
     }
 }
