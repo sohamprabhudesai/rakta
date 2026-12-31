@@ -59,6 +59,14 @@ They talk through channels. The text goes in as soon as it is ready, without wai
 
 After a tap locks dictation, the matching Fn release must not end it.
 
+`core/dictation.blood` holds these rules. It takes events with their times and returns actions. It never sees the text or the audio, only the number of each dictation.
+
+- **Save first.** Text is inserted only after its save is confirmed. If the save fails, the text is kept and shown as a problem.
+- **Overlap.** Fn down while Finishing or Inserted starts a new dictation. The earlier one carries on behind it, and texts go in in the order they were spoken. Only the newest can be undone.
+- **Late text.** Text that arrives after the 10 seconds is saved and offered with Copy. It is not inserted, because the cursor may have moved.
+- **Lost microphone or permission.** Recording stops, and the words already said are still finished.
+- **Several problems.** The newest shows first. Fn down clears a problem unless it holds audio or text that is saved nowhere else; that one returns after the new recording.
+
 ## Speech engine
 
 Every engine offers the same five actions, so models can be swapped:
