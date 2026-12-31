@@ -1,0 +1,156 @@
+namespace rakta.core
+
+priv struct Tally { words: u64, wrong: u64, strict: u64 }
+
+priv fn bare(token: str) -> str {
+    let out = token.clone()
+    for mark in [".", ",", "?", "!", "।"] { out = out.replace(mark, "") }
+    out
+}
+
+priv fn measure(letters: Letters, file: str, kind: str, name: str) -> Tally {
+    let tally = Tally { words: 0, wrong: 0, strict: 0 }
+    let misses = "\n$name, $kind\n"
+    for block in file.trim().split("\n\n") {
+        let lines = block.trim().lines()
+        if lines[0] != kind { continue }
+        let heard = lines[1].split(" ")
+        let typed = letters.write(lines[1]).split(" ")
+        let wanted = lines[2].split(" ")
+        assert typed.len() == wanted.len()
+        for i in 0..wanted.len() {
+            let got = bare(typed[i])
+            let same = false
+            let strict = false
+            for choice in wanted[i].split("/") {
+                if std.text.ascii_lower_str(choice) == std.text.ascii_lower_str(got) { same = true }
+                if choice == got { strict = true }
+            }
+            tally.words += 1
+            if !same { tally.wrong += 1 }
+            if !strict { tally.strict += 1 }
+            if !same { misses.push("  ${heard[i]} -> $got, wanted ${wanted[i]}\n") } else if !strict { misses.push("  capital: $got, wanted ${wanted[i]}\n") }
+        }
+    }
+    misses.push("$name, $kind: ${tally.wrong} of ${tally.words} words wrong, ${tally.strict} counting capitals\n")
+    dbg(misses)
+    tally
+}
+
+test "hinglish: the sentences it was built with stay right" {
+    let file = ""
+    provide { std.sys.SystemFs } { file = std.sys.Fs.read_text("tests/hinglish/build.txt")? }
+    let letters = Letters.new()
+    let all: Vec<Tally> = []
+    for kind in ["hindi", "mixed", "marathi"] {
+        let tally = measure(letters, file, kind, "build")
+        all.push(tally)
+    }
+    for tally in all { assert tally.words > 0 && tally.wrong * 100 <= tally.words }
+}
+
+test "hinglish: silent vowels are dropped" {
+    let letters = Letters.new()
+    assert letters.write("मतलब बचपन समझना करना निकलना नमकीन") == "Matlab bachpan samajhna karna nikalna namkeen"
+    assert letters.write("वह सड़कों पर चलकर गया") == "Woh sadkon par chalkar gaya"
+    assert letters.write("मित्र भारतीय समय") == "Mitra bhartiya samay"
+}
+
+test "hinglish: nasal sounds follow the next letter" {
+    let letters = Letters.new()
+    assert letters.write("लंबा चाँद हिन्दी हिंदी संभव") == "Lamba chaand Hindi Hindi sambhav"
+}
+
+test "hinglish: common words use the spelling people type" {
+    let letters = Letters.new()
+    assert letters.write("क्योंकि मैं घर में नहीं हूँ") == "Kyunki main ghar mein nahi hoon"
+    assert letters.write("अच्छा कर दो") == "Accha kar do"
+}
+
+test "hinglish: English words come back in English, with or without the dot" {
+    let letters = Letters.new()
+    assert letters.write("मीटिंग शिफ्ट करो") == "Meeting shift karo"
+    assert letters.write("ऑफ़िस ऑफिस") == "Office office"
+    assert letters.write("टेम्परेचर टेंपरेचर") == "Temperature temperature"
+}
+
+test "hinglish: English letters, numbers and marks are left alone" {
+    let letters = Letters.new()
+    for text in ["", "   ", "can you send it? ok.", "Client v2.5 @ 10:30, ₹2,300 (50%)!", "https://example.com/a-b_c", "café naïve 👍🏽", "one\ntwo\t three"] {
+        assert letters.write(text) == text
+    }
+    assert letters.write("मेरा laptop 5:30 बजे, 20% slow है!") == "Mera laptop 5:30 baje, 20% slow hai!"
+}
+
+test "hinglish: full stops and digits become English ones" {
+    let letters = Letters.new()
+    assert letters.write("१५ मई को आना। २.५ किलो लाना॥") == "15 May ko aana. 2.5 kilo lana."
+}
+
+test "hinglish: a sentence starts with a capital" {
+    let letters = Letters.new()
+    assert letters.write("चलो. कल? हाँ! ठीक है, देखो\nफिर") == "Chalo. Kal? Haan! Theek hai, dekho\nPhir"
+    assert letters.write("“चलो” (कल)") == "“Chalo” (kal)"
+    assert letters.write("meeting कल है") == "meeting kal hai"
+    assert letters.write("२ लोग आए") == "2 log aaye"
+}
+
+test "hinglish: live pieces give the same words as the whole text" {
+    let letters = Letters.new()
+    let whole = "मीटिंग कल है. फिर call करना, ठीक है? हाँ"
+    let starts = true
+    let pieces = [letters.write_next(piece, mut starts) for piece in whole.split(" ")]
+    assert std.text.join(pieces, " ") == letters.write(whole)
+    starts = true
+    let joined = ""
+    for piece in ["चलो", ".", " कल"] { joined.push(letters.write_next(piece, mut starts)) }
+    assert joined == "Chalo. Kal"
+}
+
+test "hinglish: a taught spelling wins" {
+    let letters = Letters.new()
+    letters.teach("नहीं", "nahin")
+    letters.teach("ज़ोया", "Zoya")
+    letters.teach("", "nothing")
+    assert letters.write("वो नहीं आई जोया") == "Wo nahin aayi Zoya"
+}
+
+test "hinglish: no letter of the script is lost or left behind" {
+    let letters = Letters.new()
+    for c in 0x900..0x980 {
+        let text = "क"
+        text.push_scalar(c.to_u32())
+        for out in [letters.write(text), letters.write(std.text.from_scalar(c.to_u32()))] {
+            for letter in out.chars() {
+                let code: u32 = letter
+                assert code < 0x900 || code > 0x97F
+            }
+        }
+    }
+    assert letters.write("क्") == "K"
+}
+
+test "hinglish: two known words written as one stay in English" {
+    let letters = Letters.new()
+    assert letters.write("मेरी हेडलाइट और क्लासमेट") == "Meri headlight aur classmate"
+}
+
+test "hinglish: a word with its own letter is not taken for English" {
+    let letters = Letters.new()
+    assert letters.write("एक पेड़") == "Ek ped"
+}
+
+test "hinglish: English words take Hindi and English endings" {
+    let letters = Letters.new()
+    assert letters.write("वो मीटिंग्स टीचरों मूवीज पार्टीज कंपनियों") == "Wo meetings teacheron movies parties companiyon"
+}
+
+test "hinglish: sentences it was not built with" {
+    let file = ""
+    provide { std.sys.SystemFs } { file = std.sys.Fs.read_text("tests/hinglish/untouched.txt")? }
+    let letters = Letters.new()
+    for kind in ["hindi", "mixed", "marathi"] {
+        let tally = measure(letters, file, kind, "untouched")
+        assert tally.words > 0
+    }
+}

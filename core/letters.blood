@@ -1,0 +1,501 @@
+namespace rakta.core
+
+pub struct Letters {
+    priv taught: Map<str, str>
+    priv words: Map<str, str>
+    priv english: Map<str, str>
+    priv loose: Map<str, str>
+}
+
+@derive(Copy)
+priv struct Sound { base: u32, dotted: bool, vowel: u32, nasal: bool, breath: bool }
+
+priv const NONE: u32 = 0
+priv const DOT: u32 = 0x93C
+priv const VIRAMA: u32 = 0x94D
+priv const NASAL: u32 = 0x902
+priv const A: u32 = 0x905
+priv const AA: u32 = 0x906
+priv const I: u32 = 0x907
+priv const II: u32 = 0x908
+priv const U: u32 = 0x909
+priv const UU: u32 = 0x90A
+priv const E: u32 = 0x90F
+priv const AI: u32 = 0x910
+priv const SHORT_LOAN: u64 = 5
+priv const JOINED: u64 = 3
+
+pub fn Letters.new() -> Letters {
+    let letters = Letters { taught: Map.new(), words: Map.new(), english: Map.new(), loose: Map.new() }
+    for line in NAMES.trim().lines() {
+        let parts = line.split(" ")
+        for i in 1..parts.len() {
+            letters.words.insert(fold(parts[i]), parts[0].clone())
+            letters.loose.insert(loosen(fold(parts[i])), parts[0].clone())
+        }
+    }
+    for line in HINDI.trim().lines() {
+        let parts = line.split(" ")
+        for i in 1..parts.len() { letters.words.insert(fold(parts[i]), parts[0].clone()) }
+    }
+    for line in ENGLISH.trim().lines() {
+        let parts = line.split(" ")
+        for i in 1..parts.len() {
+            letters.english.insert(fold(parts[i]), parts[0].clone())
+            letters.loose.insert(loosen(fold(parts[i])), parts[0].clone())
+        }
+    }
+    letters
+}
+
+pub fn Letters.teach(mut letters: Letters, word: str, spelling: str) {
+    let key = fold(word.trim())
+    if !key.is_empty() { letters.taught.insert(key, spelling.clone()) }
+}
+
+pub fn Letters.write(letters: Letters, text: str) -> str {
+    let starts = true
+    letters.write_next(text, mut starts)
+}
+
+pub fn Letters.write_next(letters: Letters, text: str, mut starts: bool) -> str {
+    let out = ""
+    let word = ""
+    let ended = false
+    for letter in text.chars() {
+        let c: u32 = letter
+        if is_script(c) || (is_joiner(c) && !word.is_empty()) {
+            word.push_scalar(c)
+            continue
+        }
+        if !word.is_empty() {
+            letters.put(mut out, word, mut starts)
+            word = ""
+            ended = false
+        }
+        if c == 0x964 || c == 0x965 || c == 0x970 {
+            out.push(".")
+            ended = c != 0x970
+        } else if c >= 0x966 && c <= 0x96F {
+            out.push_scalar(c - 0x966 + 48)
+            starts = false
+            ended = false
+        } else {
+            out.push_scalar(c)
+            if c == 10 || c == 13 || (ended && (c == 32 || c == 9 || c == 0xA0)) {
+                starts = true
+                ended = false
+            } else if c == 46 || c == 33 || c == 63 || c == 0x2026 {
+                ended = true
+            } else if is_other_letter(c) {
+                starts = false
+                ended = false
+            }
+        }
+    }
+    if !word.is_empty() {
+        letters.put(mut out, word, mut starts)
+        ended = false
+    }
+    if ended { starts = true }
+    out
+}
+
+priv fn Letters.put(letters: Letters, mut out: str, word: str, mut starts: bool) {
+    let typed = letters.spell(word)
+    if typed.is_empty() { return }
+    let first = typed.byte(0)
+    if starts && first >= 97 && first <= 122 {
+        out.push_scalar(first.to_u32() - 32)
+        out.push(typed[1..typed.len()])
+    } else {
+        out.push(typed)
+    }
+    starts = false
+}
+
+priv fn Letters.spell(letters: Letters, word: str) -> str {
+    let key = fold(word)
+    if letters.taught.lookup(key) is .Some(typed) { return typed }
+    if letters.words.lookup(key) is .Some(typed) { return typed }
+    let sounds = sounds_of(word)
+    for sound in sounds {
+        if sound.dotted && (sound.base == 0x921 || sound.base == 0x922) { return sounded(sounds, false) }
+    }
+    if letters.english_for(key) is .Some(typed) { return typed }
+    if letters.with_ending(key) is .Some(typed) { return typed }
+    if letters.joined(key) is .Some(typed) { return typed }
+    if loan(word, key) is .Some(typed) { return typed }
+    sounded(sounds, false)
+}
+
+priv fn Letters.english_for(letters: Letters, key: str) -> Option<str> {
+    if letters.english.lookup(key) is .Some(typed) { return .Some(typed) }
+    if count(key) < SHORT_LOAN { return .None }
+    letters.loose.lookup(loosen(key))
+}
+
+priv fn Letters.joined(letters: Letters, key: str) -> Option<str> {
+    let at: u64 = 0
+    let seen: u64 = 0
+    let total = count(key)
+    let before: u32 = NONE
+    for letter in key.chars() {
+        let c: u32 = letter
+        if seen >= JOINED && total - seen >= JOINED && before != VIRAMA && (is_consonant(c) || is_vowel(c)) {
+            if letters.english.get_view(key[0..at]) is .Some(first) {
+                if letters.english.get_view(key[at..key.len()]) is .Some(second) { return .Some("$first$second") }
+            }
+        }
+        before = c
+        seen += 1
+        at += std.text.from_scalar(c).len()
+    }
+    .None
+}
+
+priv fn Letters.with_ending(letters: Letters, key: str) -> Option<str> {
+    for ending in ["ियों", "ियां"] {
+        if cut(key, ending) is .Some(stem) {
+            if letters.english_for("${stem}ी") is .Some(typed) {
+                let base = without(typed, "y")
+                return .Some(if ending == "ियों" { "${base}iyon" } else { "${base}iyan" })
+            }
+        }
+    }
+    for ending in ["ों", "ें"] {
+        if cut(key, ending) is .Some(stem) {
+            if letters.english_for(stem) is .Some(typed) {
+                let base = without(typed, "e")
+                return .Some(if ending == "ों" { "${base}on" } else { "${base}ein" })
+            }
+        }
+    }
+    for ending in ["्स", "्ज", "स", "ज"] {
+        if cut(key, ending) is .Some(stem) {
+            if count(stem) >= 2 && letters.english_for(stem) is .Some(typed) { return .Some(plural(typed)) }
+        }
+    }
+    .None
+}
+
+priv fn plural(word: str) -> str {
+    let n = word.len()
+    if n >= 2 && word.ends_with("y") && !is_vowel_letter(word.byte(n - 2)) { return "${word[0..n - 1]}ies" }
+    for ending in ["s", "x", "z", "ch", "sh"] { if word.ends_with(ending) { return "${word}es" } }
+    "${word}s"
+}
+
+priv fn loan(word: str, key: str) -> Option<str> {
+    let endings: Vec<(str, str)> = [
+        ("केशन", "cation"), ("ेशन", "ation"), ("ूशन", "ution"), ("ाइजर", "izer"), ("िशन", "ition"), ("क्शन", "ction"), ("प्शन", "ption"), ("मेंट", "ment"), ("ोलॉजी", "ology"),
+        ("ेबल", "able"), ("िटी", "ity"), ("िस्ट", "ist"), ("िंग", "ing"), ("टर", "ter"), ("डर", "der"),
+    ]
+    for pair in endings {
+        if cut(key, pair.0) is .Some(stem) {
+            if count(stem) < 2 { continue }
+            return .Some("${sounded(sounds_of(stem), true)}${pair.1}")
+        }
+    }
+    for mark in ["ॉ", "ऑ", "ॅ", "ऍ", "ॲ"] {
+        if key.contains(mark) { return .Some(sounded(sounds_of(word), true)) }
+    }
+    .None
+}
+
+priv fn cut(word: str, ending: str) -> Option<str> {
+    if word.len() <= ending.len() || !word.ends_with(ending) { return .None }
+    .Some(word[0..word.len() - ending.len()].clone())
+}
+
+priv fn without(word: str, ending: str) -> str {
+    if cut(word, ending) is .Some(stem) { return stem }
+    word.clone()
+}
+
+priv fn count(text: str) -> u64 {
+    let n: u64 = 0
+    for _c in text.chars() { n += 1 }
+    n
+}
+
+priv fn is_vowel_letter(b: u8) -> bool { b == 97 || b == 101 || b == 105 || b == 111 || b == 117 }
+
+priv fn is_joiner(c: u32) -> bool { c == 0x200C || c == 0x200D }
+
+priv fn is_script(c: u32) -> bool { c >= 0x900 && c <= 0x97F && !(c >= 0x964 && c <= 0x970) }
+
+priv fn is_other_letter(c: u32) -> bool {
+    (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || (c >= 0xC0 && c < 0x2000) || (c >= 0x2C00 && c < 0xD800)
+}
+
+priv fn parts_of(word: str) -> Vec<u32> {
+    let out: Vec<u32> = []
+    for letter in word.chars() {
+        let c: u32 = letter
+        if is_joiner(c) { continue }
+        let base: u32 = match c {
+            0x929 => 0x928
+            0x931 => 0x930
+            0x934 => 0x933
+            0x958 => 0x915
+            0x959 => 0x916
+            0x95A => 0x917
+            0x95B => 0x91C
+            0x95C => 0x921
+            0x95D => 0x922
+            0x95E => 0x92B
+            0x95F => 0x92F
+            0x901 => NASAL
+            _ => c
+        }
+        out.push(base)
+        if c >= 0x958 && c <= 0x95E { out.push(DOT) }
+    }
+    out
+}
+
+priv fn fold(word: str) -> str {
+    let from = [c for c in parts_of(word) if c != DOT]
+    let out = ""
+    let i: u64 = 0
+    while i < from.len() {
+        let c = from[i]
+        let after = if i + 1 < from.len() { from[i + 1] } else { NONE }
+        let third = if i + 2 < from.len() { from[i + 2] } else { NONE }
+        if is_nasal(c) && after == VIRAMA && third >= 0x915 && third <= 0x92D && !is_nasal(third) {
+            out.push_scalar(NASAL)
+            i += 2
+        } else if c == 0x92F && i > 0 && from[i - 1] != VIRAMA && (after == 0x947 || after == 0x940) {
+            out.push_scalar(if after == 0x947 { E } else { II })
+            i += 2
+        } else {
+            out.push_scalar(c)
+            i += 1
+        }
+    }
+    out
+}
+
+priv fn loosen(key: str) -> str {
+    let out = ""
+    for letter in key.chars() {
+        let c: u32 = letter
+        out.push_scalar(match c {
+            0x940 => 0x93F
+            0x942 => 0x941
+            0x945 => 0x947
+            0x948 => 0x947
+            0x949 => 0x94B
+            0x908 => I
+            0x90A => U
+            0x90D => E
+            0x910 => E
+            0x972 => E
+            0x911 => 0x913
+            _ => c
+        })
+    }
+    out
+}
+
+priv fn is_nasal(c: u32) -> bool { c == 0x919 || c == 0x91E || c == 0x923 || c == 0x928 || c == 0x92E }
+
+priv fn vowel_of(sign: u32) -> u32 {
+    match sign {
+        0x93A => E
+        0x93B => AA
+        0x943 => 0x90B
+        0x944 => 0x90B
+        0x945 => 0x90D
+        0x946 => E
+        0x947 => E
+        0x948 => AI
+        0x949 => 0x911
+        0x94A => 0x913
+        0x94B => 0x913
+        0x94C => 0x914
+        0x94E => E
+        0x94F => 0x914
+        0x955 => E
+        0x956 => U
+        0x957 => UU
+        0x962 => I
+        0x963 => I
+        _ => if sign >= 0x93E && sign <= 0x942 { sign - 0x93E + AA } else { NONE }
+    }
+}
+
+priv fn is_vowel(c: u32) -> bool { (c >= 0x904 && c <= 0x914) || c == 0x960 || c == 0x961 || (c >= 0x972 && c <= 0x977) }
+
+priv fn is_consonant(c: u32) -> bool { (c >= 0x915 && c <= 0x939) || (c >= 0x978 && c <= 0x97F && c != 0x97D) }
+
+priv fn sounds_of(word: str) -> Vec<Sound> {
+    let sounds: Vec<Sound> = []
+    for c in parts_of(word) {
+        if is_consonant(c) {
+            sounds.push(Sound { base: c, dotted: false, vowel: A, nasal: false, breath: false })
+            continue
+        }
+        if is_vowel(c) {
+            sounds.push(Sound { base: NONE, dotted: false, vowel: c, nasal: false, breath: false })
+            continue
+        }
+        let sign = vowel_of(c)
+        if sounds.is_empty() {
+            if sign != NONE { sounds.push(Sound { base: NONE, dotted: false, vowel: sign, nasal: false, breath: false }) }
+            continue
+        }
+        let last = sounds.len() - 1
+        if c == DOT { sounds[last].dotted = true }
+        if c == VIRAMA && sounds[last].base != NONE { sounds[last].vowel = NONE }
+        if c == NASAL || c == 0x900 { sounds[last].nasal = true }
+        if c == 0x903 { sounds[last].breath = true }
+        if sign != NONE { sounds[last].vowel = sign }
+    }
+    sounds
+}
+
+priv fn drop_silent(mut s: Vec<Sound>) {
+    let n = s.len()
+    if n < 2 { return }
+    let last = n - 1
+    if s[last].base != NONE && s[last].vowel == A && !s[last].nasal && !s[last].breath && !keeps_last(s) { s[last].vowel = NONE }
+    let i = last
+    while i > 1 {
+        i -= 1
+        let silent = s[i].base != NONE && s[i].vowel == A && !s[i].nasal && !s[i].breath
+        if silent && s[i - 1].vowel != NONE && s[i + 1].base != NONE && s[i + 1].vowel != NONE { s[i].vowel = NONE }
+    }
+}
+
+priv fn keeps_last(s: [Sound]) -> bool {
+    let last = s[s.len() - 1].base
+    let before = s[s.len() - 2]
+    if before.vowel == NONE { return last == 0x92F || last == 0x930 || (last == 0x935 && before.base != 0x930) }
+    last == 0x92F && (before.vowel == I || before.vowel == II)
+}
+
+priv fn sounded(from: [Sound], loan: bool) -> str {
+    let s = from.to_vec()
+    drop_silent(mut s)
+    let spoken = [i for i in 0..s.len() if s[i].vowel != NONE]
+    let out = ""
+    for i in 0..s.len() {
+        if s[i].base != NONE { out.push(consonant(s, i, loan)) }
+        let closes = !spoken.is_empty() && spoken[spoken.len() - 1] == i && i + 1 < s.len()
+        out.push(vowel(s, i, closes, spoken.len() == 1, loan))
+        if s[i].nasal {
+            let after = if i + 1 < s.len() { s[i + 1].base } else { NONE }
+            let labial = after >= 0x92A && after <= 0x92E || (after == 0x935 && s[i].base == 0x938 && s[i].vowel == A)
+            out.push(if labial { "m" } else { "n" })
+        }
+        if s[i].breath && i + 1 == s.len() { out.push("h") }
+    }
+    out
+}
+
+priv fn vowel(s: [Sound], i: u64, closes: bool, only: bool, loan: bool) -> str {
+    let v = s[i].vowel
+    let alone = s[i].base == NONE
+    let before = if alone && i > 0 { s[i - 1].vowel } else { NONE }
+    let last = i + 1 == s.len()
+    let long = !last && !s[i].nasal && s[i + 1].vowel == NONE && s[i + 1].base != 0x930 || closes
+    if v == A {
+        if alone && before == A { return "" }
+        let breathy = !last && s[i + 1].base == 0x939 && s[i + 1].vowel == NONE && i + 2 < s.len()
+        return if breathy && !loan { "e" } else { "a" }
+    }
+    if v == AA {
+        if before == I || before == II { return "ya" }
+        if loan { return "a" }
+        if alone && i == 0 { return "aa" }
+        return if closes && only && s[i + 1].base != 0x930 || closes && only && i + 2 == s.len() { "aa" } else { "a" }
+    }
+    if v == I { return "i" }
+    if v == II {
+        if before == A { return "yi" }
+        if alone && i > 0 { return "i" }
+        return if long { "ee" } else { "i" }
+    }
+    if v == U { return "u" }
+    if v == UU { return if long && !(alone && i > 0) { "oo" } else { "u" } }
+    if v == E {
+        let ending = last && s[i].nasal && !loan
+        if alone && i > 0 && before != U && before != UU { return if ending { "yei" } else { "ye" } }
+        return if ending { "ei" } else { "e" }
+    }
+    match v {
+        0x90B => "ri"
+        0x960 => "ri"
+        0x90C => "li"
+        0x961 => "li"
+        0x904 => "a"
+        0x90D => "a"
+        0x972 => "a"
+        0x90E => "e"
+        0x910 => if loan { "a" } else { "ai" }
+        0x911 => "o"
+        0x912 => "o"
+        0x913 => if before == I || before == II { "yo" } else { "o" }
+        0x914 => "au"
+        0x973 => "o"
+        0x974 => "o"
+        0x975 => "au"
+        0x976 => "u"
+        0x977 => "u"
+        _ => ""
+    }
+}
+
+priv fn consonant(s: [Sound], i: u64, loan: bool) -> str {
+    let c = s[i].base
+    let bare = s[i].vowel == NONE
+    let after = if i + 1 < s.len() { s[i + 1].base } else { NONE }
+    let before = if i > 0 && s[i - 1].vowel == NONE { s[i - 1].base } else { NONE }
+    match c {
+        0x915 => if loan && i + 1 < s.len() && !soft(s[i].vowel) { "c" } else { "k" }
+        0x916 => "kh"
+        0x917 => "g"
+        0x918 => "gh"
+        0x919 => "n"
+        0x91A => if bare && (after == 0x91A || after == 0x91B) { "c" } else { "ch" }
+        0x91B => if i == 0 { "chh" } else { "ch" }
+        0x91C => if s[i].dotted { "z" } else if bare && after == 0x91E { "g" } else { "j" }
+        0x91D => "jh"
+        0x91E => if before == 0x91C { "y" } else { "n" }
+        0x91F => "t"
+        0x920 => "th"
+        0x921 => "d"
+        0x922 => "dh"
+        0x923 => "n"
+        0x924 => "t"
+        0x925 => "th"
+        0x926 => "d"
+        0x927 => "dh"
+        0x928 => "n"
+        0x92A => "p"
+        0x92B => if s[i].dotted || loan || i > 0 { "f" } else { "ph" }
+        0x92C => "b"
+        0x92D => "bh"
+        0x92E => "m"
+        0x92F => "y"
+        0x930 => "r"
+        0x932 => "l"
+        0x933 => "l"
+        0x935 => if !loan && (s[i].vowel == AA || (s[i].vowel == A && i == 0) || before == 0x938 || before == 0x936 || before == 0x926) { "w" } else { "v" }
+        0x936 => "sh"
+        0x937 => "sh"
+        0x938 => "s"
+        0x939 => "h"
+        0x979 => "zh"
+        0x97A => "y"
+        0x97B => "g"
+        0x97C => "j"
+        0x97E => "d"
+        0x97F => "b"
+        _ => ""
+    }
+}
+
+priv fn soft(v: u32) -> bool { v == I || v == II || v == E || v == AI || v == 0x90D || v == 0x90E }

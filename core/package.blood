@@ -2,4 +2,5 @@ Package {
     name: "rakta.core"
     version: "0.0.0"
     caps: []
+    test_caps: [.Fs]
 }
