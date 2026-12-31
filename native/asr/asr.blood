@@ -8,7 +8,7 @@ priv struct Models { priv raw: u64 }
 @derive(Copy)
 priv struct Session { priv raw: u64 }
 
-pub extern service TinyAsr {
+pub shareable extern service TinyAsr {
     fn load(model: std.ffi.CStr, vad: std.ffi.CStr, mut err: [u8]) -> Option<rakta.asr.Models> = "tinyasr_load_file"
     fn set_threads(models: rakta.asr.Models, count: u32) -> () = "tinyasr_set_threads"
     fn free(models: rakta.asr.Models) -> () = "tinyasr_free"

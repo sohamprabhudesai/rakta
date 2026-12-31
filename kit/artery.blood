@@ -1,0 +1,108 @@
+namespace rakta.kit
+
+priv const SKIN_OUTSET: f32 = 3.0
+priv const RIM: f32 = 0.14
+priv const PI: f32 = 3.1415927
+priv const CAP_SLICES: u64 = 10
+priv const CELL_SLICES: u64 = 18
+
+@derive(Copy)
+priv struct Spoke { x: f32, y: f32 }
+
+pub fn draw_artery<Msg>(mut v: ui.View<Msg>, spots: [rakta.core.Spot], discs: [rakta.core.Disc], inside: f32, alpha: f32, corner: rakta.core.Place) {
+    if spots.len() < 2 || alpha <= 0.0 { return }
+    let tris: Vec<ui.engine.TriInst> = Vec.with_capacity(4096)
+    vessel(mut tris, spots, SKIN_OUTSET, ui.Color.from_rgb(0x150D0F, 1.0), alpha)
+    vessel(mut tris, spots, 0.0, ui.Color.from_rgb(0xE3203C, 1.0), alpha)
+    let inner = inside * alpha
+    if inner > 0.02 {
+        vessel(mut tris, spots, -rakta.core.WALL, ui.Color.from_rgb(0x5E0A18, 1.0), inner)
+        for disc in discs { cell(mut tris, spots, disc, inner) }
+    }
+    for i in 0..tris.len() { tris[i] = ui.canvas.tri_shifted(tris[i], -corner.x, -corner.y) }
+    v.tris(tris)
+}
+
+priv fn vessel(mut tris: Vec<ui.engine.TriInst>, spots: [rakta.core.Spot], grow: f32, ink: ui.Color, alpha: f32) {
+    let last = spots.len() - 1
+    let (l, r) = sides(spots, 0, grow)
+    for i in 1..spots.len() {
+        let (nl, nr) = sides(spots, i, grow)
+        tris.push(tri(l, nl, r, ink, alpha, ui.engine.TRI_SHARP_BC | ui.engine.TRI_SHARP_CA))
+        tris.push(tri(r, nl, nr, ink, alpha, ui.engine.TRI_SHARP_AB | ui.engine.TRI_SHARP_BC))
+        l = nl
+        r = nr
+    }
+    cap(mut tris, spots[0], spots[1], grow, ink, alpha)
+    cap(mut tris, spots[last], spots[last - 1], grow, ink, alpha)
+}
+
+priv fn sides(spots: [rakta.core.Spot], i: u64, grow: f32) -> (Spoke, Spoke) {
+    let last = spots.len() - 1
+    let p = spots[i]
+    let a = spots[if i == 0 { 0 } else { i - 1 }]
+    let b = spots[std.num.min(last, i + 1)]
+    let dx = b.x - a.x
+    let dy = b.y - a.y
+    let length = std.num.max(0.001, std.f32.hypot(dx, dy))
+    let half = radius(p, grow)
+    (Spoke { x: p.x - dy / length * half, y: p.y + dx / length * half }, Spoke { x: p.x + dy / length * half, y: p.y - dx / length * half })
+}
+
+priv fn cap(mut tris: Vec<ui.engine.TriInst>, end: rakta.core.Spot, inner: rakta.core.Spot, grow: f32, ink: ui.Color, alpha: f32) {
+    let out = std.f32.atan2(end.y - inner.y, end.x - inner.x)
+    let half = radius(end, grow)
+    let middle = Spoke { x: end.x, y: end.y }
+    let from = around(middle, half, out - PI / 2.0)
+    for i in 1..CAP_SLICES + 1 {
+        let to = around(middle, half, out - PI / 2.0 + PI * i.to_f32() / CAP_SLICES.to_f32())
+        tris.push(tri(middle, from, to, ink, alpha, ui.engine.TRI_SHARP_AB | ui.engine.TRI_SHARP_CA))
+        from = to
+    }
+}
+
+priv fn cell(mut tris: Vec<ui.engine.TriInst>, spots: [rakta.core.Spot], disc: rakta.core.Disc, alpha: f32) {
+    let rim = std.num.max(disc.long, disc.short) * RIM / 2.0
+    fan(mut tris, spots, disc, disc.long + rim, disc.short + rim, ui.Color.from_rgb(0xFF97A1, 1.0), alpha)
+    fan(mut tris, spots, disc, disc.long - rim, disc.short - rim, ui.Color.from_rgb(0xF2354E, 1.0), alpha)
+    if disc.hollow { fan(mut tris, spots, disc, disc.long * 0.46, disc.short * 0.42, ui.Color.from_rgb(0xA30D25, 1.0), alpha) }
+}
+
+priv fn fan(mut tris: Vec<ui.engine.TriInst>, spots: [rakta.core.Spot], disc: rakta.core.Disc, long: f32, short: f32, ink: ui.Color, alpha: f32) {
+    let middle = Spoke { x: disc.x, y: disc.y }
+    let from = edge(spots, disc, long, short, 0.0)
+    for i in 1..CELL_SLICES + 1 {
+        let to = edge(spots, disc, long, short, 2.0 * PI * i.to_f32() / CELL_SLICES.to_f32())
+        tris.push(tri(middle, from, to, ink, alpha, ui.engine.TRI_SHARP_AB | ui.engine.TRI_SHARP_CA))
+        from = to
+    }
+}
+
+priv fn edge(spots: [rakta.core.Spot], disc: rakta.core.Disc, long: f32, short: f32, turn: f32) -> Spoke {
+    let a = std.f32.cos(turn) * long
+    let b = std.f32.sin(turn) * short
+    let x = a * std.f32.cos(disc.angle) - b * std.f32.sin(disc.angle)
+    let y = a * std.f32.sin(disc.angle) + b * std.f32.cos(disc.angle)
+    let last = spots.len() - 1
+    let spot = spots[disc.at]
+    let prev = spots[if disc.at == 0 { 0 } else { disc.at - 1 }]
+    let next = spots[std.num.min(last, disc.at + 1)]
+    let length = std.num.max(0.001, std.f32.hypot(next.x - prev.x, next.y - prev.y))
+    let tx = (next.x - prev.x) / length
+    let ty = (next.y - prev.y) / length
+    let dx = disc.x + x - spot.x
+    let dy = disc.y + y - spot.y
+    let along = dx * tx + dy * ty
+    let across = dy * tx - dx * ty
+    let half = std.num.max(0.1, rakta.core.half_width(spots, disc.at, along))
+    let held = std.num.clamp(across, -half, half)
+    Spoke { x: spot.x + tx * along - ty * held, y: spot.y + ty * along + tx * held }
+}
+
+priv fn radius(spot: rakta.core.Spot, grow: f32) -> f32 { std.num.max(0.1, spot.width / 2.0 + grow) }
+
+priv fn around(middle: Spoke, half: f32, angle: f32) -> Spoke { Spoke { x: middle.x + std.f32.cos(angle) * half, y: middle.y + std.f32.sin(angle) * half } }
+
+priv fn tri(a: Spoke, b: Spoke, c: Spoke, ink: ui.Color, alpha: f32, flags: u32) -> ui.engine.TriInst {
+    ui.engine.tri_solid(a.x, a.y, b.x, b.y, c.x, c.y, ink, alpha, ui.engine.NO_CLIP, flags)
+}

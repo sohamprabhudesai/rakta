@@ -1,0 +1,25 @@
+namespace rakta.kit
+
+priv fn shown(motion: rakta.core.Motion) -> u64 {
+    let w = ui.Scene.open<u8>(16, 1440.0, 860.0)
+    let sh = ui.FakeShell {}
+    let corner = rakta.core.Place { x: 0.0, y: 0.0 }
+    let _ = w.step_with(motion, mut sh, ui.OutlineText {}) { s, mut v =>
+        v.stack("line", ui.Box { w: .Fill, h: .Fill }) { mut v => draw_artery(mut v, s.spots, s.discs, s.inside, s.alpha, corner) }
+    }
+    assert sh.presented == 1
+    w.slab.shown.tris.len()
+}
+
+priv fn drawn(listening: bool) -> u64 {
+    let motion = rakta.core.Motion.new(3)
+    if listening { motion.press(false) }
+    for _i in 0..90 { motion.step(1.0 / 60.0, 0.8, rakta.core.Place { x: 1440.0, y: 860.0 }) }
+    shown(motion)
+}
+
+test "a resting line has a skin and a wall, and an open one has cells" {
+    let resting = drawn(false)
+    assert resting == 2 * (160 * 2 + 2 * 10)
+    assert drawn(true) > resting + 1000
+}

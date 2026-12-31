@@ -1,0 +1,158 @@
+namespace rakta.core
+
+priv const ROOM: Place = Place { x: 1440.0, y: 860.0 }
+priv const CARET: Place = Place { x: 300.0, y: 200.0 }
+
+priv fn play(mut motion: Motion, frames: i32, voice: f32) { for _i in 0..frames { motion.step(1.0 / 60.0, voice, ROOM) } }
+
+priv fn listening(calm: bool) -> Motion {
+    let motion = Motion.new(3)
+    motion.press(calm)
+    motion.point(.Some(CARET))
+    play(mut motion, 90, 0.8)
+    motion
+}
+
+priv fn length(motion: Motion) -> f32 { motion.spots[motion.spots.len() - 1].x - motion.spots[0].x }
+
+priv fn near(a: f32, b: f32, by: f32) -> bool { std.f32.abs(a - b) <= by }
+
+test "the line rests short and asks for no frames" {
+    let motion = Motion.new(3)
+    play(mut motion, 1, 0.0)
+    assert near(length(motion), 46.0, 0.01)
+    assert motion.inside == 0.0
+    assert !motion.moving()
+}
+
+test "holding opens the line and the voice swells it" {
+    let motion = listening(false)
+    assert near(length(motion), 560.0, 1.0)
+    let widest: f32 = 0.0
+    for spot in motion.spots { widest = std.num.max(widest, spot.width) }
+    assert widest > 25.0
+    assert motion.discs.len() > 20
+    assert motion.moving()
+}
+
+test "cells stay inside the vessel" {
+    let motion = listening(false)
+    for disc in motion.discs {
+        let half = half_width(motion.spots, disc.at, 0.0)
+        assert std.f32.abs(disc.y - motion.spots[disc.at].y) <= half + 0.1
+    }
+}
+
+test "a discarded tap closes the line again" {
+    let motion = listening(false)
+    motion.discard()
+    play(mut motion, 90, 0.0)
+    assert !motion.moving()
+    assert near(length(motion), 46.0, 0.01)
+}
+
+test "text that is ready early never holds the line back" {
+    let motion = listening(false)
+    motion.release()
+    play(mut motion, 3, 0.0)
+    motion.answered(.Landed)
+    play(mut motion, 18, 0.0)
+    assert motion.stage == .Returning
+    play(mut motion, 12, 0.0)
+    assert !motion.moving()
+}
+
+test "late text keeps the line joined to the cursor" {
+    let motion = listening(false)
+    motion.release()
+    play(mut motion, 120, 0.0)
+    assert motion.stage == .Sending
+    let tip = motion.spots[motion.spots.len() - 1]
+    assert near(tip.x, CARET.x, 0.5) && near(tip.y, CARET.y, 0.5)
+    motion.answered(.Landed)
+    play(mut motion, 14, 0.0)
+    assert motion.stage == .Returning
+}
+
+test "an older answer does not end a newer dictation" {
+    let motion = listening(false)
+    motion.release()
+    motion.press(false)
+    motion.point(.Some(CARET))
+    motion.release()
+    motion.answered(.Landed)
+    play(mut motion, 60, 0.0)
+    assert motion.stage == .Sending
+    motion.answered(.Landed)
+    play(mut motion, 14, 0.0)
+    assert motion.stage == .Returning
+}
+
+test "no cursor position means a fade in place" {
+    let motion = listening(false)
+    motion.point(.None)
+    motion.release()
+    play(mut motion, 6, 0.0)
+    assert motion.alpha == 0.0
+    assert motion.stage == .Sending
+    motion.answered(.Landed)
+    play(mut motion, 1, 0.0)
+    assert motion.stage == .Returning
+}
+
+test "Reduce Motion shows still cells and no flight" {
+    let motion = Motion.new(3)
+    motion.press(true)
+    motion.point(.Some(CARET))
+    play(mut motion, 1, 0.5)
+    assert near(length(motion), 560.0, 0.01)
+    let first = motion.discs[4].x
+    play(mut motion, 30, 0.5)
+    assert motion.discs[4].x == first
+    motion.release()
+    play(mut motion, 1, 0.0)
+    assert motion.alpha == 0.0
+}
+
+test "a failure blocks the line, then it goes back to rest" {
+    let motion = listening(false)
+    motion.fail()
+    play(mut motion, 1, 0.0)
+    assert motion.stage == .Blocked
+    play(mut motion, 200, 0.0)
+    assert !motion.moving()
+}
+
+test "the window holds the line and the cursor" {
+    let motion = listening(false)
+    let box = motion.box(ROOM)
+    assert box.x <= CARET.x && box.y <= CARET.y
+    assert box.x + box.w >= 1000.0 && box.y + box.h == ROOM.y
+    assert Motion.new(3).box(ROOM) == Area { x: 420.0, y: 720.0, w: 600.0, h: 140.0 }
+}
+
+test "text that no app accepts blocks the line" {
+    let motion = listening(false)
+    motion.release()
+    motion.answered(.Failed)
+    assert motion.stage == .Blocked
+}
+
+test "silence brings the line straight back" {
+    let motion = listening(false)
+    motion.release()
+    motion.answered(.Silent)
+    assert motion.stage == .Returning
+}
+
+test "a microphone that never started leaves nothing waiting" {
+    let motion = Motion.new(3)
+    motion.press(false)
+    motion.release()
+    motion.fail()
+    assert motion.stage == .Blocked
+    motion.press(false)
+    motion.release()
+    motion.answered(.Silent)
+    assert motion.stage == .Returning
+}

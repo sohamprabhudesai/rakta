@@ -19,7 +19,7 @@ pub struct Reading { pub count: i64, pub start: i64, pub selected: i64 }
 @derive(Copy, Eq, Show)
 pub enum Reply { Answered, NoAnswer }
 
-pub service Desktop {
+pub shareable service Desktop {
     fn focus() -> Focus
     fn release(field: Field) -> ()
     fn owner(field: Field) -> i64

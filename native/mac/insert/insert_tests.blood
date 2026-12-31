@@ -38,6 +38,29 @@ priv fn line_is_secure(password: bool) -> bool needs { Fixture, InsertLib } {
     secure
 }
 
+priv fn caret_in(before: str, from: u64) -> Caret needs { Fixture, InsertLib } {
+    let window = Fixture.open(.Plain, std.bytes.of_str(before), std.ffi.CSize.from_u64(from), std.ffi.CSize.from_u64(0))
+    let field = Fixture.field(false)
+    let x: f64 = 0.0
+    let y: f64 = 0.0
+    let known = InsertLib.caret(field, mut x, mut y)
+    InsertLib.release(field)
+    Fixture.close(window)
+    assert known
+    Caret { x, y }
+}
+
+test "the cursor is found inside its field and moves with the text" {
+    provide { Fixture, InsertLib } {
+        let start = caret_in("one two", 0)
+        let end = caret_in("one two", 7)
+        assert start.x > -9001.0 && end.x < -8700.0
+        assert end.x > start.x + 20.0
+        assert start.y == end.y
+        assert start.y > -8830.0 && start.y < -8800.0
+    }
+}
+
 test "text goes in at the caret and over a selection" {
     provide { std.sys.Host, Fixture, InsertLib, Mac } {
         assert write_over(.Plain, "", 0, 0, "Hello, नमस्ते 🙏", "Hello, नमस्ते 🙏") == .Done

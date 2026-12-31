@@ -81,6 +81,55 @@ bool rk_insert_read(AXUIElementRef field, int64_t *count, int64_t *start, int64_
     }
 }
 
+static bool bounds_of(AXUIElementRef field, CFRange range, CGRect *bounds) {
+    AXValueRef at = AXValueCreate(kAXValueTypeCFRange, &range);
+    CFTypeRef value = NULL;
+    AXError err = AXUIElementCopyParameterizedAttributeValue(field, kAXBoundsForRangeParameterizedAttribute, at, &value);
+    CFRelease(at);
+    if (err != kAXErrorSuccess) return false;
+    id answer = CFBridgingRelease(value);
+    if (CFGetTypeID((__bridge CFTypeRef)answer) != AXValueGetTypeID()) return false;
+    return AXValueGetValue((__bridge AXValueRef)answer, kAXValueTypeCGRect, bounds) && bounds->size.height > 0;
+}
+
+static bool frame_of(AXUIElementRef field, CGRect *frame) {
+    id position, size;
+    ask(field, kAXPositionAttribute, &position);
+    ask(field, kAXSizeAttribute, &size);
+    if (!position || CFGetTypeID((__bridge CFTypeRef)position) != AXValueGetTypeID()) return false;
+    if (!size || CFGetTypeID((__bridge CFTypeRef)size) != AXValueGetTypeID()) return false;
+    return AXValueGetValue((__bridge AXValueRef)position, kAXValueTypeCGPoint, &frame->origin) &&
+           AXValueGetValue((__bridge AXValueRef)size, kAXValueTypeCGSize, &frame->size) && frame->size.height > 0;
+}
+
+bool rk_insert_caret(AXUIElementRef field, double *x, double *y) {
+    @autoreleasepool {
+        int64_t count = 0, start = 0, selected = 0;
+        CGRect found, frame;
+        CGPoint at;
+        bool framed = frame_of(field, &frame);
+        bool known = false;
+        if (rk_insert_read(field, &count, &start, &selected)) {
+            CFIndex end = (CFIndex)(start + selected);
+            if (bounds_of(field, CFRangeMake(end, 0), &found)) {
+                at = CGPointMake(CGRectGetMinX(found), CGRectGetMidY(found));
+                known = true;
+            } else if (end > 0 && bounds_of(field, CFRangeMake(end - 1, 1), &found)) {
+                at = CGPointMake(CGRectGetMaxX(found), CGRectGetMidY(found));
+                known = true;
+            }
+        }
+        if (known && framed && !CGRectContainsPoint(CGRectInset(frame, -4, -4), at)) known = false;
+        if (!known) {
+            if (!framed) return false;
+            at = CGPointMake(CGRectGetMidX(frame), CGRectGetMidY(frame));
+        }
+        *x = at.x;
+        *y = CGDisplayBounds(CGMainDisplayID()).size.height - at.y;
+        return true;
+    }
+}
+
 bool rk_insert_has_text(AXUIElementRef field, int64_t start, const uint8_t *text, size_t len) {
     @autoreleasepool {
         NSString *wanted = rk_string_of(text, len);

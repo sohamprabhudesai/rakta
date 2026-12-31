@@ -23,3 +23,5 @@ void rk_insert_release(AXUIElementRef field);
 RkLoan *rk_insert_lend(const uint8_t *text, size_t len, bool *lent);
 
 bool rk_insert_give_back(RkLoan *loan);
+
+bool rk_insert_caret(AXUIElementRef field, double *x, double *y);

@@ -21,13 +21,14 @@ priv const SESSION_TAP: u32 = 1
 priv const V_KEY: u16 = 9
 priv const COMMAND: u64 = 0x100000
 
-pub extern service InsertLib {
+pub shareable extern service InsertLib {
     fn trusted() -> bool = "AXIsProcessTrusted"
     fn secure_input() -> bool = "IsSecureEventInputEnabled"
     fn focused() -> Option<rakta.insert.Element> = "rk_insert_focused"
     fn is_secure(field: rakta.insert.Element) -> bool = "rk_insert_is_secure"
     fn writable(field: rakta.insert.Element) -> bool = "rk_insert_writable"
     fn read(field: rakta.insert.Element, mut count: i64, mut start: i64, mut selected: i64) -> bool = "rk_insert_read"
+    fn caret(field: rakta.insert.Element, mut x: f64, mut y: f64) -> bool = "rk_insert_caret"
     fn has_text(field: rakta.insert.Element, start: i64, text: [u8]) -> bool = "rk_insert_has_text"
     fn replace(field: rakta.insert.Element, text: [u8]) -> bool = "rk_insert_replace"
     fn owner(field: rakta.insert.Element, mut pid: i32) -> i32 = "AXUIElementGetPid"
@@ -40,6 +41,19 @@ pub extern service InsertLib {
     fn post(tap: u32, press: rakta.insert.KeyPress) -> () = "CGEventPost"
     fn release_source(source: rakta.insert.KeySource) -> () = "CFRelease"
     fn release_press(press: rakta.insert.KeyPress) -> () = "CFRelease"
+}
+
+@derive(Copy, Eq, Show)
+pub struct Caret { pub x: f64, pub y: f64 }
+
+pub fn caret() -> Option<Caret> needs { InsertLib } {
+    if !InsertLib.trusted() || InsertLib.secure_input() { return .None }
+    let .Some(field) = InsertLib.focused() else { return .None }
+    let x: f64 = 0.0
+    let y: f64 = 0.0
+    let known = !InsertLib.is_secure(field) && InsertLib.caret(field, mut x, mut y)
+    InsertLib.release(field)
+    if known { .Some(Caret { x, y }) } else { .None }
 }
 
 pub layer Mac: rakta.core.Desktop needs { InsertLib, std.sys.Clock } {

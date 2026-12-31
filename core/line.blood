@@ -1,0 +1,295 @@
+namespace rakta.core
+
+pub const REST_WIDTH: f32 = 5.0
+pub const WALL: f32 = 1.6
+priv const FLIGHT_S: f32 = 0.2
+
+priv const REST_LENGTH: f32 = 46.0
+priv const OPEN_WIDTH: f32 = 10.0
+priv const VOICE_WIDTH: f32 = 26.0
+priv const OPEN_LENGTH: f32 = 560.0
+priv const REST_FROM_BOTTOM: f32 = 34.0
+priv const OPEN_FROM_BOTTOM: f32 = 104.0
+priv const DRIFT: f32 = 2.0
+priv const POINTS: u64 = 160
+priv const ROUTE_POINTS: u64 = 60
+priv const SAMPLES: u64 = 110
+priv const SAMPLES_A_SECOND: f32 = 60.0
+priv const CROSSING_S: f32 = 1.82
+priv const SMOOTHING: f32 = 30.0
+priv const STIFFNESS: f32 = 420.0
+priv const DAMPING: f32 = 36.0
+priv const SPRING_STEPS: i32 = 6
+priv const LONGEST_STEP_S: f32 = 0.04
+priv const QUIET_CELLS: f32 = 1.5
+priv const VOICE_CELLS: f32 = 34.0
+priv const SMALL_CELL: f32 = 6.6
+priv const CELL_RANGE: f32 = 1.8
+priv const BLOCK_AT: f32 = 0.56
+priv const PI: f32 = 3.1415927
+
+@derive(Copy, Show)
+pub struct Spot { pub x: f32, pub y: f32, pub width: f32 }
+
+@derive(Copy, Eq, Show)
+pub struct Place { pub x: f32, pub y: f32 }
+
+@derive(Copy)
+pub struct Disc { pub x: f32, pub y: f32, pub long: f32, pub short: f32, pub angle: f32, pub hollow: bool, pub at: u64 }
+
+@derive(Copy)
+priv struct Cell { born: f32, lane: f32, size: f32, spin: f32, phase: f32, tilt: f32 }
+
+@derive(Copy, Eq, Show)
+pub enum Pull { Open, Shut }
+
+pub struct Line {
+    pub open: f32
+    pub level: f32
+    priv speed: f32
+    priv time: f32
+    priv carry: f32
+    priv due: f32
+    priv newest: u64
+    priv past: Vec<f32>
+    priv cells: Vec<Cell>
+    priv seed: u32
+}
+
+pub fn Line.new(seed: u32) -> Line {
+    Line { open: 0.0, level: 0.0, speed: 0.0, time: 0.0, carry: 0.0, due: 0.0, newest: 0, past: Vec.filled(SAMPLES, 0.0), cells: [], seed: seed | 1 }
+}
+
+pub fn Line.clear(mut line: Line) {
+    line.level = 0.0
+    line.carry = 0.0
+    line.due = 0.0
+    line.newest = 0
+    line.past = Vec.filled(SAMPLES, 0.0)
+    line.cells.clear()
+}
+
+pub fn Line.step(mut line: Line, seconds: f32, pull: Pull, voice: f32, calm: bool) {
+    let dt = std.num.clamp(seconds, 0.0, LONGEST_STEP_S)
+    line.time += dt
+    line.spring(dt, if pull == .Open { 1.0 } else { 0.0 }, calm)
+    if pull == .Shut { return }
+    line.level += (voice - line.level) * std.num.min(1.0, dt * SMOOTHING)
+    line.carry += dt * SAMPLES_A_SECOND
+    while line.carry >= 1.0 {
+        line.carry -= 1.0
+        line.newest = if line.newest == 0 { SAMPLES - 1 } else { line.newest - 1 }
+        line.past[line.newest] = line.level
+    }
+    line.due += dt * (QUIET_CELLS + line.level * VOICE_CELLS)
+    while line.due >= 1.0 {
+        line.due -= 1.0
+        let cell = Cell {
+            born: line.time - line.random() * dt
+            lane: line.random() * 2.0 - 1.0
+            size: SMALL_CELL + line.random() * CELL_RANGE
+            spin: line.random() * 10.0 - 5.0
+            phase: line.random() * 6.0
+            tilt: line.random() * 0.9 - 0.45
+        }
+        line.cells.push(cell)
+    }
+    let kept: u64 = 0
+    for i in 0..line.cells.len() {
+        let cell = line.cells[i]
+        if line.time - cell.born < CROSSING_S {
+            line.cells[kept] = cell
+            kept += 1
+        }
+    }
+    line.cells.truncate(kept)
+}
+
+pub fn Line.close(mut line: Line) {
+    line.open = 0.0
+    line.speed = 0.0
+}
+
+pub fn Line.settled(line: Line) -> bool { line.open == 0.0 && line.speed == 0.0 }
+
+pub fn Line.shape(line: Line, room: Place, calm: bool, mut spots: Vec<Spot>) {
+    let open = std.num.clamp(line.open, 0.0, 1.1)
+    let width = mix(REST_LENGTH, open_length(room.x), open)
+    let left = (room.x - width) / 2.0
+    let y = line.height(room.y)
+    spots.clear()
+    for i in 0..POINTS + 1 {
+        let u = i.to_f32() / POINTS.to_f32()
+        let taper = std.f32.pow(std.num.max(0.0, std.f32.sin(PI * u)), 0.4)
+        let swell = if calm { line.level * 0.5 } else { line.heard(u) }
+        let sway = if calm { 0.0 } else { std.f32.sin(u * 9.0 - line.time * 5.0) * DRIFT * open * taper }
+        spots.push(Spot { x: left + u * width, y: y + sway, width: mix(REST_WIDTH, OPEN_WIDTH + swell * VOICE_WIDTH * taper, open) })
+    }
+}
+
+pub fn Line.discs(line: Line, spots: [Spot], calm: bool, mut discs: Vec<Disc>) {
+    discs.clear()
+    if calm {
+        for i in 0..24u64 {
+            let k = i.to_f32()
+            discs.push(place(spots, (k + 0.5) / 24.0, SMALL_CELL, std.f32.sin(k * 2.4) * 0.8, 0.55 + 0.4 * std.f32.sin(k * 1.9), std.f32.sin(k * 3.1) * 0.5))
+        }
+        return
+    }
+    for cell in line.cells {
+        let age = line.time - cell.born
+        discs.push(place(spots, age / CROSSING_S, cell.size, cell.lane, std.f32.cos(cell.phase + age * cell.spin), cell.tilt + age * cell.spin * 0.25))
+    }
+}
+
+pub fn Line.middle(line: Line, room: Place) -> Place { Place { x: room.x / 2.0, y: line.height(room.y) } }
+
+pub fn Line.now(line: Line) -> f32 { line.time }
+
+pub fn reach(from: Place, to: Place, age: f32, ready_at: Option<f32>, time: f32, mut spots: Vec<Spot>, mut discs: Vec<Disc>) -> bool {
+    let head = ease_out(std.num.clamp(age / FLIGHT_S, 0.0, 1.0))
+    let leave = std.num.max(FLIGHT_S * 0.35, ready_at ?? age)
+    let tail = ease_both(std.num.clamp((age - leave) / FLIGHT_S, 0.0, 1.0))
+    spots.clear()
+    discs.clear()
+    if tail > 0.0 && head - tail <= 0.01 { return false }
+    let settled = std.num.clamp((std.num.min(age, leave) - FLIGHT_S) / FLIGHT_S, 0.0, 1.0)
+    route(from, to, tail, std.num.max(head, 0.02), settled, mut spots)
+    if settled < 0.5 { rushing(spots, time, mut discs) } else { streaming(spots, time, mut discs) }
+    true
+}
+
+priv fn rushing(spots: [Spot], time: f32, mut discs: Vec<Disc>) {
+    for i in 0..17u64 {
+        let k = i.to_f32()
+        let u = 0.18 + 0.79 * std.f32.pow(k / 16.0, 0.55)
+        discs.push(place(spots, u, SMALL_CELL, std.f32.sin(k * 2.4), 0.6 + 0.35 * std.f32.sin(k * 1.7 + time * 9.0), std.f32.sin(k * 3.0) * 0.3))
+    }
+}
+
+priv fn streaming(spots: [Spot], time: f32, mut discs: Vec<Disc>) {
+    for i in 0..26u64 {
+        let u = time * 0.9 + i.to_f32() / 26.0
+        discs.push(place(spots, u - std.f32.floor(u), 6.0, 0.0, 0.7, 0.0))
+    }
+}
+
+pub fn blocked(room: Place, mut spots: Vec<Spot>, mut discs: Vec<Disc>) {
+    let width = open_length(room.x)
+    let left = (room.x - width) / 2.0
+    let y = room.y - OPEN_FROM_BOTTOM
+    spots.clear()
+    discs.clear()
+    for i in 0..POINTS + 1 {
+        let u = i.to_f32() / POINTS.to_f32()
+        let gap = hill(u, BLOCK_AT, 0.018)
+        let full = if u < BLOCK_AT { OPEN_WIDTH + 18.0 * hill(u, BLOCK_AT - 0.07, 0.06) } else { 7.0 }
+        spots.push(Spot { x: left + u * width, y, width: full * (1.0 - gap * 0.8) })
+    }
+    for i in 0..22u64 {
+        let k = i.to_f32()
+        let u = BLOCK_AT - 0.035 - std.f32.pow(k / 21.0, 1.9) * 0.5
+        discs.push(place(spots, u, 7.4, std.f32.sin(k * 2.4), 0.55 + 0.4 * std.f32.sin(k * 1.9), std.f32.sin(k * 5.0) * 0.8))
+    }
+}
+
+pub fn half_width(spots: [Spot], at: u64, along: f32) -> f32 {
+    let last = spots.len() - 1
+    let next = spots[std.num.min(last, at + 1)]
+    let prev = spots[if at == 0 { 0 } else { at - 1 }]
+    let gap = std.num.max(0.01, std.f32.hypot(next.x - prev.x, next.y - prev.y) / 2.0)
+    let i = std.num.clamp(at.to_f32() + along / gap, 0.0, last.to_f32())
+    let low = std.f32.floor(i)
+    let a = low.to_u64()
+    mix(spots[a].width, spots[std.num.min(last, a + 1)].width, i - low) / 2.0 - WALL
+}
+
+priv fn Line.spring(mut line: Line, dt: f32, goal: f32, calm: bool) {
+    if calm {
+        line.open = goal
+        line.speed = 0.0
+        return
+    }
+    let step = dt / SPRING_STEPS.to_f32()
+    for _i in 0..SPRING_STEPS {
+        line.speed += ((goal - line.open) * STIFFNESS - line.speed * DAMPING) * step
+        line.open += line.speed * step
+    }
+    if std.f32.abs(goal - line.open) < 0.001 && std.f32.abs(line.speed) < 0.01 {
+        line.open = goal
+        line.speed = 0.0
+    }
+}
+
+priv fn Line.heard(line: Line, u: f32) -> f32 {
+    let last = SAMPLES - 1
+    let i = std.num.clamp(u * last.to_f32() - line.carry, 0.0, last.to_f32())
+    let low = std.f32.floor(i)
+    let a = low.to_u64()
+    mix(line.sample(a), line.sample(std.num.min(last, a + 1)), i - low)
+}
+
+priv fn Line.sample(line: Line, back: u64) -> f32 { line.past[(line.newest + back) % SAMPLES] }
+
+priv fn Line.height(line: Line, room_h: f32) -> f32 { room_h - mix(REST_FROM_BOTTOM, OPEN_FROM_BOTTOM, line.open) }
+
+priv fn Line.random(mut line: Line) -> f32 {
+    line.seed = line.seed ^ (line.seed << 13)
+    line.seed = line.seed ^ (line.seed >> 17)
+    line.seed = line.seed ^ (line.seed << 5)
+    (line.seed >> 8).to_f32() / 16777216.0
+}
+
+priv fn open_length(room_w: f32) -> f32 { std.num.min(OPEN_LENGTH, room_w * 0.7) }
+
+priv fn route(from: Place, to: Place, tail: f32, head: f32, settled: f32, mut spots: Vec<Spot>) {
+    let bend = Place { x: mix(from.x, to.x, 0.15), y: mix(from.y, to.y, 0.75) }
+    spots.clear()
+    for i in 0..ROUTE_POINTS + 1 {
+        let k = i.to_f32() / ROUTE_POINTS.to_f32()
+        let u = mix(tail, head, k)
+        let v = 1.0 - u
+        spots.push(Spot {
+            x: v * v * from.x + 2.0 * u * v * bend.x + u * u * to.x
+            y: v * v * from.y + 2.0 * u * v * bend.y + u * u * to.y
+            width: mix(4.0 + k * 4.0 + 15.0 * hill(k, 0.78, 0.15), 9.0, settled)
+        })
+    }
+}
+
+priv fn place(spots: [Spot], u: f32, wanted: f32, lane: f32, face: f32, turn: f32) -> Disc {
+    let last = spots.len() - 1
+    let at = std.f32.round(std.num.clamp(u, 0.0, 1.0) * last.to_f32()).to_u64()
+    let spot = spots[at]
+    let next = spots[std.num.min(last, at + 1)]
+    let prev = spots[if at == 0 { 0 } else { at - 1 }]
+    let along = std.f32.atan2(next.y - prev.y, next.x - prev.x)
+    let half = spot.width / 2.0 - WALL
+    let size = std.num.min(wanted, std.num.max(2.4, half * 0.92))
+    let wide = std.num.clamp((half - 4.0) / 7.0, 0.0, 1.0)
+    let off = lane * std.num.max(0.0, half - size * 0.8)
+    let stretch = mix(1.4, 1.0, wide)
+    let shown = std.f32.abs(mix(0.62, face, wide))
+    Disc {
+        x: spot.x - std.f32.sin(along) * off
+        y: spot.y + std.f32.cos(along) * off
+        long: size * stretch
+        short: std.num.max(size * 0.36, size * shown) / std.f32.sqrt(stretch)
+        angle: along + turn * wide
+        hollow: shown > 0.42
+        at
+    }
+}
+
+priv fn hill(u: f32, middle: f32, spread: f32) -> f32 {
+    let d = (u - middle) / spread
+    std.f32.exp(-(d * d))
+}
+
+priv fn mix(a: f32, b: f32, t: f32) -> f32 { a + (b - a) * t }
+
+priv fn ease_out(t: f32) -> f32 { 1.0 - (1.0 - t) * (1.0 - t) * (1.0 - t) }
+
+priv fn ease_both(t: f32) -> f32 {
+    if t < 0.5 { 2.0 * t * t } else { 1.0 - (2.0 - 2.0 * t) * (2.0 - 2.0 * t) / 2.0 }
+}
