@@ -15,10 +15,10 @@ priv const LOGO_FLOW: f32 = 0.035
 priv const TIP_ROOM: f32 = 18.0
 
 @derive(Copy, Eq, Show)
-priv enum Part { Waiting, Playing, Over }
+priv enum OpeningPart { Waiting, Playing, Over }
 
 pub struct Opening {
-    priv part: Part
+    priv part: OpeningPart
     priv age: f32
     priv folds: Vec<Vec<Spot>>
     priv touched: std.sync.Atomic<u32>
