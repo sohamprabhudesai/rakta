@@ -8,9 +8,9 @@ It all runs on your own device, so your voice never leaves it. Mac first, Androi
 
 > **Heads up: this is super early.** There's nothing to download yet. Right now we're testing the [riskiest parts](https://github.com/sohamprabhudesai/rakta/milestone/1) on real devices, before we build everything on top of them.
 
-![Design for the Rakta home window](design/screens/Main.png)
+![Design for the Rakta home window, with dictations in English, Hindi, Marathi and Telugu](design/screens/Languages.png)
 
-*This is the design, not a real screenshot. The dictations in it are made up.*
+*This is the design, not a real screenshot, and the dictations are made up. They're in English, Hindi, Marathi and Telugu, the languages of the two of us building this. English and Hindi work today. Marathi and Telugu don't yet.*
 
 ## What we care about
 
