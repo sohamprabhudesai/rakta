@@ -17,18 +17,15 @@ typedef struct {
 } Event;
 
 struct RkKeys {
-    // Used only by the thread that feeds events.
     bool fn_held;
     bool other_reported;
     CGEventFlags modifiers;
 
-    // Set by rk_keys_start.
     CFMachPortRef tap;
     CFRunLoopRef loop;
     pthread_t thread;
     dispatch_semaphore_t ready;
 
-    // Guarded by lock.
     pthread_mutex_t lock;
     pthread_cond_t arrived;
     Event queue[QUEUE_SIZE];
@@ -39,7 +36,6 @@ static uint64_t now_ns(void) {
     return clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
 }
 
-// Drops the oldest event when full, so the latest release always gets through.
 static void report(RkKeys *keys, int32_t kind, uint64_t at_ns) {
     pthread_mutex_lock(&keys->lock);
     if (keys->count == QUEUE_SIZE) {
@@ -64,14 +60,11 @@ void rk_keys_feed(RkKeys *keys, uint32_t type, int64_t code, uint64_t flags, uin
         CGEventFlags modifiers = flags & MODIFIERS;
         pressed = (modifiers & ~keys->modifiers) != 0;
         keys->modifiers = modifiers;
-        // Only Fn's own events say whether it is held. Arrow and function keys
-        // carry the same flag without it.
         if (code == FN_KEY) {
             set_fn(keys, (flags & kCGEventFlagMaskSecondaryFn) != 0, at_ns);
             return;
         }
     } else if (type == kCGEventKeyDown) {
-        // macOS can send this extra key code for the Fn key itself.
         pressed = code != GLOBE_KEY;
     }
     if (pressed && keys->fn_held && !keys->other_reported) {
@@ -81,7 +74,6 @@ void rk_keys_feed(RkKeys *keys, uint32_t type, int64_t code, uint64_t flags, uin
 }
 
 void rk_keys_resume(RkKeys *keys, bool fn_held, uint64_t at_ns) {
-    // A press that began in the gap is left alone: its start was missed.
     if (!fn_held) set_fn(keys, false, at_ns);
 }
 
@@ -91,7 +83,6 @@ static CGEventRef on_event(CGEventTapProxy proxy, CGEventType type, CGEventRef e
     if (type == kCGEventTapDisabledByTimeout || type == kCGEventTapDisabledByUserInput) {
         bool allowed = AXIsProcessTrusted();
         if (allowed) CGEventTapEnable(keys->tap, true);
-        // Without permission no release can arrive, so end any hold now.
         CGEventFlags flags = CGEventSourceFlagsState(kCGEventSourceStateCombinedSessionState);
         rk_keys_resume(keys, allowed && (flags & kCGEventFlagMaskSecondaryFn) != 0, now_ns());
         return event;
@@ -109,7 +100,6 @@ static void *watch(void *context) {
     CFRunLoopAddSource(keys->loop, source, kCFRunLoopCommonModes);
     CFRelease(source);
     dispatch_semaphore_signal(keys->ready);
-    // Returns once rk_keys_close invalidates the tap.
     CFRunLoopRun();
     return NULL;
 }
@@ -133,8 +123,6 @@ RkKeys *rk_keys_open(void) {
 }
 
 int32_t rk_keys_start(RkKeys *keys) {
-    // Without the permission macOS may still make a tap, but one that never
-    // sees other keys.
     if (!AXIsProcessTrusted()) return -1;
     CGEventMask mask = CGEventMaskBit(kCGEventFlagsChanged) | CGEventMaskBit(kCGEventKeyDown);
     keys->tap = CGEventTapCreate(kCGSessionEventTap, kCGHeadInsertEventTap, kCGEventTapOptionListenOnly, mask,

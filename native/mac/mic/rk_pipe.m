@@ -6,19 +6,17 @@
 #include <string.h>
 
 enum {
-    RING_FRAMES = 1 << 17, // 2.7 seconds at 48 kHz
+    RING_FRAMES = 1 << 17,
     CHUNK_FRAMES = 4096,
     MAX_TEST_CHANNELS = 8,
 };
 
 struct RkPipe {
-    // The writer moves head and the reader moves tail. Both only grow.
     _Atomic uint64_t head;
     _Atomic uint64_t tail;
     _Atomic uint64_t lost;
     float ring[RING_FRAMES];
 
-    // Only the reader touches the rest.
     bool ended;
     AVAudioConverter *converter;
     AVAudioPCMBuffer *input;
@@ -43,7 +41,6 @@ RkPipe *rk_pipe_new(double rate) {
     }
 }
 
-// Runs on the real-time thread: plain memory and atomics only.
 void rk_pipe_write_buffers(RkPipe *pipe, const AudioBufferList *list, uint32_t frames) {
     uint32_t channels = 0;
     for (uint32_t b = 0; b < list->mNumberBuffers; b++) channels += list->mBuffers[b].mNumberChannels;
@@ -88,7 +85,6 @@ void rk_pipe_end(RkPipe *pipe) {
     pipe->ended = true;
 }
 
-// Moves up to `most` samples from the ring into the converter's input buffer.
 static uint32_t take(RkPipe *pipe, uint32_t most) {
     uint64_t tail = atomic_load_explicit(&pipe->tail, memory_order_relaxed);
     uint64_t ready = atomic_load_explicit(&pipe->head, memory_order_acquire) - tail;

@@ -1,4 +1,3 @@
-/// The Mac microphone as 16 kHz mono samples. See `native/mac/mic/rk_mic.h`.
 namespace rakta.mic
 
 @repr(transparent)

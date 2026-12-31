@@ -1,4 +1,3 @@
-// The path from the audio callback to the reader, without a microphone.
 namespace rakta.mic
 
 @repr(transparent)
@@ -14,12 +13,10 @@ priv extern service PipeLib {
     fn free(pipe: rakta.mic.PipeHandle) -> () = "rk_pipe_free"
 }
 
-/// One second of a sine wave at half of full scale.
 priv fn tone(hz: f64, rate: u64) -> Vec<f32> {
     [(0.5 * std.f64.sin(6.283185307179586 * hz * i.to_f64() / rate.to_f64())).to_f32() for i in 0..rate]
 }
 
-/// Reads everything available, 700 samples at a time.
 priv fn drain(pipe: PipeHandle, mut into: Vec<f32>) needs { PipeLib } {
     let out: Vec<f32> = Vec.filled(700, 0.0)
     while true {
@@ -29,7 +26,6 @@ priv fn drain(pipe: PipeHandle, mut into: Vec<f32>) needs { PipeLib } {
     }
 }
 
-/// Sends samples through in callback-sized pieces, reading after each one.
 priv fn resample(samples: [f32], rate: u64) -> Vec<f32> needs { PipeLib } {
     let got: Vec<f32> = []
     let .Some(pipe) = PipeLib.new(rate.to_f64()) else { return got }
@@ -47,7 +43,6 @@ priv fn resample(samples: [f32], rate: u64) -> Vec<f32> needs { PipeLib } {
     got
 }
 
-/// The largest difference from `want`, ignoring 200 samples at each end.
 priv fn worst(got: [f32], want: [f32]) -> f32 {
     let most: f32 = 0.0
     for i in 200..want.len() - 200 {

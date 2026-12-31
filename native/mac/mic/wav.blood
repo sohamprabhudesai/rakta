@@ -1,6 +1,5 @@
 namespace rakta.mic
 
-/// A 16-bit, 16 kHz mono WAV file. Samples outside -1 to 1 are clipped.
 pub fn wav(samples: [f32]) -> Vec<u8> {
     let size = (samples.len() * 2).to_u32()
     let out = std.bytes.Bytes.with_capacity(44 + samples.len() * 2)
@@ -8,12 +7,12 @@ pub fn wav(samples: [f32]) -> Vec<u8> {
     out.push_u32_le(36 + size)
     out.push_str("WAVEfmt ")
     out.push_u32_le(16)
-    out.push_u16_le(1) // PCM
-    out.push_u16_le(1) // channels
+    out.push_u16_le(1)
+    out.push_u16_le(1)
     out.push_u32_le(16000)
-    out.push_u32_le(32000) // bytes per second
-    out.push_u16_le(2) // bytes per frame
-    out.push_u16_le(16) // bits per sample
+    out.push_u32_le(32000)
+    out.push_u16_le(2)
+    out.push_u16_le(16)
     out.push_str("data")
     out.push_u32_le(size)
     for s in samples {

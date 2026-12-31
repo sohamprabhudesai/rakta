@@ -4,14 +4,10 @@
 
 #import "rk_insert_parts.h"
 
-static const float ANSWER_SECONDS = 0.5f; // How long an app may take to answer one question.
+static const float ANSWER_SECONDS = 0.5f;
 static const int CHECK_EVERY_MS = 20;
 static const int WRITE_WAIT_MS = 300;
-// Apps read the clipboard some time after the key press. Restoring it too soon
-// would paste the old contents.
 static const int PASTE_WAIT_MS = 600;
-
-// ---- Asking a field
 
 static AXError ask(AXUIElementRef of, CFStringRef what, id *answer) {
     CFTypeRef value = NULL;
@@ -20,8 +16,6 @@ static AXError ask(AXUIElementRef of, CFStringRef what, id *answer) {
     return err;
 }
 
-// What a field says about its text. ok is false if it does not say enough to
-// confirm an insertion.
 typedef struct {
     bool ok;
     CFIndex count;
@@ -44,7 +38,6 @@ static bool same(Reading a, Reading b) {
     return a.ok && b.ok && a.count == b.count && a.selected.location == b.selected.location && a.selected.length == b.selected.length;
 }
 
-// True if text now stands where the selection was, and the length agrees.
 static bool holds(AXUIElementRef field, Reading before, NSString *text) {
     CFIndex len = (CFIndex)text.length;
     Reading now = read_field(field);
@@ -70,11 +63,8 @@ bool rk_field_is_secure(AXUIElementRef field) {
     id subrole;
     AXError err = ask(field, kAXSubroleAttribute, &subrole);
     if (err == kAXErrorSuccess) return [subrole isEqual:(__bridge id)kAXSecureTextFieldSubrole];
-    // Most fields have no subrole. Any other error means the field did not say.
     return err != kAXErrorNoValue && err != kAXErrorAttributeUnsupported;
 }
-
-// ---- Finding the field
 
 static id focused_in(AXUIElementRef of) {
     id field;
@@ -96,10 +86,6 @@ static id focused_field(void) {
     return field;
 }
 
-// Finds the focused field and says whether text may go into it. Returns DONE
-// if it may. The field stays nil if the app does not describe one: Chrome does
-// this until a screen reader asks. Secure input is then the only sign of a
-// password field.
 static RkInsertStep find_field(id *field) {
     *field = nil;
     if (!AXIsProcessTrusted()) return RK_INSERT_NOT_ALLOWED;
@@ -120,17 +106,13 @@ bool rk_insert_allowed(bool ask_for_it) {
     }
 }
 
-// ---- Accessibility
-
 RkInsertStep rk_field_write(AXUIElementRef field, NSString *text) {
     Boolean settable = false;
     if (AXUIElementIsAttributeSettable(field, kAXSelectedTextAttribute, &settable) != kAXErrorSuccess || !settable) return RK_INSERT_NOTHING;
     Reading before = read_field(field);
     if (!before.ok) return RK_INSERT_NOTHING;
     AXError err = AXUIElementSetAttributeValue(field, kAXSelectedTextAttribute, (__bridge CFStringRef)text);
-    // Some apps say yes and do nothing, so only the text itself counts.
     if (wait_until_holds(field, before, text, WRITE_WAIT_MS)) return RK_INSERT_DONE;
-    // An app that was too slow to answer may still insert it later.
     if (err == kAXErrorCannotComplete) return RK_INSERT_UNCLEAR;
     return same(before, read_field(field)) ? RK_INSERT_NOTHING : RK_INSERT_UNCLEAR;
 }
@@ -145,8 +127,6 @@ RkInsertStep rk_insert_write(const uint8_t *text, size_t len) {
         return rk_field_write((__bridge AXUIElementRef)field, s);
     }
 }
-
-// ---- Clipboard
 
 NSArray<NSPasteboardItem *> *rk_clipboard_save(NSPasteboard *board, bool *complete) {
     NSMutableArray<NSPasteboardItem *> *saved = [NSMutableArray array];
@@ -165,7 +145,6 @@ NSArray<NSPasteboardItem *> *rk_clipboard_save(NSPasteboard *board, bool *comple
 bool rk_clipboard_lend(NSPasteboard *board, NSString *text) {
     NSPasteboardItem *item = [NSPasteboardItem new];
     [item setString:text forType:NSPasteboardTypeString];
-    // See nspasteboard.org.
     [item setData:NSData.data forType:@"org.nspasteboard.TransientType"];
     [item setData:NSData.data forType:@"org.nspasteboard.ConcealedType"];
     [board clearContents];
@@ -178,16 +157,12 @@ bool rk_clipboard_restore(NSPasteboard *board, NSArray<NSPasteboardItem *> *save
     return !saved.count || [board writeObjects:saved];
 }
 
-// ---- Paste
-
-// V by its place on a QWERTY keyboard. Other layouts are for task 1.5.
 static bool press_paste(void) {
     CGEventSourceRef source = CGEventSourceCreate(kCGEventSourceStatePrivate);
     CGEventRef down = CGEventCreateKeyboardEvent(source, kVK_ANSI_V, true);
     CGEventRef up = CGEventCreateKeyboardEvent(source, kVK_ANSI_V, false);
     bool ok = down && up;
     if (ok) {
-        // Command alone, whatever else is held down.
         CGEventSetFlags(down, kCGEventFlagMaskCommand);
         CGEventSetFlags(up, kCGEventFlagMaskCommand);
         CGEventPost(kCGSessionEventTap, down);
@@ -216,7 +191,6 @@ RkInsertStep rk_insert_paste(const uint8_t *text, size_t len, bool *clipboard_ke
         bool lent = rk_clipboard_lend(board, s);
         NSInteger count = board.changeCount;
         if (lent) {
-            // Reading the clipboard can take a while, so look again.
             id still;
             step = find_field(&still);
             if (step == RK_INSERT_DONE) step = press_paste() ? RK_INSERT_UNCLEAR : RK_INSERT_NOTHING;

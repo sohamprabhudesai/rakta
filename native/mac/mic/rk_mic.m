@@ -35,7 +35,6 @@ RkMic *rk_mic_start(uint8_t *err, size_t err_len) {
         if (rk_mic_permission() != 1) return fail(err, err_len, @"Microphone access is not allowed");
         RkPipe *pipe = NULL;
         NSString *reason = nil;
-        // AVAudioEngine throws if the device changes while it is being set up.
         @try {
             AVAudioEngine *engine = [[AVAudioEngine alloc] init];
             AVAudioInputNode *input = engine.inputNode;
@@ -44,8 +43,6 @@ RkMic *rk_mic_start(uint8_t *err, size_t err_len) {
             pipe = rk_pipe_new(format.sampleRate);
             if (!pipe) return fail(err, err_len, @"The microphone's sample rate is not supported");
 
-            // This block runs on the real-time thread. It captures one plain
-            // pointer, so it has no Objective-C object to retain or message.
             RkPipe *to = pipe;
             AVAudioSinkNode *sink = [[AVAudioSinkNode alloc]
                 initWithReceiverBlock:^OSStatus(const AudioTimeStamp *time, AVAudioFrameCount frames, const AudioBufferList *data) {

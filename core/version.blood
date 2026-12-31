@@ -1,6 +1,5 @@
 namespace rakta.core
 
-/// The app version, shown in the app and used by update checks.
 pub fn version() -> str {
     "0.0.0"
 }

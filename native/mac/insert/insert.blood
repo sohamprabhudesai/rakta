@@ -1,7 +1,5 @@
-/// Puts text into the app in front. See `native/mac/insert/rk_insert.h`.
 namespace rakta.insert
 
-/// How one way of inserting went. Matches `RkInsertStep`.
 @repr(i32)
 @derive(Copy, Eq, Show)
 pub enum Step { Done, Nothing, Unclear, Refused, NotAllowed }
@@ -12,7 +10,6 @@ pub extern service InsertLib {
     fn paste(text: [u8], mut clipboard_kept: bool) -> rakta.insert.Step = "rk_insert_paste"
 }
 
-/// The two ways in. A service of its own because tests cannot replace an `extern service`.
 pub service Ways {
     fn write(text: [u8]) -> Step
     fn paste(text: [u8], mut clipboard_kept: bool) -> Step
@@ -28,17 +25,12 @@ pub enum Method { Accessibility, Paste }
 
 @derive(Copy, Eq, Show)
 pub enum Outcome {
-    /// `confirmed` means the text was read back from the field.
     Inserted { by: Method, confirmed: bool, clipboard_kept: bool }
-    /// Secure input is on, or the field is a password field or would not say.
     Refused
-    /// No Accessibility permission.
     NotAllowed
     Failed { clipboard_kept: bool }
 }
 
-/// Tries Accessibility, then paste. Pastes only when nothing went in, so the
-/// text never appears twice.
 pub fn insert(text: str) -> Outcome needs { Ways } {
     let bytes = std.bytes.of_str(text)
     match Ways.write(bytes) {

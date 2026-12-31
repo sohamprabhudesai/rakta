@@ -1,4 +1,3 @@
-/// Speech recognition through TinyASR. See `native/asr/rk_asr.h`.
 namespace rakta.asr
 
 @repr(transparent)

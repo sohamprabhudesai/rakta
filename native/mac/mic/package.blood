@@ -1,8 +1,7 @@
 Package {
     name: "rakta.mic"
     version: "0.0.0"
-    entry: "rakta.mic.demo.main"
-    caps: [.Clock, .Env, .Fs, .Stdio]
+    caps: []
     ffi: Ffi {
         symbols: ["rk_mic_*", "rk_pipe_*"]
         macos: Link {

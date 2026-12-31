@@ -1,6 +1,5 @@
 namespace rakta.insert
 
-/// Matches `RkFixtureField` in rk_insert_fixture.h.
 @repr(i32)
 @derive(Copy)
 priv enum Field { Plain, Ignores, Changes, Locked }
@@ -12,7 +11,6 @@ priv extern service Fixture {
     fn newer_copy_stays() -> bool = "rk_insert_fixture_newer_copy_stays"
 }
 
-/// Puts `text` over a selection, counted in UTF-16 units, and checks what the field then holds.
 priv fn write_over(kind: Field, before: str, from: u64, selected: u64, text: str, after: str) -> Step needs { Fixture } {
     let right = false
     let step = Fixture.write(kind, std.bytes.of_str(before), std.ffi.CSize.from_u64(from), std.ffi.CSize.from_u64(selected), std.bytes.of_str(text), std.bytes.of_str(after), mut right)
@@ -55,7 +53,6 @@ test "the clipboard is restored" {
     }
 }
 
-/// Answers with fixed steps. A paste says it lost the clipboard, to show that it ran.
 priv layer Fake(written: Step, pasted: Step): Ways {
     fn write(_text: [u8]) -> Step { written }
     fn paste(_text: [u8], mut clipboard_kept: bool) -> Step { clipboard_kept = false; pasted }
