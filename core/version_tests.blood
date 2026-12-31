@@ -1,0 +1,9 @@
+namespace rakta.core
+
+test "version has three numeric parts" {
+    let parts = version().split(".")
+    assert parts.len() == 3
+    for part in parts {
+        assert std.num.parse_u64(part)? <= 999
+    }
+}
