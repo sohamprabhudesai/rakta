@@ -1,0 +1,31 @@
+namespace rakta.kit
+
+priv const ROOM: rakta.core.Place = rakta.core.Place { x: 1440.0, y: 860.0 }
+
+priv struct Scene { motion: rakta.core.Motion, live: rakta.core.Live }
+
+priv fn words_drawn(s: Scene) -> u64 {
+    let w = ui.Scene.open<u8>(64, 1440.0, 860.0)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}) { s, mut v =>
+        v.stack("line", ui.Box { w: .Fill, h: .Fill }) { mut v => draw_words(mut v, s.motion, s.live, rakta.core.Place { x: 0.0, y: 0.0 }) }
+    }
+    sh.runs
+}
+
+priv fn said(text: str, width: f32) -> rakta.core.Said { rakta.core.Said { text: text.clone(), width, join: false } }
+
+test "the box shows a waiting word, then the words, then nothing after release" {
+    let s = Scene { motion: rakta.core.Motion.new(3), live: rakta.core.Live.new() }
+    s.motion.step(0.016, 0.0, ROOM)
+    assert words_drawn(s) == 0
+    s.motion.press(false)
+    s.motion.keep_clear(.None, ROOM)
+    for _i in 0..60 { s.motion.step(0.016, 0.5, ROOM) }
+    assert words_drawn(s) == 1
+    s.live.hear([said("one", 30.0), said("two", 30.0)], [said("three", 50.0)], rakta.core.words_width(ROOM), 5.0)
+    assert words_drawn(s) == 3
+    s.motion.release()
+    for _i in 0..60 { s.motion.step(0.016, 0.0, ROOM) }
+    assert words_drawn(s) == 0
+}

@@ -27,7 +27,17 @@
     "height": 92,
     "radius": 14,
     "overhang": 14,
-    "words_below_line": 29
+    "words_below_line": 29,
+    "words_inset": 8,
+    "words_size": 20,
+    "row_height": 24,
+    "rows": 2,
+    "opens_in_seconds": 0.12,
+    "words_fade_seconds": 0.12,
+    "colors": "Settled words use text, changing words use muted, both from tokens.json. Before the first word: Listening, in muted.",
+    "opening": "The box waits until the text cursor is found, then grows. Its bottom edge never passes over the text cursor, opening or closing.",
+    "wrapping": "Whole words, to the full width of the open line. The newest two rows show. Older rows slide up and never come back while words change.",
+    "closing": "The words stop where they are and fade. A word is gone before the edge of the closing box reaches it."
   },
   "opening_spring": {
     "stiffness": 420,

@@ -36,7 +36,7 @@ rakta/
 | Ear | Starts and reads the microphone, measures the level, finds the text cursor |
 | Scribe | Runs TinyASR and inserts the text |
 
-They talk through channels. The text goes in as soon as it is ready, without waiting for a frame. Task 1.2 moves TinyASR to its own process.
+They talk through channels. While you speak, Scribe sends Main the words that settled and the ones that may still change, numbered by dictation so late words never show in the next one. Words are never printed or logged. The text goes in as soon as it is ready, without waiting for a frame. Task 1.2 moves TinyASR to its own process.
 
 ## Dictation states
 

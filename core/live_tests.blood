@@ -1,0 +1,120 @@
+namespace rakta.core
+
+priv const ROW: f32 = 100.0
+
+priv fn words(text: str) -> Vec<Said> {
+    let out: Vec<Said> = []
+    for word in text.split(" ") {
+        if word.is_empty() { continue }
+        let join = word.starts_with("+")
+        let shown = if join { word.replace("+", "") } else { word.clone() }
+        out.push(Said { width: shown.len().to_f32() * 10.0, text: shown, join })
+    }
+    out
+}
+
+priv fn hear(mut live: Live, fresh: str, changing: str) { live.hear(words(fresh), words(changing), ROW, 10.0) }
+
+priv fn row(live: Live, wanted: u64) -> str {
+    let out = ""
+    let end: f32 = 0.0
+    for piece in live.shown {
+        if piece.row != wanted { continue }
+        if piece.x > end { out.push(" ") }
+        out.push(piece.text)
+        end = piece.x + piece.width
+        assert end <= ROW
+    }
+    out
+}
+
+test "words wrap at the edge and keep their state" {
+    let live = Live.new()
+    hear(mut live, "one two", "three four")
+    assert row(live, 0) == "one two"
+    assert row(live, 1) == "three four"
+    assert live.shown[1].settled && !live.shown[2].settled
+}
+
+test "a word that settles does not move" {
+    let live = Live.new()
+    hear(mut live, "one", "two three four")
+    let before = [(piece.x, piece.row) for piece in live.shown]
+    hear(mut live, "two three", "four")
+    assert [(piece.x, piece.row) for piece in live.shown] == before
+    assert live.shown[2].settled && !live.shown[3].settled
+}
+
+test "a mark that does not fit takes its word along" {
+    let live = Live.new()
+    hear(mut live, "one sixsix", "")
+    assert row(live, 0) == "one sixsix"
+    hear(mut live, "", "+.")
+    assert row(live, 0) == "one"
+    assert row(live, 1) == "sixsix."
+    hear(mut live, "", "")
+    assert row(live, 0) == "one sixsix"
+}
+
+test "joined pieces wider than a row break between pieces" {
+    let live = Live.new()
+    hear(mut live, "abcdefgh +ijkl +mnop", "")
+    assert row(live, 0) == "abcdefgh"
+    assert row(live, 1) == "ijklmnop"
+}
+
+test "the newest two rows show, and the view never runs back while words change" {
+    let live = Live.new()
+    hear(mut live, "aaaaaaaa bbbbbbbb", "cccccccc")
+    live.step(0.0, true)
+    assert live.scroll == 1.0
+    assert live.strength(0) == 0.0 && live.strength(1) == 1.0 && live.strength(2) == 1.0
+    hear(mut live, "", "")
+    live.step(0.0, true)
+    assert live.scroll == 1.0
+    hear(mut live, "", "dddddddd")
+    live.step(0.0, true)
+    assert live.scroll == 1.0
+}
+
+test "rows slide up smoothly unless Reduce Motion is on" {
+    let live = Live.new()
+    hear(mut live, "aaaaaaaa bbbbbbbb cccccccc", "")
+    let before = live.scroll
+    for _i in 0..30 {
+        live.step(1.0 / 60.0, false)
+        assert live.scroll >= before && live.scroll - before < 0.3
+        before = live.scroll
+    }
+    assert live.scroll == 1.0
+}
+
+test "a long dictation keeps only what can be seen" {
+    let live = Live.new()
+    for i in 0..5000 {
+        hear(mut live, "word$i", "next")
+        live.step(1.0, false)
+        assert live.shown.len() < 12
+    }
+    let last = live.shown[live.shown.len() - 1]
+    assert last.text == "next" && live.strength(last.row) == 1.0
+}
+
+test "clearing leaves nothing of the last dictation" {
+    let live = Live.new()
+    hear(mut live, "aaaaaaaa bbbbbbbb cccccccc", "dddddddd")
+    live.step(0.0, true)
+    live.clear()
+    hear(mut live, "", "")
+    assert live.shown.is_empty() && live.scroll == 0.0
+    hear(mut live, "one", "")
+    assert live.shown[0].row == 0 && live.shown[0].x == 0.0
+}
+
+test "a word wider than the box gets a row of its own" {
+    let live = Live.new()
+    hear(mut live, "one abcdefghijklmnop two", "")
+    assert row(live, 0) == "one"
+    assert row(live, 1) == "abcdefghijklmnop"
+    assert row(live, 2) == "two"
+}

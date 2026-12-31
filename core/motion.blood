@@ -1,9 +1,14 @@
 namespace rakta.core
 
+priv const WORDS_INSET: f32 = 8.0
 priv const FADE_IN_S: f32 = 0.18
 priv const BLOCKED_S: f32 = 2.5
 priv const LINE_ROOM: f32 = 600.0
-priv const LINE_HEIGHT: f32 = 190.0
+priv const LINE_HEIGHT: f32 = 330.0
+priv const WORDS_FADE_S: f32 = 0.12
+priv const WORDS_BELOW: f32 = 29.0
+priv const PANEL_OPENS_S: f32 = 0.12
+priv const EDGE_FADE: f32 = 8.0
 
 @derive(Copy, Eq, Show)
 pub enum Stage { Rest, Listening, Returning, Blocked }
@@ -11,23 +16,33 @@ pub enum Stage { Rest, Listening, Returning, Blocked }
 @derive(Copy, Eq, Show)
 pub struct Area { pub x: f32, pub y: f32, pub w: f32, pub h: f32 }
 
+priv const NOWHERE: Area = Area { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+
 pub struct Motion {
     pub stage: Stage
     pub spots: Vec<Spot>
     pub discs: Vec<Disc>
     pub inside: f32
     pub alpha: f32
+    pub panel: Area
+    pub panel_alpha: f32
+    pub words: Place
+    pub words_alpha: f32
     priv line: Line
     priv since: f32
-    priv calm: bool
+    priv aimed: bool
+    priv unrolled: f32
+    pub calm: bool
 }
 
 pub fn Motion.new(seed: u32) -> Motion {
-    Motion { stage: .Rest, spots: [], discs: [], inside: 0.0, alpha: 1.0, line: Line.new(seed), since: 0.0, calm: false }
+    Motion { stage: .Rest, spots: [], discs: [], inside: 0.0, alpha: 1.0, panel: NOWHERE, panel_alpha: 0.0, words: Place { x: 0.0, y: 0.0 }, words_alpha: 0.0, line: Line.new(seed), since: 0.0, aimed: false, unrolled: 0.0, calm: false }
 }
 
 pub fn Motion.press(mut motion: Motion, calm: bool) {
     motion.calm = calm
+    motion.aimed = false
+    motion.unrolled = 0.0
     motion.line.clear()
     if motion.stage != .Rest { motion.line.close() }
     motion.enter(.Listening)
@@ -36,7 +51,9 @@ pub fn Motion.press(mut motion: Motion, calm: bool) {
 pub fn Motion.release(mut motion: Motion) { if motion.stage == .Listening { motion.enter(.Rest) } }
 
 pub fn Motion.keep_clear(mut motion: Motion, caret: Option<Place>, room: Place) {
-    if motion.stage == .Listening { motion.line.keep_clear(caret, room) }
+    if motion.stage != .Listening { return }
+    motion.aimed = true
+    motion.line.keep_clear(caret, room)
 }
 
 pub fn Motion.missed(mut motion: Motion) { if motion.stage == .Rest || motion.stage == .Returning { motion.fail() } }
@@ -48,6 +65,7 @@ pub fn Motion.moving(motion: Motion) -> bool { motion.stage != .Rest || !motion.
 pub fn Motion.step(mut motion: Motion, seconds: f32, voice: f32, room: Place) {
     motion.line.step(seconds, if motion.stage == .Listening { .Open } else { .Shut }, voice, motion.calm)
     motion.alpha = 1.0
+    motion.show_words(seconds, room)
     if motion.stage == .Blocked {
         if motion.age() <= BLOCKED_S {
             blocked(room, mut motion.spots, mut motion.discs)
@@ -59,7 +77,7 @@ pub fn Motion.step(mut motion: Motion, seconds: f32, voice: f32, room: Place) {
     }
     motion.line.shape(room, motion.calm, mut motion.spots)
     motion.line.discs(motion.spots, motion.calm, mut motion.discs)
-    motion.inside = std.num.clamp(motion.line.open * 1.6 - 0.5, 0.0, 1.0)
+    motion.inside = motion.line.inside()
     if motion.stage == .Returning {
         motion.alpha = if motion.calm { 1.0 } else { std.num.clamp(motion.age() / FADE_IN_S, 0.0, 1.0) }
         if motion.alpha >= 1.0 { motion.enter(.Rest) }
@@ -69,6 +87,29 @@ pub fn Motion.step(mut motion: Motion, seconds: f32, voice: f32, room: Place) {
 pub fn window_area(room: Place) -> Area {
     let w = std.num.min(LINE_ROOM, room.x)
     Area { x: (room.x - w) / 2.0, y: room.y - LINE_HEIGHT, w, h: LINE_HEIGHT }
+}
+
+pub fn Motion.within(motion: Motion, x: f32, y: f32, width: f32) -> f32 {
+    let panel = motion.panel
+    let edge = std.num.min(std.num.min(x - panel.x, panel.x + panel.w - x - width), y - panel.y)
+    std.num.clamp(edge / EDGE_FADE, 0.0, 1.0)
+}
+
+pub fn words_width(room: Place) -> f32 { open_length(room.x) - WORDS_INSET * 2.0 }
+
+priv fn Motion.show_words(mut motion: Motion, seconds: f32, room: Place) {
+    if motion.aimed && motion.stage == .Listening {
+        motion.unrolled = if motion.calm { 1.0 } else { std.num.min(1.0, motion.unrolled + seconds / PANEL_OPENS_S) }
+    }
+    let share = if motion.stage == .Listening || motion.stage == .Rest { std.num.min(motion.unrolled, motion.line.panel_share()) } else { 0.0 }
+    motion.panel = motion.line.panel(room, share)
+    motion.panel_alpha = share
+    if motion.stage == .Listening {
+        motion.words = Place { x: motion.panel.x + PANEL_OVERHANG + WORDS_INSET, y: motion.panel.y + PANEL_ABOVE + WORDS_BELOW }
+    }
+    let goal: f32 = if motion.stage == .Listening { 1.0 } else { 0.0 }
+    let change = if motion.calm { 1.0 } else { seconds / WORDS_FADE_S }
+    motion.words_alpha = std.num.min(motion.panel_alpha, std.num.clamp(goal, motion.words_alpha - change, motion.words_alpha + change))
 }
 
 priv fn Motion.enter(mut motion: Motion, stage: Stage) {

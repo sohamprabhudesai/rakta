@@ -3,7 +3,17 @@ namespace rakta.asr
 @derive(Eq, Show)
 pub struct Word { pub text: str, pub start: f64, pub end: f64, pub join: bool }
 
-pub struct Transcript { pub settled: Vec<Word> = [], pub changing: Vec<Word> = [] }
+pub struct Transcript { pub settled: Vec<Word> = [], pub changing: Vec<Word> = [], priv told: u64 = 0, priv changed: bool = false }
+
+pub struct Update { pub fresh: Vec<Word>, pub changing: Vec<Word> }
+
+pub fn Transcript.update(mut t: Transcript) -> Option<Update> {
+    if !t.changed { return .None }
+    let fresh = [t.settled[i].clone() for i in t.told..t.settled.len()]
+    t.told = t.settled.len()
+    t.changed = false
+    .Some(Update { fresh, changing: [word.clone() for word in t.changing] })
+}
 
 pub fn Transcript.apply(mut t: Transcript, events: str) fails { std.json.Bad } {
     let list = std.json.Cursor.new(std.bytes.of_str(events))
@@ -12,13 +22,16 @@ pub fn Transcript.apply(mut t: Transcript, events: str) fails { std.json.Bad } {
         let kind = event.field("type")?.as_str()?
         if kind == "commit" {
             read_words(event.field("words")?, mut t.settled)?
+            t.changed = true
         } else if kind == "replace" {
             t.settled = []
             read_words(event.field("words")?, mut t.settled)?
+            t.told = t.settled.len()
         } else if kind == "partial" {
             t.changing = []
             read_words(event.field("open")?, mut t.changing)?
             read_words(event.field("tail")?, mut t.changing)?
+            t.changed = true
         }
     }
 }

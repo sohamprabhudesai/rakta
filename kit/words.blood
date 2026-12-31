@@ -1,0 +1,54 @@
+namespace rakta.kit
+
+pub const WORDS_PT: f32 = 20.0
+
+priv const PANEL_RADIUS: f32 = 14.0
+priv const LINE_WIDTH: f32 = 1.0
+priv const WAITING: str = "Listening"
+
+pub fn words_font() -> ui.Font { ui.Font.sized(WORDS_PT, ui.FACE_MEDIUM) }
+
+pub fn draw_words<Msg>(mut v: ui.View<Msg>, motion: rakta.core.Motion, live: rakta.core.Live, corner: rakta.core.Place) {
+    let panel = motion.panel
+    if motion.panel_alpha <= 0.0 || panel.h <= 0.0 { return }
+    let box = v.style(ui.Style {
+        bg: .Some(ui.Color.from_rgb(0x150D0F, 1.0)),
+        border: .Some(ui.Color.from_rgb(0x54343A, 1.0)),
+        border_w: LINE_WIDTH,
+        radius: std.num.min(PANEL_RADIUS, panel.h / 2.0),
+        opacity: motion.panel_alpha,
+        clip_children: true,
+    })
+    v.stack("panel", at(panel.x - corner.x, panel.y - corner.y)) { mut v =>
+        v.stack("box", ui.Box { w: .Fixed(panel.w), h: .Fixed(panel.h), style: box }) { mut v =>
+            if motion.words_alpha > 0.0 { put_words(mut v, motion, live) }
+        }
+    }
+}
+
+priv fn put_words<Msg>(mut v: ui.View<Msg>, motion: rakta.core.Motion, live: rakta.core.Live) {
+    if live.shown.is_empty() {
+        word(mut v, 0, WAITING, motion, motion.words, 0.0, false, 1.0)
+        return
+    }
+    for i in 0..live.shown.len() {
+        let piece = live.shown[i]
+        let place = rakta.core.Place { x: motion.words.x + piece.x, y: motion.words.y + (piece.row.to_f32() - live.scroll) * rakta.core.ROW_HEIGHT }
+        word(mut v, i, piece.text, motion, place, piece.width, piece.settled, live.strength(piece.row))
+    }
+}
+
+priv fn word<Msg>(mut v: ui.View<Msg>, i: u64, text: str, motion: rakta.core.Motion, place: rakta.core.Place, width: f32, settled: bool, strength: f32) {
+    let alpha = strength * motion.within(place.x, place.y, width) * motion.words_alpha / motion.panel_alpha
+    if alpha <= 0.0 { return }
+    v.stack("word$i", at(place.x - motion.panel.x - LINE_WIDTH, place.y - motion.panel.y - LINE_WIDTH)) { mut v =>
+        let ink = v.style(ui.Style {
+            color: .Some(ui.Color.from_rgb(if settled { 0xF8F2F2 } else { 0xAE9DA0 }, 1.0)),
+            font: words_font(),
+            opacity: alpha,
+        })
+        v.text("text", text, ink)
+    }
+}
+
+priv fn at(x: f32, y: f32) -> ui.Box { ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: x, top: y } } }

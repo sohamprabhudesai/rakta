@@ -106,7 +106,7 @@ test "an older miss does not interrupt a newer dictation" {
 
 test "the line stays inside its window" {
     let area = window_area(ROOM)
-    assert area == Area { x: 420.0, y: 670.0, w: 600.0, h: 190.0 }
+    assert area == Area { x: 420.0, y: 530.0, w: 600.0, h: 330.0 }
     for y in [100.0f32, 740.0, 756.0, 790.0, 800.0, 845.0] {
         let motion = aimed(Place { x: 620.0, y })
         for i in 0..60 {
@@ -117,6 +117,9 @@ test "the line stays inside its window" {
                 assert spot.x - half >= area.x && spot.x + half <= area.x + area.w
                 assert spot.y - half >= area.y && spot.y + half <= area.y + area.h
             }
+            let panel = motion.panel
+            assert panel.x >= area.x && panel.x + panel.w <= area.x + area.w
+            assert panel.y >= area.y && panel.y + panel.h <= area.y + area.h
         }
     }
 }
@@ -129,9 +132,99 @@ priv fn aimed(caret: Place) -> Motion {
     motion
 }
 
-test "the open line keeps clear of the text being written" {
-    for y in [740.0f32, 756.0, 790.0, 800.0] {
+test "the open line and its box keep clear of the text being written" {
+    for y in [560.0f32, 700.0, 712.0, 740.0, 756.0, 790.0, 800.0, 845.0] {
         let motion = aimed(Place { x: 620.0, y })
         for spot in motion.spots { assert std.f32.abs(spot.y - y) > 40.0 }
+        let panel = motion.panel
+        assert y <= panel.y - 40.0 || y >= panel.y + panel.h + 40.0
+    }
+}
+
+test "text beside the box does not lift it" {
+    let motion = aimed(Place { x: 200.0, y: 800.0 })
+    assert near(motion.panel.y, 860.0 - 104.0 - 2.0, 0.5)
+}
+
+test "the box hangs from the open line, and the words start inside it" {
+    let motion = listening(false)
+    assert near(motion.panel.w, 588.0, 1.0) && near(motion.panel.h, 92.0, 0.01)
+    assert motion.panel_alpha == 1.0 && motion.words_alpha == 1.0
+    assert near(motion.words.x, motion.spots[0].x + 8.0, 0.01)
+    assert motion.words.y + 2.0 * ROW_HEIGHT <= motion.panel.y + motion.panel.h
+}
+
+test "the box and words close with the line and never come back" {
+    for held in [2i32, 4, 8, 90] {
+        let motion = Motion.new(3)
+        motion.press(false)
+        motion.keep_clear(.None, ROOM)
+        play(mut motion, held, 0.8)
+        motion.release()
+        let box = motion.panel_alpha
+        let words = motion.words_alpha
+        let at = motion.words
+        for _i in 0..60 {
+            motion.step(1.0 / 60.0, 0.0, ROOM)
+            assert motion.words_alpha <= words
+            if held == 90 { assert motion.panel_alpha <= box }
+            assert motion.words == at
+            words = motion.words_alpha
+            box = motion.panel_alpha
+        }
+        assert box == 0.0 && words == 0.0
+    }
+}
+
+test "Reduce Motion opens and closes the box at once" {
+    let motion = Motion.new(3)
+    motion.press(true)
+    motion.keep_clear(.None, ROOM)
+    play(mut motion, 1, 0.5)
+    assert motion.panel.h == 92.0 && motion.words_alpha == 1.0
+    motion.release()
+    play(mut motion, 1, 0.0)
+    assert motion.panel_alpha == 0.0 && motion.words_alpha == 0.0
+}
+
+test "a blocked line has no box" {
+    let motion = listening(false)
+    motion.fail()
+    play(mut motion, 1, 0.0)
+    assert motion.panel_alpha == 0.0
+}
+
+test "a word fades out before the closing box reaches it" {
+    let motion = listening(false)
+    let left = motion.words
+    assert motion.within(left.x, left.y, words_width(ROOM)) == 1.0
+    motion.release()
+    for _i in 0..60 {
+        motion.step(1.0 / 60.0, 0.0, ROOM)
+        let panel = motion.panel
+        if left.x <= panel.x || left.y <= panel.y { assert motion.within(left.x, left.y, 40.0) == 0.0 }
+        if left.x + 500.0 >= panel.x + panel.w { assert motion.within(left.x, left.y, 500.0) == 0.0 }
+    }
+    assert motion.within(left.x, left.y, 40.0) == 0.0
+}
+
+test "the box waits for the text cursor and never passes over it" {
+    for y in [712.0f32, 740.0, 760.0, 800.0, 845.0] {
+        for wait in [0i32, 3, 8, 30] {
+            let motion = Motion.new(3)
+            motion.press(false)
+            play(mut motion, wait, 0.8)
+            assert motion.panel_alpha == 0.0
+            motion.keep_clear(.Some(Place { x: 700.0, y }), ROOM)
+            for i in 0..120 {
+                if i == 60 {
+                    assert motion.panel_alpha > 0.99
+                    motion.release()
+                }
+                motion.step(1.0 / 60.0, 0.8, ROOM)
+                assert motion.panel_alpha == 0.0 || y > motion.panel.y + motion.panel.h || y < motion.panel.y
+            }
+            assert motion.panel_alpha == 0.0
+        }
     }
 }

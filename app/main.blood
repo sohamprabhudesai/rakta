@@ -6,7 +6,7 @@ priv enum Win { Line }
 @derive(Copy)
 priv enum Msg { Tick }
 
-priv struct State { motion: rakta.core.Motion, screen: Option<ui.Rect> }
+priv struct State { motion: rakta.core.Motion, live: rakta.core.Live, turn: u64, screen: Option<ui.Rect> }
 
 priv fn say(line: str) needs { std.sys.Stdio } fails { std.sys.IoError } {
     std.sys.Stdio.write_out("$line\n")?
@@ -68,7 +68,9 @@ priv fn draw(s: State, mut v: ui.View<Msg>) {
     let .Some(screen) = s.screen else { return }
     let box = rakta.core.window_area(room_of(screen))
     v.stack("line", ui.Box { w: .Fill, h: .Fill }) { mut v =>
-        rakta.kit.draw_artery(mut v, s.motion, rakta.core.Place { x: box.x, y: box.y })
+        let corner = rakta.core.Place { x: box.x, y: box.y }
+        rakta.kit.draw_words(mut v, s.motion, s.live, corner)
+        v.stack("artery", ui.Box { w: .Fill, h: .Fill }) { mut v => rakta.kit.draw_artery(mut v, s.motion, corner) }
     }
 }
 
@@ -76,6 +78,19 @@ priv fn find_screen(mut r: ui.app.Runner<Win, Msg>, mut s: State) needs { ui.Win
     let _ = r.with_window(.Line) { mut w =>
         let _ = w.set_dock_icon_visible(false)
         if w.display_at_pointer() is .Some(d) { s.screen = .Some(d.visible_rect()) }
+    }
+}
+
+priv fn said(w: ui.Window, words: [rakta.asr.Word]) -> Vec<rakta.core.Said> needs { ui.WindowHost } {
+    [rakta.core.Said { text: word.text.clone(), width: width_of(w, word.text), join: word.join } for word in words]
+}
+
+priv fn width_of(w: ui.Window, text: str) -> f32 needs { ui.WindowHost } { w.measure_text(text, rakta.kit.WORDS_PT, ui.FACE_MEDIUM, "") }
+
+priv fn show_words(mut r: ui.app.Runner<Win, Msg>, mut s: State, fresh: [rakta.asr.Word], changing: [rakta.asr.Word]) needs { ui.WindowHost } {
+    let .Some(screen) = s.screen else { return }
+    let _ = r.with_window(.Line) { mut w =>
+        s.live.hear(said(w, fresh), said(w, changing), rakta.core.words_width(room_of(screen)), width_of(w, " "))
     }
 }
 
@@ -119,7 +134,7 @@ priv fn run(orders: std.sync.Channel<Order>, news: std.sync.Channel<News>, level
     }
     let r = ui.app.Runner.open<Win, Msg>()
     defer r.close()
-    let s = State { motion: rakta.core.Motion.new((std.perf.now_ns() % 4294967295).to_u32()), screen: .None }
+    let s = State { motion: rakta.core.Motion.new((std.perf.now_ns() % 4294967295).to_u32()), live: rakta.core.Live.new(), turn: 0, screen: .None }
     let hold = rakta.core.Hold.new()
     let last = std.perf.now_ns()
     let was_moving = true
@@ -142,8 +157,10 @@ priv fn run(orders: std.sync.Channel<Order>, news: std.sync.Channel<News>, level
             match hold.on(hold_event(event.kind), event.at_ns) {
                 .Nothing => {}
                 .Start => {
-                    let _ = orders.send(.Start)
+                    s.turn += 1
+                    let _ = orders.send(.Start { turn: s.turn })
                     find_screen(mut r, mut s)
+                    s.live.clear()
                     s.motion.press(rakta.screen.ScreenLib.reduce_motion())
                 }
                 .Discard => {
@@ -171,6 +188,7 @@ priv fn run(orders: std.sync.Channel<Order>, news: std.sync.Channel<News>, level
                     let screen = s.screen ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
                     s.motion.keep_clear(if at is .Some(caret) { on_screen(caret, screen) } else { .None }, room_of(screen))
                 }
+                .Words { turn, fresh, changing } => if turn == s.turn && s.motion.stage == .Listening { show_words(mut r, mut s, fresh, changing) }
                 .Silent => say("No speech found.")?
                 .Lost { reason } => {
                     say(reason)?
@@ -187,7 +205,9 @@ priv fn run(orders: std.sync.Channel<Order>, news: std.sync.Channel<News>, level
         let now = std.perf.now_ns()
         let moving = s.motion.moving()
         if s.screen is .Some(screen) && (moving || was_moving) {
-            s.motion.step((now - last).to_f32() / 1000000000.0, std.f32.from_bits(level.load(.Relaxed)), room_of(screen))
+            let seconds = (now - last).to_f32() / 1000000000.0
+            s.live.step(seconds, s.motion.calm)
+            s.motion.step(seconds, std.f32.from_bits(level.load(.Relaxed)), room_of(screen))
             r.invalidate(.Line)
             was_moving = moving
         }

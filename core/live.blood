@@ -1,0 +1,89 @@
+namespace rakta.core
+
+pub const ROW_HEIGHT: f32 = 24.0
+
+priv const ROWS: u64 = 2
+priv const SCROLL_RATE: f32 = 16.0
+
+pub struct Said { pub text: str, pub width: f32, pub join: bool }
+
+pub struct Piece { pub text: str, pub x: f32, pub row: u64, pub settled: bool, pub width: f32, priv starts: bool }
+
+pub struct Live {
+    pub shown: Vec<Piece>
+    pub scroll: f32
+    priv settled: Vec<Piece>
+    priv top: u64
+}
+
+pub fn Live.new() -> Live { Live { shown: [], scroll: 0.0, settled: [], top: 0 } }
+
+pub fn Live.clear(mut live: Live) {
+    live.shown.clear()
+    live.settled.clear()
+    live.scroll = 0.0
+    live.top = 0
+}
+
+pub fn Live.hear(mut live: Live, fresh: [Said], changing: [Said], room: f32, space: f32) {
+    for said in fresh { set(mut live.settled, said, true, room, space) }
+    live.shown.clear()
+    for piece in live.settled { live.shown.push(piece.clone()) }
+    for said in changing { set(mut live.shown, said, false, room, space) }
+    if live.shown.is_empty() { return }
+    let last = live.shown[live.shown.len() - 1].row
+    let wanted = if last + 1 > ROWS { last + 1 - ROWS } else { 0 }
+    live.top = std.num.min(last, std.num.max(live.top, wanted))
+}
+
+pub fn Live.step(mut live: Live, seconds: f32, calm: bool) {
+    let goal = live.top.to_f32()
+    live.scroll = if calm || std.f32.abs(goal - live.scroll) < 0.01 {
+        goal
+    } else {
+        live.scroll + (goal - live.scroll) * std.num.min(1.0, std.num.max(0.0, seconds) * SCROLL_RATE)
+    }
+    let gone: u64 = 0
+    while gone + 1 < live.settled.len() && live.settled[gone].row.to_f32() + 2.0 <= live.scroll { gone += 1 }
+    if gone > 0 { live.settled = [live.settled[i].clone() for i in gone..live.settled.len()] }
+}
+
+pub fn Live.strength(live: Live, row: u64) -> f32 {
+    let at = row.to_f32() - live.scroll
+    let past = if at < 0.0 { -at } else { at - (ROWS - 1).to_f32() }
+    std.num.clamp(1.0 - past, 0.0, 1.0)
+}
+
+priv fn set(mut pieces: Vec<Piece>, said: Said, settled: bool, room: f32, space: f32) {
+    let width = std.num.min(said.width, room)
+    if pieces.is_empty() {
+        pieces.push(piece_of(said.text, width, 0.0, 0, settled, true))
+        return
+    }
+    let last = pieces.len() - 1
+    let end = pieces[last].x + pieces[last].width
+    let row = pieces[last].row
+    let x = if said.join { end } else { end + space }
+    if x + width <= room {
+        pieces.push(piece_of(said.text, width, x, row, settled, !said.join))
+        return
+    }
+    if said.join {
+        let first = last
+        while first > 0 && !pieces[first].starts { first -= 1 }
+        let back = pieces[first].x
+        if back > 0.0 && x - back + width <= room {
+            for i in first..pieces.len() {
+                pieces[i].x -= back
+                pieces[i].row = row + 1
+            }
+            pieces.push(piece_of(said.text, width, x - back, row + 1, settled, false))
+            return
+        }
+    }
+    pieces.push(piece_of(said.text, width, 0.0, row + 1, settled, true))
+}
+
+priv fn piece_of(text: str, width: f32, x: f32, row: u64, settled: bool, starts: bool) -> Piece {
+    Piece { text: text.clone(), x, row, settled, width, starts }
+}

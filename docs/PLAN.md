@@ -132,7 +132,7 @@ Chosen from what people actually ask for.
 | --- | --- |
 | A Blood update breaks the app | Stay on 0.0.28. Upgrade in a separate branch with `blood rewrite`, and only for a reason. |
 | Mixed Hindi-English is poor | TinyASR has no Hindi-English pack and takes one language per session. Decide from the 100 clips before stage 2. |
-| Devanagari or Odia renders badly in Blood | Test in 2.1. Fall back to the system font for those scripts. |
+| Devanagari or Odia renders badly in Blood | Tried in 1.3 on a Mac: both are right in the system font and in fixed-weight Anek files. Test again in 2.1 with the bundled fonts, and on Android. |
 | Fn clashes with macOS | First run asks people to set the 🌐 key to “Do Nothing”. Offer Right Option as an alternative. |
 | Insertion fails in some apps | The three-step chain always ends with the text saved and a Copy button. |
 | BloodView fails inside a keyboard | Draw that one screen in Kotlin and keep the core. |
