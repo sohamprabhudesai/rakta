@@ -1,0 +1,13 @@
+Package {
+    name: "rakta.insert"
+    version: "0.0.0"
+    caps: [.Clock, .Stdio] // Only the demo uses these.
+    ffi: Ffi {
+        symbols: ["rk_insert_*"]
+        macos: Link {
+            c_sources: ["rk_insert.m", "rk_insert_fixture.m"]
+            c_flags: ["-fobjc-arc", "-Wall", "-Wextra", "-Werror", "-O2"]
+            frameworks: ["AppKit", "ApplicationServices", "Carbon"]
+        }
+    }
+}
