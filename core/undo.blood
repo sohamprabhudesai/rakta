@@ -20,7 +20,7 @@ pub fn Landing.take_out(landing: Landing) -> bool needs { Desktop } {
     let .Some(now) = Desktop.read(field) else { return false }
     let length = utf16_len(landing.text)
     Desktop.select(field, landing.before.start, length)
-    if Desktop.read(field) != .Some(Reading { count: now.count, start: landing.before.start, selected: length }) || !Desktop.has_text(field, landing.before.start, landing.text) {
+    if !selects(field, Reading { count: now.count, start: landing.before.start, selected: length }) || !Desktop.has_text(field, landing.before.start, landing.text) {
         Desktop.select(field, now.start, now.selected)
         return false
     }
@@ -38,6 +38,17 @@ priv fn Landing.in_front(landing: Landing) -> bool needs { Desktop } {
     let same = Desktop.same(field, landing.field)
     Desktop.release(field)
     same
+}
+
+priv fn selects(field: Field, wanted: Reading) -> bool needs { Desktop } {
+    let waited: u64 = 0
+    while true {
+        if Desktop.read(field) == .Some(wanted) { return true }
+        if waited >= WRITE_WAIT_MS { return false }
+        Desktop.wait(CHECK_EVERY_MS)
+        waited += CHECK_EVERY_MS
+    }
+    false
 }
 
 priv fn Landing.gone(landing: Landing) -> bool needs { Desktop } {

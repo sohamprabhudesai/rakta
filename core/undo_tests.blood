@@ -1,9 +1,11 @@
 namespace rakta.core
 
 @derive(Copy, Eq)
-priv enum Kind { Direct, PasteOnly, Terminal, StuckCursor, Silent }
+priv enum Kind { Direct, PasteOnly, Terminal, StuckCursor, Silent, Slow }
 
-priv struct Doc { text: str, start: u64, selected: u64 }
+priv const HINT: str = "Jot something down"
+
+priv struct Doc { text: str, start: u64, selected: u64, asked: Option<(u64, u64)> = .None }
 
 priv struct Paper { doc: std.sync.Mutex<Doc>, held: std.sync.Atomic<i64>, front: std.sync.Atomic<u64>, deletes: std.sync.Atomic<i64> }
 
@@ -39,7 +41,10 @@ priv layer Editor(page: Paper, kind: Kind): Desktop {
     fn editable(_field: Field) -> bool { kind != .Terminal }
     fn read(_field: Field) -> Option<Reading> {
         if kind == .Silent { return .None }
-        page.doc.with { doc => .Some(Reading { count: doc.text.len().to_i64(), start: doc.start.to_i64(), selected: doc.selected.to_i64() }) }
+        page.doc.with { doc =>
+            let shown = if kind == .Slow && doc.text.is_empty() { HINT.len() } else { doc.text.len() }
+            .Some(Reading { count: shown.to_i64(), start: doc.start.to_i64(), selected: doc.selected.to_i64() })
+        }
     }
     fn has_text(_field: Field, start: i64, text: str) -> bool {
         if kind == .Silent { return false }
@@ -48,6 +53,10 @@ priv layer Editor(page: Paper, kind: Kind): Desktop {
     fn select(_field: Field, start: i64, length: i64) -> () {
         if kind == .StuckCursor { return }
         page.doc.with { mut doc =>
+            if kind == .Slow {
+                doc.asked = .Some((start.to_u64(), length.to_u64()))
+                return
+            }
             doc.start = start.to_u64()
             doc.selected = length.to_u64()
         }
@@ -70,7 +79,15 @@ priv layer Editor(page: Paper, kind: Kind): Desktop {
         page.put("")
         true
     }
-    fn wait(_ms: u64) -> () {}
+    fn wait(_ms: u64) -> () {
+        page.doc.with { mut doc =>
+            if doc.asked is .Some((start, selected)) {
+                doc.start = start
+                doc.selected = selected
+                doc.asked = .None
+            }
+        }
+    }
 }
 
 priv const WORDS: str = "hello there"
@@ -93,12 +110,18 @@ priv fn undone(page: Paper, kind: Kind, landing: Landing) -> bool {
     }
 }
 
+priv fn seen(page: Paper) -> bool {
+    provide { Editor(page, .PasteOnly) } { arrived(Field { id: 7 }, Reading { count: WORDS.len().to_i64(), start: 0, selected: 0 }, WORDS) }
+}
+
 priv fn text_of(page: Paper) -> str { page.doc.with { doc => doc.text.clone() } }
 
 priv struct Result { removed: bool, text: str, held: i64, deletes: i64 }
 
-priv fn undo_after(kind: Kind, change: |Paper| -> ()) -> Result {
-    let page = Paper.new("one two", 4, 0)
+priv fn undo_after(kind: Kind, change: |Paper| -> ()) -> Result { undo_in("one two", 4, kind, change) }
+
+priv fn undo_in(text: str, start: u64, kind: Kind, change: |Paper| -> ()) -> Result {
+    let page = Paper.new(text, start, 0)
     let removed = false
     if dictated(page, kind) is .Some(landing) {
         change(page)
@@ -156,6 +179,23 @@ test "Undo works after the cursor has moved" {
 test "Undo presses nothing if the words cannot be selected" {
     let stuck = undo_after(.StuckCursor) { _p => {} }
     assert !stuck.removed && stuck.text == "one hello theretwo" && stuck.deletes == 0
+}
+
+test "Undo waits for an app that is slow to show the selection" {
+    let slow = undo_after(.Slow) { _p => {} }
+    assert slow.removed && slow.text == "one two" && slow.deletes == 1 && slow.held == 0
+}
+
+test "words are found in an empty field that counted its hint as text" {
+    let hinted = undo_in("", 0, .Slow) { _p => {} }
+    assert hinted.removed && hinted.text == "" && hinted.deletes == 1 && hinted.held == 0
+}
+
+test "words already in the field are not mistaken for new ones" {
+    let page = Paper.new(WORDS, 0, 0)
+    let found = seen(page)
+    Paper.close(move page)
+    assert !found
 }
 
 test "Undo is offered only where it can be exact" {

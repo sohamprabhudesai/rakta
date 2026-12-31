@@ -171,9 +171,11 @@ priv fn press() -> Step needs { Desktop } {
 }
 
 pub fn arrived(field: Field, before: Reading, text: str) -> bool needs { Desktop } {
-    let count = before.count - before.selected + utf16_len(text)
+    let length = utf16_len(text)
     let .Some(now) = Desktop.read(field) else { return false }
-    now.count == count && Desktop.has_text(field, before.start, text)
+    let added = now.count == before.count - before.selected + length
+    let replaced_hint = before.start == 0 && before.selected == 0 && now.count == length && now.count != before.count
+    (added || replaced_hint) && Desktop.has_text(field, before.start, text)
 }
 
 priv fn arrives(field: Field, before: Reading, text: str, within_ms: u64) -> bool needs { Desktop } {
