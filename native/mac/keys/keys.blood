@@ -1,0 +1,34 @@
+/// The Fn key, watched from any app. See `native/mac/keys/rk_keys.h`.
+namespace rakta.keys
+
+@repr(transparent)
+@derive(Copy)
+pub struct KeysHandle { priv raw: u64 }
+
+pub extern service KeysLib {
+    fn allowed(ask: bool) -> bool = "rk_keys_allowed"
+    fn open() -> Option<rakta.keys.KeysHandle> = "rk_keys_open"
+    fn start(keys: rakta.keys.KeysHandle) -> i32 = "rk_keys_start"
+    fn next(keys: rakta.keys.KeysHandle, timeout_ms: u32, mut at_ns: u64) -> i32 = "rk_keys_next"
+    fn close(keys: rakta.keys.KeysHandle) -> () = "rk_keys_close"
+    fn feed(keys: rakta.keys.KeysHandle, kind: u32, code: i64, flags: u64, at_ns: u64) -> () = "rk_keys_feed"
+    fn resume(keys: rakta.keys.KeysHandle, fn_held: bool, at_ns: u64) -> () = "rk_keys_resume"
+}
+
+@derive(Copy, Eq, Show)
+pub enum KeyKind { Down, Up, OtherKey }
+
+/// `at_ns` is nanoseconds of uptime.
+@derive(Copy, Eq, Show)
+pub struct KeyEvent { pub kind: KeyKind, pub at_ns: u64 }
+
+/// The next event, or `.None` if nothing happens within `timeout_ms`.
+pub fn next_event(keys: KeysHandle, timeout_ms: u32) -> Option<KeyEvent> needs { KeysLib } {
+    let at_ns: u64 = 0
+    match KeysLib.next(keys, timeout_ms, mut at_ns) {
+        1 => .Some(KeyEvent { kind: .Down, at_ns }),
+        2 => .Some(KeyEvent { kind: .Up, at_ns }),
+        3 => .Some(KeyEvent { kind: .OtherKey, at_ns }),
+        _ => .None,
+    }
+}

@@ -1,0 +1,141 @@
+// These feed made-up events to the code behind the event tap. The tap itself
+// needs the Accessibility permission and a real Fn key: see `demo.blood`.
+namespace rakta.keys
+
+// CGEventType
+priv const KEY_DOWN: u32 = 10
+priv const FLAGS_CHANGED: u32 = 12
+
+// Key codes
+priv const LETTER: i64 = 0
+priv const SHIFT: i64 = 56
+priv const FN: i64 = 63
+priv const LEFT_ARROW: i64 = 123
+priv const GLOBE: i64 = 179
+
+// CGEventFlags
+priv const SHIFT_FLAG: u64 = 0x20000
+priv const FN_FLAG: u64 = 0x800000
+
+priv fn opened() -> KeysHandle needs { KeysLib } fails { std.NotFound } {
+    KeysLib.open().get()?
+}
+
+/// Every event waiting, as text such as "down@1 up@5", then closes the handle.
+priv fn drained(keys: KeysHandle) -> str needs { KeysLib } {
+    let seen = ""
+    while next_event(keys, 0) is .Some(event) {
+        let name = match event.kind {
+            .Down => "down",
+            .Up => "up",
+            .OtherKey => "other",
+        }
+        if !seen.is_empty() { seen.push(" ") }
+        seen.push("${name}@${event.at_ns}")
+    }
+    KeysLib.close(keys)
+    seen
+}
+
+test "holding and releasing Fn reports down and up with their times" {
+    provide { KeysLib } {
+        let keys = opened()?
+        KeysLib.feed(keys, FLAGS_CHANGED, FN, FN_FLAG, 100)
+        KeysLib.feed(keys, FLAGS_CHANGED, FN, 0, 900)
+        assert drained(keys) == "down@100 up@900"
+    }
+}
+
+test "another key is reported once per hold" {
+    provide { KeysLib } {
+        let keys = opened()?
+        KeysLib.feed(keys, FLAGS_CHANGED, FN, FN_FLAG, 1)
+        KeysLib.feed(keys, KEY_DOWN, LEFT_ARROW, FN_FLAG, 2)
+        KeysLib.feed(keys, KEY_DOWN, LETTER, FN_FLAG, 3)
+        KeysLib.feed(keys, FLAGS_CHANGED, FN, 0, 4)
+        KeysLib.feed(keys, FLAGS_CHANGED, FN, FN_FLAG, 5)
+        KeysLib.feed(keys, KEY_DOWN, LETTER, FN_FLAG, 6)
+        assert drained(keys) == "down@1 other@2 up@4 down@5 other@6"
+    }
+}
+
+test "keys pressed without Fn are not reported" {
+    provide { KeysLib } {
+        let keys = opened()?
+        KeysLib.feed(keys, KEY_DOWN, LETTER, 0, 1)
+        // macOS sets the Fn flag on arrow keys even when Fn is not held.
+        KeysLib.feed(keys, KEY_DOWN, LEFT_ARROW, FN_FLAG, 2)
+        KeysLib.feed(keys, FLAGS_CHANGED, SHIFT, SHIFT_FLAG, 3)
+        KeysLib.feed(keys, FLAGS_CHANGED, SHIFT, 0, 4)
+        assert drained(keys) == ""
+    }
+}
+
+test "pressing a modifier while Fn is held counts as another key" {
+    provide { KeysLib } {
+        let keys = opened()?
+        KeysLib.feed(keys, FLAGS_CHANGED, FN, FN_FLAG, 1)
+        KeysLib.feed(keys, FLAGS_CHANGED, SHIFT, FN_FLAG | SHIFT_FLAG, 2)
+        assert drained(keys) == "down@1 other@2"
+    }
+}
+
+test "releasing a modifier held since before Fn is not another key" {
+    provide { KeysLib } {
+        let keys = opened()?
+        KeysLib.feed(keys, FLAGS_CHANGED, SHIFT, SHIFT_FLAG, 1)
+        KeysLib.feed(keys, FLAGS_CHANGED, FN, FN_FLAG | SHIFT_FLAG, 2)
+        KeysLib.feed(keys, FLAGS_CHANGED, SHIFT, FN_FLAG, 3)
+        assert drained(keys) == "down@2"
+    }
+}
+
+test "the key code macOS adds for the globe key is not another key" {
+    provide { KeysLib } {
+        let keys = opened()?
+        KeysLib.feed(keys, FLAGS_CHANGED, FN, FN_FLAG, 1)
+        KeysLib.feed(keys, KEY_DOWN, GLOBE, FN_FLAG, 2)
+        assert drained(keys) == "down@1"
+    }
+}
+
+test "a release with no press before it is not reported" {
+    provide { KeysLib } {
+        let keys = opened()?
+        KeysLib.feed(keys, FLAGS_CHANGED, FN, 0, 1)
+        assert drained(keys) == ""
+    }
+}
+
+test "a release missed during a gap is reported when events resume" {
+    provide { KeysLib } {
+        let keys = opened()?
+        KeysLib.feed(keys, FLAGS_CHANGED, FN, FN_FLAG, 1)
+        KeysLib.resume(keys, false, 7)
+        assert drained(keys) == "down@1 up@7"
+    }
+}
+
+test "a hold that spans a gap carries on" {
+    provide { KeysLib } {
+        let keys = opened()?
+        KeysLib.feed(keys, FLAGS_CHANGED, FN, FN_FLAG, 1)
+        KeysLib.resume(keys, true, 7)
+        KeysLib.feed(keys, FLAGS_CHANGED, FN, 0, 9)
+        assert drained(keys) == "down@1 up@9"
+    }
+}
+
+test "when nobody reads, the oldest events are dropped and the last release is kept" {
+    provide { KeysLib } {
+        let keys = opened()?
+        for i in 0..100 {
+            KeysLib.feed(keys, FLAGS_CHANGED, FN, FN_FLAG, i * 2)
+            KeysLib.feed(keys, FLAGS_CHANGED, FN, 0, i * 2 + 1)
+        }
+        let seen = drained(keys).split(" ")
+        assert seen.len() == 64
+        assert seen[62] == "down@198"
+        assert seen[63] == "up@199"
+    }
+}
