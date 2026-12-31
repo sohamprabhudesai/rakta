@@ -1,6 +1,6 @@
 namespace rakta.dictate
 
-priv struct Seen { pastes: std.sync.Atomic<i64>, right: std.sync.Atomic<bool>, loans: std.sync.Atomic<i64> }
+priv struct Seen { wanted: str = SPOKEN, pastes: std.sync.Atomic<i64>, right: std.sync.Atomic<bool>, loans: std.sync.Atomic<i64> }
 
 priv const SPOKEN: str = "And so my fellow Americans. Ask not what your country can do for you. Ask what you can do for your country."
 
@@ -18,7 +18,7 @@ priv layer Fake(seen: Seen): rakta.core.Desktop {
     fn replace_selection(_field: rakta.core.Field, _text: str) -> rakta.core.Reply { .NoAnswer }
     fn lend_clipboard(text: str, mut lent: bool) -> rakta.core.Loan {
         lent = true
-        seen.right.store(text == SPOKEN, .SeqCst)
+        seen.right.store(text == seen.wanted, .SeqCst)
         let _ = seen.loans.fetch_add(1, .SeqCst)
         rakta.core.Loan { id: 1 }
     }
@@ -55,7 +55,7 @@ priv fn speak(jobs: std.sync.Channel<Job>, id: u64, samples: [f32]) {
 
 priv struct Finished { news: str, events: str, live: str }
 
-priv fn dictate(seen: Seen, pack: rakta.core.Pack, samples: [f32], root: str) -> Finished needs { rakta.asr.TinyAsr, std.sys.Fs, std.sys.Clock } {
+priv fn dictate(seen: Seen, settings: rakta.core.Settings, samples: [f32], root: str) -> Finished needs { rakta.asr.TinyAsr, std.sys.Fs, std.sys.Clock } {
     let jobs: std.sync.Channel<Job> = std.sync.Channel.unbounded()
     let events: std.sync.Channel<Heard> = std.sync.Channel.unbounded()
     let news: std.sync.Channel<News> = std.sync.Channel.unbounded()
@@ -68,7 +68,7 @@ priv fn dictate(seen: Seen, pack: rakta.core.Pack, samples: [f32], root: str) ->
     let _ = jobs.send(.Insert { id: 2 })
     let _ = jobs.send(.Finish { id: 3, released: std.perf.now_ns() })
     jobs.close()
-    provide { Fake(seen) } { write_down(root, pack, jobs, events, news) }
+    provide { Fake(seen) } { write_down(root, settings, jobs, events, news) }
     let order = ""
     let live = ["", "", "", ""]
     let guesses: u64 = 0
@@ -101,7 +101,7 @@ test "speech reaches the app in front once, and a discarded one never does" {
         let tmp = std.r#test.TempDir.with_prefix("rakta-workers")?
         defer tmp.close() ?? ()
         let seen = Seen { pastes: std.sync.Atomic.new(0), right: std.sync.Atomic.new(false), loans: std.sync.Atomic.new(0) }
-        let finished = dictate(seen, .English, clip()?, tmp.path())
+        let finished = dictate(seen, rakta.core.Settings {}, clip()?, tmp.path())
         assert finished.news == "ready placed silent settled "
         assert finished.events == shown([.TextReady { id: 2 }, .Saved { id: 2 }, .Inserted { id: 2 }, .NoSpeech { id: 3 }])
         assert finished.live.starts_with("And so my fellow Americans")
@@ -117,9 +117,70 @@ test "the Hindi pack hears a dictation too" {
         let tmp = std.r#test.TempDir.with_prefix("rakta-workers")?
         defer tmp.close() ?? ()
         let seen = Seen { pastes: std.sync.Atomic.new(0), right: std.sync.Atomic.new(false), loans: std.sync.Atomic.new(0) }
-        let finished = dictate(seen, .Hindi, clip()?, tmp.path())
+        let finished = dictate(seen, rakta.core.Settings { pack: .Hindi }, clip()?, tmp.path())
         assert finished.news == "ready placed silent settled "
         assert seen.pastes.load(.SeqCst) == 1
+    }
+}
+
+priv struct Written { saved: str, inserted_as_wanted: bool }
+
+priv fn fresh_seen(wanted: str) -> Seen {
+    Seen { wanted: wanted.clone(), pastes: std.sync.Atomic.new(0), right: std.sync.Atomic.new(false), loans: std.sync.Atomic.new(0) }
+}
+
+priv fn write_hindi(seen: Seen, script: rakta.core.Script, root: str) -> Written needs { rakta.asr.TinyAsr, std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
+    let samples = clip()?
+    let jobs: std.sync.Channel<Job> = std.sync.Channel.unbounded()
+    let events: std.sync.Channel<Heard> = std.sync.Channel.unbounded()
+    let news: std.sync.Channel<News> = std.sync.Channel.unbounded()
+    speak(jobs, 1, samples[35200..59200])
+    let _ = jobs.send(.Finish { id: 1, released: std.perf.now_ns() })
+    let _ = jobs.send(.Save { id: 1 })
+    let _ = jobs.send(.Insert { id: 1 })
+    jobs.close()
+    provide { Fake(seen) } { write_down(root, rakta.core.Settings { pack: .Hindi, script }, jobs, events, news) }
+    jobs.release()
+    events.release()
+    news.release()
+    let found = rakta.store.Store.open(root)?.load()?
+    Written { saved: found.entries[0].text.clone(), inserted_as_wanted: seen.right.load(.SeqCst) }
+}
+
+priv fn has_devanagari(text: str) -> bool {
+    for letter in text.chars() {
+        let code: u32 = letter
+        if code >= 0x900 && code <= 0x97F { return true }
+    }
+    false
+}
+
+priv fn heard(text: str) -> Vec<rakta.asr.Word> { [rakta.asr.Word { text: part.clone(), start: 0.5, end: 0.75, join: false } for part in text.split(" ")] }
+
+test "live words are shown in the letters that will be inserted" {
+    let writer = rakta.core.Writer.new(rakta.core.Settings { pack: .Hindi })
+    let first = spelled(mut writer, rakta.asr.Update { fresh: [], changing: heard("मीटिंग कल") })
+    assert rakta.asr.text_of(first.changing) == "Meeting kal"
+    let second = spelled(mut writer, rakta.asr.Update { fresh: heard("मीटिंग कल है."), changing: heard("फिर call") })
+    assert rakta.asr.text_of(second.fresh) == "Meeting kal hai."
+    assert rakta.asr.text_of(second.changing) == "Phir call"
+    assert second.fresh[0].start == 0.5 && second.fresh[0].end == 0.75
+    assert writer.whole("मीटिंग कल है. फिर call") == "Meeting kal hai. Phir call"
+    let plain = rakta.core.Writer.new(rakta.core.Settings { pack: .Hindi, script: .Devanagari })
+    assert rakta.asr.text_of(spelled(mut plain, rakta.asr.Update { fresh: heard("कल है"), changing: [] }).fresh) == "कल है"
+}
+
+test "Hindi is saved and inserted in the chosen letters" {
+    provide { std.sys.Host, rakta.asr.TinyAsr } {
+        let tmp = std.r#test.TempDir.with_prefix("rakta-letters")?
+        defer tmp.close() ?? ()
+        let plain = write_hindi(fresh_seen(""), .Devanagari, "${tmp.path()}/plain")?
+        assert has_devanagari(plain.saved)
+        let wanted = rakta.core.Letters.new().write(plain.saved)
+        let latin = write_hindi(fresh_seen(wanted), .Latin, "${tmp.path()}/latin")?
+        assert latin.saved == wanted
+        assert latin.inserted_as_wanted
+        assert !has_devanagari(latin.saved)
     }
 }
 

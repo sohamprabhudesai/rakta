@@ -42,6 +42,8 @@ rakta/
 
 They talk through channels. While you speak, Scribe sends Main the words that settled and the ones that may still change, numbered by dictation so late words never show in the next one. Words are never printed or logged. The text is saved and goes in as soon as it is ready, without waiting for a frame: Rules is a thread of its own for this reason. Scribe keeps the audio until it has the words, so if TinyASR fails during a recording, the whole recording is recognised once more. Task 1.2 moves TinyASR to its own process.
 
+With the Hindi pack, Scribe turns Devanagari into English letters (`core/writer.blood`) as soon as TinyASR returns it. History, insertion, Undo and the live words all get the same converted text. The word lists are loaded once, before Rakta says it is ready. See [hinglish.md](hinglish.md).
+
 Ear builds the microphone engine before it is needed, because building it takes about as long as starting it. The microphone itself stays off until Fn goes down. If the default microphone has changed since, Ear builds a new engine.
 
 ## Dictation states
@@ -139,8 +141,9 @@ In `~/Library/Application Support/Rakta/`: `settings.json`, `words.json` (dictio
 
 `core/settings.blood` decides the format and lists the speech packs; `store/settings.blood` reads and writes the file. The Models and Settings screens should use the same functions.
 
-- **Speech pack:** `scripts/run-mac.sh hindi` or `scripts/run-mac.sh english` starts Rakta with that pack and remembers it. Without a name, the last choice is used, and English before any choice. The Hindi pack is downloaded the first time it is chosen.
-- **Unreadable files:** Rakta says so and uses the English pack. A damaged file is replaced at the next choice. A file from a newer version is never overwritten.
+- **Speech pack:** `scripts/run-mac.sh hindi` or `scripts/run-mac.sh english` starts Rakta with that pack and remembers it. English is used before any choice. The Hindi pack is downloaded the first time it is chosen.
+- **Letters for Hindi:** `scripts/run-mac.sh devanagari` or `scripts/run-mac.sh latin`, alone or after the pack. English letters (`latin`) are the default. This changes nothing with the English pack.
+- **Unreadable files:** Rakta says so and uses the defaults. A damaged file is replaced at the next choice. A file from a newer version is never overwritten.
 
 ### History
 

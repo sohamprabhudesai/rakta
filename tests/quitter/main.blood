@@ -55,7 +55,7 @@ priv fn dictate_forever(root: str, samples: [f32]) needs { std.sys.Clock, std.sy
     scope {
         let rules = fork { rakta.dictate.decide(events, orders, jobs, news) }
         let ear = fork { play(samples, orders, jobs) }
-        let scribe = fork { rakta.dictate.write_down(root, .English, jobs, events, news) }
+        let scribe = fork { rakta.dictate.write_down(root, rakta.core.Settings {}, jobs, events, news) }
         while true {
             let item = news.recv() catch { std.sync.ChannelClosed { .. } => break }
             match item {

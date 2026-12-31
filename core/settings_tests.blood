@@ -1,11 +1,13 @@
 namespace rakta.core
 
-priv fn decoded(text: str) -> Result<Settings, BadEntry> { try { Settings.decode(text)? } }
+priv fn read_settings(text: str) -> std.Result<Settings, BadEntry> { try { Settings.decode(text)? } }
 
 test "settings read back as they were written" {
     for pack in packs() {
-        let settings = Settings { pack }
-        assert Settings.decode(settings.encode())? == settings
+        for script in scripts() {
+            let settings = Settings { pack, script }
+            assert Settings.decode(settings.encode())? == settings
+        }
     }
 }
 
@@ -14,20 +16,34 @@ test "without a choice the English pack is used" {
 }
 
 test "the settings file names the pack's file" {
-    assert Settings { pack: .Hindi }.encode() == "{\"version\":1,\"pack\":\"hi-mr-ur\"}"
+    assert Settings { pack: .Hindi }.encode() == "{\"version\":1,\"pack\":\"hi-mr-ur\",\"script\":\"latin\"}"
     assert Pack.Hindi.file() == "hi-mr-ur.tzf"
     assert Pack.English.file() == "en-ru-uk.tzf"
 }
 
 test "damaged settings and settings from a newer Rakta are told apart" {
-    for text in ["", "{", "{}", "{\"version\":0,\"pack\":\"hi-mr-ur\"}", "{\"version\":1}", "{\"version\":1,\"pack\":\"none\"}"] {
-        assert decoded(text) == .Err(.Damaged)
+    for text in ["", "{", "{}", "{\"version\":0,\"pack\":\"hi-mr-ur\"}", "{\"version\":1}", "{\"version\":1,\"pack\":\"none\"}", "{\"version\":1,\"pack\":\"hi-mr-ur\",\"script\":\"none\"}"] {
+        assert read_settings(text) == .Err(.Damaged)
     }
-    assert decoded("{\"version\":2,\"pack\":7}") == .Err(.Newer)
+    assert read_settings("{\"version\":2,\"pack\":7}") == .Err(.Newer)
 }
 
-test "a pack is found by the name people type" {
-    assert pack_named("english") == .Some(.English)
-    assert pack_named("Hindi") == .Some(.Hindi)
-    assert pack_named("hi") == .None
+test "English letters are used until Devanagari is chosen" {
+    assert Settings {}.script == .Latin
+    assert Settings.decode("{\"version\":1,\"pack\":\"hi-mr-ur\"}")? == Settings { pack: .Hindi, script: .Latin }
+}
+
+test "names change only what they name" {
+    let before = Settings { pack: .Hindi, script: .Devanagari }
+    assert before.choose([]) == .Some(before)
+    assert before.choose(["english"]) == .Some(Settings { pack: .English, script: .Devanagari })
+    assert before.choose(["Latin"]) == .Some(Settings { pack: .Hindi, script: .Latin })
+    assert Settings {}.choose(["devanagari", "hindi"]) == .Some(before)
+    assert before.choose(["hindi", "hi"]) == .None
+}
+
+test "only the Hindi pack in English letters is converted" {
+    assert Settings { pack: .Hindi }.converts()
+    assert !Settings { pack: .Hindi, script: .Devanagari }.converts()
+    assert !Settings { pack: .English }.converts()
 }

@@ -6,10 +6,13 @@ priv const SETTINGS_VERSION: u64 = 1
 pub enum Pack { English, Hindi }
 
 @derive(Copy, Eq, Show)
-pub struct Settings { pub pack: Pack = .English }
+pub enum Script { Latin, Devanagari }
+
+@derive(Copy, Eq, Show)
+pub struct Settings { pub pack: Pack = .English, pub script: Script = .Latin }
 
 @derive(std.Json)
-priv struct SettingsPage { version: u64, pack: str }
+priv struct SettingsPage { version: u64, pack: str, script: str = "latin" }
 
 pub fn packs() -> Vec<Pack> { [Pack.English, Pack.Hindi] }
 
@@ -19,14 +22,25 @@ pub fn Pack.language(pack: Pack) -> str { match pack { .English => "en", .Hindi 
 
 pub fn Pack.file(pack: Pack) -> str { "${pack_id(pack)}.tzf" }
 
-pub fn pack_named(name: str) -> Option<Pack> {
-    let wanted = std.text.lower(name)
-    for pack in packs() { if std.text.lower(pack.name()) == wanted { return .Some(pack) } }
-    .None
+pub fn scripts() -> Vec<Script> { [Script.Latin, Script.Devanagari] }
+
+pub fn Script.name(script: Script) -> str { match script { .Latin => "Latin", .Devanagari => "Devanagari" } }
+
+pub fn Settings.choose(settings: Settings, names: [str]) -> Option<Settings> {
+    let chosen = settings
+    for name in names {
+        let known = false
+        for pack in packs() { if same(pack.name(), name) { chosen.pack = pack; known = true } }
+        for script in scripts() { if same(script.name(), name) { chosen.script = script; known = true } }
+        if !known { return .None }
+    }
+    .Some(chosen)
 }
 
+pub fn Settings.converts(settings: Settings) -> bool { settings.pack == .Hindi && settings.script == .Latin }
+
 pub fn Settings.encode(settings: Settings) -> str {
-    std.json.encode(SettingsPage { version: SETTINGS_VERSION, pack: pack_id(settings.pack) })
+    std.json.encode(SettingsPage { version: SETTINGS_VERSION, pack: pack_id(settings.pack), script: std.text.lower(settings.script.name()) })
 }
 
 pub fn Settings.decode(text: str) -> Settings fails { BadEntry } {
@@ -38,8 +52,13 @@ pub fn Settings.decode(text: str) -> Settings fails { BadEntry } {
     let page = try { std.json.decode<SettingsPage>(text)? } catch {
         std.json.Bad { .. } => fail .Damaged
     }
-    for pack in packs() { if pack_id(pack) == page.pack { return Settings { pack } } }
+    for pack in packs() {
+        if pack_id(pack) != page.pack { continue }
+        for script in scripts() { if std.text.lower(script.name()) == page.script { return Settings { pack, script } } }
+    }
     fail .Damaged
 }
 
 priv fn pack_id(pack: Pack) -> str { match pack { .English => "en-ru-uk", .Hindi => "hi-mr-ur" } }
+
+priv fn same(name: str, typed: str) -> bool { std.text.lower(name) == std.text.lower(typed) }

@@ -123,4 +123,4 @@ On an M4 with other work running, over six short synthetic clips:
 | English | 22 ms | 56 MB | 72 MB |
 | Hindi | 57 ms | 62 MB | 76 MB |
 
-This is speech recognition only. Saving and insertion come on top and do not depend on the pack.
+This is speech recognition only. Turning Hindi into English letters adds about 0.01 ms for a sentence of 23 words and under 0.1 ms for 230. Saving and insertion come on top and do not depend on the pack.

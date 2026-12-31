@@ -1,39 +1,40 @@
 namespace rakta
 
-priv const USAGE: str = "Choose a speech pack by name: english or hindi. For example: scripts/run-mac.sh hindi"
+priv const USAGE: str = "Choose a speech pack, english or hindi, and letters for Hindi, latin or devanagari. For example: scripts/run-mac.sh hindi devanagari"
 
-priv fn remembered_pack(root: str) -> rakta.core.Pack needs { std.sys.Fs, std.sys.Stdio } {
-    let settings = rakta.store.load_settings(root) catch {
+priv fn remembered(root: str) -> rakta.core.Settings needs { std.sys.Fs, std.sys.Stdio } {
+    rakta.store.load_settings(root) catch {
         rakta.core.BadEntry.Newer => {
-            std.sys.Stdio.eprintln("The settings were saved by a newer Rakta, so the English pack is used.")
+            std.sys.Stdio.eprintln("The settings were saved by a newer Rakta, so the usual ones are used.")
             rakta.core.Settings {}
         }
         _ => {
-            std.sys.Stdio.eprintln("The settings could not be read, so the English pack is used.")
+            std.sys.Stdio.eprintln("The settings could not be read, so the usual ones are used.")
             rakta.core.Settings {}
         }
     }
-    settings.pack
 }
 
+priv fn chosen(root: str, args: [str]) -> Option<rakta.core.Settings> needs { std.sys.Fs, std.sys.Stdio } {
+    let settings = remembered(root).choose(named(args))
+    if settings is .None { std.sys.Stdio.eprintln(USAGE) }
+    settings
+}
+
+priv fn named(args: [str]) -> Vec<str> { [arg.clone() for arg in args if !arg.starts_with("-")] }
+
 priv fn print_pack_file(root: str, names: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
-    let pack: Option<rakta.core.Pack> = if names.is_empty() { .Some(remembered_pack(root)) } else { rakta.core.pack_named(names[0]) }
-    let .Some(found) = pack else {
-        std.sys.Stdio.eprintln(USAGE)
-        return 1
-    }
-    say(found.file())?
+    let .Some(settings) = chosen(root, names) else { return 1 }
+    say(settings.pack.file())?
     0
 }
 
-priv fn pack_to_use(root: str, args: [str]) -> Option<rakta.core.Pack> needs { std.sys.Fs, std.sys.Stdio } {
-    if args.is_empty() || args[0].starts_with("-") { return .Some(remembered_pack(root)) }
-    let .Some(pack) = rakta.core.pack_named(args[0]) else {
-        std.sys.Stdio.eprintln(USAGE)
-        return .None
+priv fn settings_to_use(root: str, args: [str]) -> Option<rakta.core.Settings> needs { std.sys.Fs, std.sys.Stdio } {
+    let settings = chosen(root, args)
+    if settings is .Some(s) && !named(args).is_empty() {
+        rakta.store.save_settings(root, s) catch {
+            _ => std.sys.Stdio.eprintln("The choice could not be saved, so it lasts until Rakta stops.")
+        }
     }
-    rakta.store.save_settings(root, rakta.core.Settings { pack }) catch {
-        _ => std.sys.Stdio.eprintln("The choice could not be saved, so it lasts until Rakta stops.")
-    }
-    .Some(pack)
+    settings
 }

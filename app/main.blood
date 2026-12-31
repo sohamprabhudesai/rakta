@@ -140,7 +140,7 @@ priv fn start() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.St
     let root = rakta.store.usual_root(home)
     let args = std.os.args()
     if !args.is_empty() && args[0] == "pack" { return print_pack_file(root, args[1..args.len()])? }
-    let .Some(pack) = pack_to_use(root, args) else { return 1 }
+    let .Some(settings) = settings_to_use(root, args) else { return 1 }
     if !allowed()? {
         say("Rakta needs the microphone. Turn it on in System Settings > Privacy & Security > Microphone.")?
         return 1
@@ -151,7 +151,8 @@ priv fn start() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.St
         say("macOS refused to let Rakta watch the Fn key.")?
         return 1
     }
-    say("Loading the ${pack.name()} speech pack.")?
+    say("Loading the ${settings.pack.name()} speech pack.")?
+    if settings.pack == .Hindi { say("Hindi is written in ${settings.script.name()} letters.")? }
     let events: std.sync.Channel<rakta.dictate.Heard> = std.sync.Channel.unbounded()
     let orders: std.sync.Channel<rakta.dictate.Order> = std.sync.Channel.unbounded()
     let jobs: std.sync.Channel<rakta.dictate.Job> = std.sync.Channel.unbounded()
@@ -162,7 +163,7 @@ priv fn start() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.St
         let fingers = fork { rakta.dictate.watch_keys(keys, events) }
         let rules = fork { rakta.dictate.decide(events, orders, jobs, news) }
         let ear = fork { rakta.dictate.listen(orders, jobs, events, news, level) }
-        let scribe = fork { rakta.dictate.write_down(root, pack, jobs, events, news) }
+        let scribe = fork { rakta.dictate.write_down(root, settings, jobs, events, news) }
         code = run(events, news, level) catch { std.sys.IoError { .. } => 1 }
         events.close()
         fingers.join_ok()

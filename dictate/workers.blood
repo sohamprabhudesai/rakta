@@ -102,9 +102,10 @@ priv fn hear(mic: rakta.mic.MicHandle, mut meter: rakta.mic.Meter, jobs: std.syn
     }
 }
 
-pub fn write_down(root: str, pack: rakta.core.Pack, jobs: std.sync.Channel<Job>, events: std.sync.Channel<Heard>, news: std.sync.Channel<News>) needs { rakta.asr.TinyAsr, rakta.core.Desktop, std.sys.Fs, std.sys.Clock } {
+pub fn write_down(root: str, settings: rakta.core.Settings, jobs: std.sync.Channel<Job>, events: std.sync.Channel<Heard>, news: std.sync.Channel<News>) needs { rakta.asr.TinyAsr, rakta.core.Desktop, std.sys.Fs, std.sys.Clock } {
     let keeper = Keeper.new(root)
     keeper.open() catch { std.sys.IoError { .. } => { let _ = news.send(.Failed { reason: "The history folder could not be opened. Words are inserted only once they can be saved." }) } }
+    let pack = settings.pack
     let model = "models/${pack.file()}"
     if !(std.sys.Fs.exists(model) ?? false) {
         let _ = news.send(.NoModel { reason: "The ${pack.name()} speech pack is not on this Mac. Run scripts/get-models.sh ${pack.file()} to download it." })
@@ -116,6 +117,7 @@ pub fn write_down(root: str, pack: rakta.core.Pack, jobs: std.sync.Channel<Job>,
             return
         }
     }
+    let writer = rakta.core.Writer.new(settings)
     let _ = news.send(.Ready)
     let recording = no_recording()
     while true {
@@ -123,12 +125,18 @@ pub fn write_down(root: str, pack: rakta.core.Pack, jobs: std.sync.Channel<Job>,
         match jobs.recv_timeout(if keeper.busy() { PASTE_POLL_NS } else { IDLE_NS }) {
             .Err(.Timeout) => keeper.save_again(events)
             .Err(.Closed) => { break }
-            .Ok(.Start { id }) => { recording = Recording { id: .Some(id), samples: [], whole: (try asr.start(pack.language(), "")).is_ok() } }
+            .Ok(.Start { id }) => {
+                writer.begin()
+                recording = Recording { id: .Some(id), samples: [], whole: (try asr.start(pack.language(), "")).is_ok() }
+            }
             .Ok(.Audio { samples }) => {
                 let .Some(id) = recording.id else { continue }
                 if recording.whole { recording.whole = (try asr.push(samples)).is_ok() }
                 for sample in samples { recording.samples.push(sample) }
-                if asr.update() is .Some(update) { let _ = news.send(.Words { id, fresh: update.fresh, changing: update.changing }) }
+                if asr.update() is .Some(update) {
+                    let shown = spelled(mut writer, update)
+                    let _ = news.send(.Words { id, fresh: shown.fresh, changing: shown.changing })
+                }
             }
             .Ok(.Finish { id, released }) => {
                 let heard = std.mem.replace(mut recording, no_recording())
@@ -144,7 +152,7 @@ pub fn write_down(root: str, pack: rakta.core.Pack, jobs: std.sync.Channel<Job>,
                     tell(events, .NoSpeech { id })
                     continue
                 }
-                keeper.hear(id, text, released, millis_since(released))
+                keeper.hear(id, writer.whole(text), released, millis_since(released))
                 tell(events, .TextReady { id })
             }
             .Ok(.Save { id }) => keeper.save(id, events)
@@ -161,6 +169,16 @@ pub fn write_down(root: str, pack: rakta.core.Pack, jobs: std.sync.Channel<Job>,
     }
     keeper.close(news)
     asr.unload()
+}
+
+priv fn spelled(mut writer: rakta.core.Writer, update: rakta.asr.Update) -> rakta.asr.Update {
+    let fresh = [respelled(word, writer.settle(word.text)) for word in update.fresh]
+    let guesses = writer.guess([word.text.clone() for word in update.changing])
+    rakta.asr.Update { fresh, changing: [respelled(update.changing[i], guesses[i]) for i in 0..guesses.len()] }
+}
+
+priv fn respelled(word: rakta.asr.Word, text: str) -> rakta.asr.Word {
+    rakta.asr.Word { text: text.clone(), start: word.start, end: word.end, join: word.join }
 }
 
 priv fn no_recording() -> Recording { Recording { id: .None, samples: [], whole: false } }
