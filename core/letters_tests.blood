@@ -1,5 +1,6 @@
 namespace rakta.core
 
+@derive(Copy)
 priv struct Tally { words: u64, wrong: u64, strict: u64 }
 
 priv fn bare(token: str) -> str {
@@ -147,10 +148,24 @@ test "hinglish: English words take Hindi and English endings" {
 
 test "hinglish: sentences it was not built with" {
     let file = ""
-    provide { std.sys.SystemFs } { file = std.sys.Fs.read_text("tests/hinglish/untouched.txt")? }
+    provide { std.sys.SystemFs } { file = std.sys.Fs.read_text("tests/hinglish/check.txt")? }
     let letters = Letters.new()
-    for kind in ["hindi", "mixed", "marathi"] {
-        let tally = measure(letters, file, kind, "untouched")
-        assert tally.words > 0
+    let limits: [(str, u64); 3] = [("hindi", 2), ("mixed", 2), ("marathi", 10)]
+    for limit in limits {
+        let tally = measure(letters, file, limit.0, "check")
+        assert tally.words > 0 && tally.wrong * 100 <= tally.words * limit.1
     }
+}
+
+test "hinglish: a known English word can carry an English beginning or ending" {
+    let letters = Letters.new()
+    assert letters.write("वो अनफिट रीपोस्ट स्कैनिंग शेयरिंग एडजस्टमेंट") == "Wo unfit repost scanning sharing adjustment"
+}
+
+test "hinglish: I did is maine" {
+    assert Letters.new().write("मैंने") == "Maine"
+}
+
+test "hinglish: a Marathi word ending in a dot ends in a" {
+    assert Letters.new().write("घर कसं झालं") == "Ghar kasa jhala"
 }

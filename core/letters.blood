@@ -176,7 +176,29 @@ priv fn Letters.with_ending(letters: Letters, key: str) -> Option<str> {
             if count(stem) >= 2 && letters.english_for(stem) is .Some(typed) { return .Some(plural(typed)) }
         }
     }
+    if cut(key, "िंग") is .Some(stem) {
+        if letters.english_for(stem) is .Some(typed) { return .Some("${before_ing(typed)}ing") }
+    }
+    if cut(key, "मेंट") is .Some(stem) {
+        if letters.english_for(stem) is .Some(typed) { return .Some("${typed}ment") }
+    }
+    for beginning in [("अन", "un"), ("री", "re")] {
+        if key.starts_with(beginning.0) && key.len() > beginning.0.len() {
+            let rest = key[beginning.0.len()..key.len()].clone()
+            if count(rest) >= JOINED && letters.english_for(rest) is .Some(typed) { return .Some("${beginning.1}$typed") }
+        }
+    }
     .None
+}
+
+priv fn before_ing(word: str) -> str {
+    let n = word.len()
+    if n >= 3 && word.ends_with("e") && !word.ends_with("ee") { return without(word, "e") }
+    if n < 3 || n > 4 { return word.clone() }
+    let last = word.byte(n - 1)
+    let single = !is_vowel_letter(last) && is_vowel_letter(word.byte(n - 2)) && !is_vowel_letter(word.byte(n - 3))
+    if !single || last == 119 || last == 120 || last == 121 { return word.clone() }
+    "$word${word[n - 1..n]}"
 }
 
 priv fn plural(word: str) -> str {
@@ -385,7 +407,8 @@ priv fn sounded(from: [Sound], loan: bool) -> str {
         if s[i].base != NONE { out.push(consonant(s, i, loan)) }
         let closes = !spoken.is_empty() && spoken[spoken.len() - 1] == i && i + 1 < s.len()
         out.push(vowel(s, i, closes, spoken.len() == 1, loan))
-        if s[i].nasal {
+        let marathi = i > 0 && i + 1 == s.len() && s[i].vowel == A
+        if s[i].nasal && !marathi {
             let after = if i + 1 < s.len() { s[i + 1].base } else { NONE }
             let labial = after >= 0x92A && after <= 0x92E || (after == 0x935 && s[i].base == 0x938 && s[i].vowel == A)
             out.push(if labial { "m" } else { "n" })
