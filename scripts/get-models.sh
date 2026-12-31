@@ -24,8 +24,17 @@ mkdir -p "$dest"
 tmp="$(mktemp -d "$dest/.download.XXXXXX")"
 trap 'rm -rf "$tmp"' EXIT
 
-while read -r name packed unpacked; do
+asked=" $* "
+for name in "$@"; do
+    if ! grep -q "^$name " "$list"; then
+        echo "error: $name is not in scripts/models.txt" >&2
+        exit 1
+    fi
+done
+
+while read -r name packed unpacked when; do
     [[ -z "$name" || "$name" == \#* ]] && continue
+    [[ "$when" == "extra" && "$asked" != *" $name "* ]] && continue
     if [[ -f "$dest/$name" ]]; then
         if [[ "$(sha256 "$dest/$name")" == "$unpacked" ]]; then
             echo "$name is ready"

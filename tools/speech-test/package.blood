@@ -1,0 +1,11 @@
+Package {
+    name: "rakta.speechtest"
+    version: "0.0.0"
+    entry: "rakta.speechtest.main"
+    caps: [.Clock, .Env, .Fs, .Process, .Stdio]
+    ffi: Ffi { symbols: ["rk_mic_*"] }
+    deps: [
+        Dep { name: "rakta.asr", caps: [], allow_ffi: true },
+        Dep { name: "rakta.mic", caps: [], allow_ffi: true },
+    ]
+}

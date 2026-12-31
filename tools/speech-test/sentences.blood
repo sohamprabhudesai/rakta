@@ -1,0 +1,106 @@
+namespace rakta.speechtest
+
+pub const SENTENCES: str = "tools/speech-test/sentences.txt"
+
+@derive(Copy, Eq, Show)
+pub enum Language { English, Hindi, Mixed }
+
+@derive(Copy, Eq, Show)
+pub enum Room { Quiet, Noisy }
+
+pub struct Sentence {
+    pub id: str
+    pub language: Language
+    pub room: Room
+    pub text: str
+    pub latin: str
+    pub slots: Vec<Slot>
+}
+
+@derive(Eq, Show)
+pub struct BadSentence { pub id: str, pub reason: str }
+
+pub fn language_name(language: Language) -> str {
+    match language { .English => "Indian English", .Hindi => "Hindi", .Mixed => "Mixed Hindi-English" }
+}
+
+pub fn room_name(room: Room) -> str { match room { .Quiet => "Quiet", .Noisy => "Noisy" } }
+
+pub fn sentences_in(file: str) -> Vec<Sentence> fails { BadSentence } {
+    let all: Vec<Sentence> = []
+    for block in file.trim().split("\n\n") {
+        let sentence = sentence_in(block.trim())?
+        for other in all {
+            if other.id == sentence.id { fail BadSentence { id: sentence.id.clone(), reason: "the id is used twice" } }
+        }
+        all.push(move sentence)
+    }
+    all
+}
+
+priv fn sentence_in(block: str) -> Sentence fails { BadSentence } {
+    let lines = block.lines()
+    let head = lines[0].split(" ")
+    let id = head[0].clone()
+    if head.len() != 3 { fail BadSentence { id, reason: "the first line needs an id, a language and a room" } }
+    let language: Language = match head[1] {
+        "english" => .English
+        "hindi" => .Hindi
+        "mixed" => .Mixed
+        _ => fail BadSentence { id, reason: "the language is not known" }
+    }
+    let room: Room = match head[2] {
+        "quiet" => .Quiet
+        "noisy" => .Noisy
+        _ => fail BadSentence { id, reason: "the room is not known" }
+    }
+    let fits = match language { .English => lines.len() == 2 || lines.len() == 3, .Hindi => lines.len() == 3, .Mixed => lines.len() == 4 }
+    if !fits { fail BadSentence { id, reason: "it has the wrong number of lines" } }
+    let slots: Vec<Slot> = [Slot { written: choices(token), accepted: [] } for token in lines[1].split(" ")]
+    if language == .English && lines.len() == 3 {
+        for name in lines[2].split(" ") {
+            if !add_name(mut slots, name) { fail BadSentence { id, reason: "$name does not match one word" } }
+        }
+    }
+    for i in 2..if language == .English { 2 } else { lines.len() } {
+        let tokens = lines[i].split(" ")
+        if tokens.len() != slots.len() { fail BadSentence { id, reason: "its lines do not match word for word" } }
+        for at in 0..tokens.len() {
+            for choice in choices(tokens[at]) { slots[at].accepted.push(choice.clone()) }
+        }
+    }
+    for slot in slots {
+        for choice in slot.written { if choice.is_empty() { fail BadSentence { id, reason: "it has an empty word" } } }
+        for choice in slot.accepted { if choice.is_empty() { fail BadSentence { id, reason: "it has an empty word" } } }
+    }
+    let latin = if language != .English { reading(lines[2]) } else { "" }
+    Sentence { id, language, room, text: reading(lines[1]), latin, slots }
+}
+
+priv fn add_name(mut slots: Vec<Slot>, name: str) -> bool {
+    let sides = name.split("=")
+    if sides.len() != 2 { return false }
+    let word = words_of(sides[0])
+    let places = [i for i in 0..slots.len() if slots[i].written[0] == word]
+    if places.len() != 1 { return false }
+    for choice in choices(sides[1]) { slots[places[0]].accepted.push(choice.clone()) }
+    true
+}
+
+priv fn choices(token: str) -> Vec<Vec<str>> { [words_of(choice.replace("_", " ")) for choice in token.split("/")] }
+
+priv fn reading(line: str) -> str {
+    let shown: Vec<str> = []
+    for token in line.split(" ") {
+        let parts = token.split("/")
+        let first = parts[0].replace("_", " ")
+        let last = parts[parts.len() - 1]
+        if parts.len() > 1 {
+            for mark in ["?", ".", "।", ","] {
+                if last.ends_with(mark) { first.push(mark) }
+            }
+        }
+        shown.push(first)
+    }
+    std.text.join(shown, " ")
+}

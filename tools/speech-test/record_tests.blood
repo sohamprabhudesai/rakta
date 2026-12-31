@@ -1,0 +1,89 @@
+namespace rakta.speechtest
+
+priv struct Fake { reads: std.sync.Atomic<u64>, open: std.sync.Atomic<i64>, loud: bool }
+
+priv layer FakeEar(state: Fake): Ear {
+    fn start(mut _err: [u8]) -> Option<Mic> {
+        let _ = state.open.fetch_add(1, .SeqCst)
+        state.reads.store(0, .SeqCst)
+        .Some(Mic { handle: .None })
+    }
+    fn read(_mic: Mic, mut out: [f32]) -> u64 {
+        if state.reads.fetch_add(1, .SeqCst) >= 10 { return 0 }
+        for i in 0..out.len() { out[i] = if state.loud { 0.25 } else { 0.001 } }
+        out.len()
+    }
+    fn running(_mic: Mic) -> bool { true }
+    fn lost(_mic: Mic) -> u64 { 0 }
+    fn stop(_mic: Mic) -> () {}
+    fn free(_mic: Mic) -> () { let _ = state.open.fetch_add(-1, .SeqCst) }
+}
+
+priv fn four() -> Vec<Sentence> fails { BadSentence } {
+    sentences_in("a english quiet\nOne\n\nb english quiet\nTwo\n\nc english noisy\nThree\n\nd english noisy\nFour")?
+}
+
+priv fn after_keys(keys: str, loud: bool, already: [str]) -> (Vec<str>, str) fails { std.sys.IoError, std.Malformed, BadSentence, BadClip } {
+    let state = Fake { reads: std.sync.Atomic.new(0), open: std.sync.Atomic.new(0), loud }
+    let result = press(state, keys, already)?
+    assert state.open.load(.SeqCst) == 0
+    result
+}
+
+priv fn press(state: Fake, keys: str, already: [str]) -> (Vec<str>, str) fails { std.sys.IoError, std.Malformed, BadSentence, BadClip } {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Process.Test } {
+        let sentences = four()?
+        std.sys.Fs.make_dir_all("clips")?
+        for id in already { std.sys.Fs.write(clip_path("clips", id), rakta.mic.wav([0.0]))? }
+        std.sys.Stdio.Capture.feed_text(keys)
+        let queue = unrecorded(sentences, "clips")?
+        provide { FakeEar(state) } { record(sentences, queue, "clips")? }
+        let done: Vec<str> = []
+        for s in sentences {
+            let path = clip_path("clips", s.id)
+            if std.sys.Fs.exists(path)? && samples_in(std.sys.Fs.read(path)?)?.len() == 16000 { done.push(s.id.clone()) }
+        }
+        (done, std.sys.Stdio.Capture.stdout_text()?)
+    }
+}
+
+test "one press starts, the next stops, saves and moves on" {
+    let (done, shown) = after_keys("   q", true, [])?
+    assert done == ["a"]
+    assert shown.contains("1 of 4 are recorded")
+}
+
+test "recording carries on where it stopped" {
+    let (done, shown) = after_keys("   q", true, ["a"])?
+    assert done == ["b"]
+    assert shown.contains("2 of 4 are recorded")
+    assert !shown.contains("One")
+}
+
+test "a skipped sentence is left for next time" {
+    let (done, shown) = after_keys(" s  q", true, [])?
+    assert done == ["b"]
+    assert shown.contains("1 of 4 are recorded")
+}
+
+test "redo goes back, and starting again keeps nothing from before" {
+    let (done, shown) = after_keys("   r  q", true, ["c", "d"])?
+    assert done == ["a"]
+    assert shown.contains("3 of 4 are recorded")
+    let (again, _) = after_keys("  r q", true, [])?
+    assert again == ["a"]
+    let (stopped, _) = after_keys("  q", true, [])?
+    assert stopped.is_empty()
+}
+
+test "the noisy part is announced before its first sentence" {
+    let (done, shown) = after_keys("     q", true, ["d"])?
+    assert done == ["a", "b"]
+    assert shown.contains("Noisy part")
+}
+
+test "a clip with almost no sound is refused" {
+    let (done, shown) = after_keys("   q", false, [])?
+    assert done.is_empty()
+    assert shown.contains("Almost no sound was heard")
+}

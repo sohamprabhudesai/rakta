@@ -1,0 +1,42 @@
+namespace rakta.speechtest
+
+pub struct Slot { pub written: Vec<Vec<str>>, pub accepted: Vec<Vec<str>> }
+
+@derive(Copy, Eq, Show)
+pub enum Letters { AsWritten, Any }
+
+pub fn spoken_words(slots: [Slot]) -> u64 {
+    let total: u64 = 0
+    for slot in slots { total += slot.written[0].len() }
+    total
+}
+
+pub fn errors(slots: [Slot], heard: [str], letters: Letters) -> u64 {
+    let row: Vec<u64> = [i for i in 0..heard.len() + 1]
+    for slot in slots {
+        let best = after(row, slot.written, heard)
+        if letters == .Any && !slot.accepted.is_empty() {
+            let other = after(row, slot.accepted, heard)
+            for i in 0..best.len() { best[i] = std.num.min(best[i], other[i]) }
+        }
+        row = best
+    }
+    row[heard.len()]
+}
+
+priv fn after(row: [u64], choices: [Vec<str>], heard: [str]) -> Vec<u64> {
+    let best: Vec<u64> = Vec.filled(row.len(), std.u64.MAX)
+    for choice in choices {
+        let now = row.to_vec()
+        for word in choice {
+            let next: Vec<u64> = [now[0] + 1]
+            for i in 0..heard.len() {
+                let swap = now[i] + if heard[i] == word { 0 } else { 1 }
+                next.push(std.num.min(swap, std.num.min(now[i + 1], next[i]) + 1))
+            }
+            now = next
+        }
+        for i in 0..best.len() { best[i] = std.num.min(best[i], now[i]) }
+    }
+    best
+}

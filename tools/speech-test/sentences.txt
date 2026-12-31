@@ -1,0 +1,418 @@
+e01 english quiet
+Can you move the standup/stand_up to ten_thirty/10:30/1030 tomorrow morning?
+
+e02 english quiet
+Priya will pick up the keys from the Koramangala office.
+Priya=प्रिया Koramangala=कोरमंगला
+
+e03 english quiet
+The train from Pune to Nagpur leaves at six_forty_five/6:45 in the evening.
+Pune=पुणे Nagpur=नागपुर
+
+e04 english quiet
+Please send the invoice to Arjun before Friday.
+Arjun=अर्जुन
+
+e05 english quiet
+I paid four_hundred_and_fifty_rupees/four_hundred_fifty_rupees/₹450/450_rupees/rs_450/4_hundred_and_50_rupees for the auto ride.
+
+e06 english quiet
+We need twenty_five/25 chairs for the event in Jaipur.
+Jaipur=जयपुर
+
+e07 english quiet
+My flight to Bengaluru got delayed by two/2 hours.
+Bengaluru=बेंगलुरु
+
+e08 english quiet
+Let us prepone the review to Wednesday afternoon.
+
+e09 english quiet
+Kavya said the new design looks much better on a small screen.
+Kavya=काव्या
+
+e10 english quiet
+The doctor asked me to drink three/3 litres/liters of water every day.
+
+e11 english quiet
+Can you share the location of the wedding hall in Lucknow?
+Lucknow=लखनऊ
+
+e12 english quiet
+There was a power cut last night, so the report is not finished.
+
+e13 english quiet
+The total comes to twelve_thousand_eight_hundred_rupees/twelve_thousand_and_eight_hundred_rupees/₹12,800/12,800_rupees/rs_12,800/12_thousand_800_rupees/12_thousand_8_hundred_rupees including tax.
+
+e14 english quiet
+Rohan and Meera are coming for dinner on Saturday.
+Rohan=रोहन Meera=Mira/मीरा
+
+e15 english quiet
+Take the second/2nd left after the petrol pump near Andheri station.
+Andheri=अंधेरी
+
+e16 english quiet
+I will revert by end of day with the updated numbers.
+
+e17 english quiet
+Write a short thank_you/thankyou note to the whole team.
+
+h01 hindi quiet
+कल सुबह नौ/9 बजे मुझे फ़ोन करना।
+kal subah nau/9 baje mujhe phone/fon karna
+
+h02 hindi quiet
+प्रिया आज दिल्ली से वापस आ रही है।
+Priya aaj/aj Dilli/Delhi se wapas/vapas aa rahi hai
+
+h03 hindi quiet
+मुझे बाज़ार से दो/2 किलो आलू लाने हैं।
+mujhe bazaar/bazar/baazaar se do/2 kilo aloo/aalu laane/lane hain
+
+h04 hindi quiet
+क्या तुमने खाना खा लिया?
+kya tumne khana/khaana kha liya
+
+h05 hindi quiet
+मेरी बहन जयपुर में रहती है।
+meri behan/bahan/behen Jaipur mein/me rehti/rahti hai
+
+h06 hindi quiet
+बारिश की वजह से ट्रेन तीन/3 घंटे देर से आई।
+baarish/barish ki wajah/vajah se train teen/tin/3 ghante der se aayi/aai/ayi
+
+h07 hindi quiet
+अर्जुन को बोलो कि दरवाज़ा बंद कर दे।
+Arjun ko bolo ki darwaza/darwaaza/darvaza band kar de
+
+h08 hindi quiet
+इस महीने बिजली का बिल दो_हज़ार_तीन_सौ_रुपये/₹2,300/2,300_रुपये/2_हज़ार_300_रुपये/2_हज़ार_3_सौ_रुपये आया।
+is mahine/maheene bijli ka bill do_hazaar_teen_sau_rupaye/do_hazar_teen_sau_rupaye/2300_rupaye/2300_rupees aaya/aya
+
+h09 hindi quiet
+दादी के लिए दवाई लेकर आना।
+daadi/dadi ke liye/lie dawai/davai/dawaai lekar aana/ana
+
+h10 hindi quiet
+हम लोग रविवार को वाराणसी जा रहे हैं।
+hum/ham log ravivaar/ravivar ko Varanasi jaa/ja rahe hain
+
+h11 hindi quiet
+मुझे आज बहुत नींद आ रही है।
+mujhe aaj/aj bahut/bohot neend/nind aa rahi hai
+
+h12 hindi quiet
+चाय में चीनी थोड़ी कम डालना।
+chai/chaay mein/me cheeni/chini thodi kam daalna/dalna
+
+h13 hindi quiet
+बच्चों की छुट्टियाँ पंद्रह/15 मई से शुरू/शुरु होंगी।
+bachchon/bacchon ki chhuttiyan/chuttiyan/chhuttiyaan pandrah/15 May/mai se shuru hongi
+
+h14 hindi quiet
+सामने वाली दुकान/दूकान रात दस/10 बजे बंद होती है।
+saamne/samne wali/waali dukaan/dukan raat das/10 baje band hoti hai
+
+h15 hindi quiet
+कविता ने नया घर पुणे में लिया है।
+Kavita ne naya ghar Pune mein/me liya hai
+
+h16 hindi quiet
+ज़रा धीरे बोलो, मुझे सुनाई नहीं दे रहा।
+zara/jara dheere/dhire bolo mujhe sunai/sunaai nahin/nahi de raha
+
+m01 mixed quiet
+कल की meeting पाँच/5 बजे shift कर दो।
+kal ki meeting paanch/panch/5 baje shift kar do
+कल की मीटिंग पाँच/5 बजे शिफ्ट कर दो
+
+m02 mixed quiet
+Arjun को बोलो कि invoice आज ही send करे।
+Arjun ko bolo ki invoice aaj/aj hi send kare
+अर्जुन को बोलो कि इनवॉइस/इनवॉयस आज ही सेंड करे
+
+m03 mixed quiet
+मुझे office पहुँचने में twenty/20 minutes लगेंगे।
+mujhe office pahunchne/pahuchne mein/me twenty/20 minutes lagenge
+मुझे ऑफिस पहुँचने में ट्वेंटी/20 मिनट्स/मिनट लगेंगे
+
+m04 mixed quiet
+यार, यह/ये laptop बहुत slow चल रहा है।
+yaar/yar yeh/ye laptop bahut/bohot slow chal raha hai
+यार यह/ये लैपटॉप बहुत स्लो चल रहा है
+
+m05 mixed quiet
+Weekend पर Goa का plan बनाते हैं।
+weekend par Goa ka plan banate/banaate hain
+वीकेंड/वीकएंड पर गोवा का प्लान बनाते हैं
+
+m06 mixed quiet
+मेरा phone charge पर लगा दो please.
+mera phone charge par laga do please
+मेरा फोन चार्ज पर लगा दो प्लीज़
+
+m07 mixed quiet
+Kavya का birthday बारह/12 April को है।
+Kavya ka birthday baarah/barah/12 April ko hai
+काव्या का बर्थडे/बर्थ_डे बारह/12 अप्रैल को है
+
+m08 mixed quiet
+Traffic की वजह से cab late हो गई।
+traffic ki wajah/vajah se cab late ho gayi/gai
+ट्रैफिक की वजह से कैब लेट हो गई
+
+m09 mixed quiet
+इस month का budget fifty_thousand_रुपये/₹50,000/50,000_रुपये/50_thousand_रुपये/50_हज़ार_रुपये है।
+is month ka budget fifty_thousand_rupaye/fifty_thousand_rupees/50,000_rupaye/50,000_rupees/50_thousand_rupaye/50_thousand_rupees/50_hazaar_rupaye/50_hazar_rupaye hai
+इस मंथ का बजट फिफ्टी_थाउजेंड_रुपये/फिफ्टी_थाउज़ैंड_रुपये/50_थाउजेंड_रुपये है
+
+m10 mixed quiet
+Client को demo पसंद आया, अब contract भेजना है।
+client ko demo pasand aaya/aya ab contract bhejna hai
+क्लाइंट को डेमो पसंद आया अब कॉन्ट्रैक्ट/कांट्रैक्ट भेजना है
+
+m11 mixed quiet
+Doctor का appointment Monday को eleven/11 बजे है।
+doctor ka appointment Monday ko eleven/11 baje hai
+डॉक्टर का अपॉइंटमेंट मंडे को इलेवन/11 बजे है
+
+m12 mixed quiet
+भैया, Connaught Place तक कितना लगेगा?
+bhaiya/bhaiyya Connaught Place tak kitna lagega
+भैया कनॉट प्लेस तक कितना लगेगा
+
+m13 mixed quiet
+मैंने file को Google Drive पर upload कर दिया है।
+maine/mainne file ko Google Drive par upload kar diya hai
+मैंने फाइल को गूगल ड्राइव पर अपलोड कर दिया है
+
+m14 mixed quiet
+Rahul की flight delay है, हम लोग wait करेंगे।
+Rahul ki flight delay hai hum/ham log wait karenge
+राहुल की फ्लाइट डिले है हम लोग वेट करेंगे
+
+m15 mixed quiet
+Gym के बाद protein shake ज़रूर पीना।
+gym ke baad/bad protein shake zaroor/zarur/jarur peena/pina
+जिम के बाद प्रोटीन शेक ज़रूर पीना
+
+m16 mixed quiet
+Bug fix हो गया है, please एक/1 बार test कर लो।
+bug fix ho gaya hai please ek/1 baar/bar test kar lo
+बग फिक्स हो गया है प्लीज़ एक/1 बार टेस्ट कर लो
+
+m17 mixed quiet
+Neha को message करो कि lunch ready है।
+Neha ko message karo ki lunch ready hai
+नेहा को मैसेज करो कि लंच रेडी है
+
+e18 english noisy
+Please call me back when you reach the airport.
+
+e19 english noisy
+Sneha has booked two/2 tickets for the nine_fifteen/9:15/915 show.
+Sneha=स्नेहा
+
+e20 english noisy
+The cab driver is waiting near gate number four/4.
+
+e21 english noisy
+We are meeting the client in Hyderabad on the fifteenth/15th of March.
+Hyderabad=हैदराबाद
+
+e22 english noisy
+Add milk, eggs, coriander and green chillies/chilies to the shopping list.
+
+e23 english noisy
+The rent is eighteen_thousand_rupees/₹18,000/18,000_rupees/rs_18,000/18_thousand_rupees a month.
+
+e24 english noisy
+Can you check whether Vikram has reached Chandigarh?
+Vikram=विक्रम Chandigarh=चंडीगढ़
+
+e25 english noisy
+It is raining heavily in Kochi, so carry an umbrella.
+Kochi=कोच्चि/कोची
+
+e26 english noisy
+The password reset email/e_mail has still not arrived.
+
+e27 english noisy
+My cousin is studying engineering in Coimbatore.
+Coimbatore=कोयंबटूर
+
+e28 english noisy
+Please do the needful and close the ticket today.
+
+e29 english noisy
+Fatima scored ninety_two_percent/92%/92_percent/92_per_cent in mathematics.
+Fatima=फ़ातिमा
+
+e30 english noisy
+The meeting room on the third/3rd floor is free after lunch.
+
+e31 english noisy
+My charger is still at the hotel in Udaipur.
+Udaipur=उदयपुर
+
+e32 english noisy
+Order one/1 masala dosa and two/2 filter coffees.
+masala=मसाला dosa=डोसा
+
+e33 english noisy
+Tell Harpreet that the parcel will come on Monday.
+Harpreet=हरप्रीत
+
+e34 english noisy
+We walked almost seven_kilometres/seven_kilometers/7_kilometres/7_kilometers/7_km along the beach in Goa.
+Goa=गोवा
+
+h17 hindi noisy
+गाड़ी की चाबी मेज़ पर रखी है।
+gaadi/gadi ki chaabi/chabi mez/mej par rakhi hai
+
+h18 hindi noisy
+शाम को सात/7 बजे मंदिर के पास मिलते हैं।
+shaam/sham ko saat/sat/7 baje mandir ke paas/pas milte hain
+
+h19 hindi noisy
+रोहन को बुखार है, वह/वो आज नहीं आएगा।
+Rohan ko bukhaar/bukhar hai woh/wo/vah/voh aaj/aj nahin/nahi aayega/aaega
+
+h20 hindi noisy
+लखनऊ में आज बहुत गर्मी है।
+Lucknow/Lakhnau mein/me aaj/aj bahut/bohot garmi hai
+
+h21 hindi noisy
+मैंने पाँच_सौ_रुपये/₹500/500_रुपये/5_सौ_रुपये उधार दिए थे।
+maine/mainne paanch_sau_rupaye/panch_sau_rupaye/500_rupaye/500_rupees udhaar/udhar diye/die the
+
+h22 hindi noisy
+माँ ने पूछा है कि तुम कब आओगे।
+maa/ma ne poochha/poocha/puchha hai ki tum kab aaoge/aoge
+
+h23 hindi noisy
+अगले हफ़्ते मीरा की शादी है।
+agle hafte Meera/Mira ki shaadi/shadi hai
+
+h24 hindi noisy
+रास्ते में पेट्रोल भरवा लेना।
+raaste/raste mein/me petrol bharwa/bharva lena
+
+h25 hindi noisy
+यह/ये किताब मैंने दो/2 बार पढ़ी है।
+yeh/ye kitaab/kitab maine/mainne do/2 baar/bar padhi hai
+
+h26 hindi noisy
+पानी की टंकी फिर से भर गई है।
+paani/pani ki tanki phir/fir se bhar gayi/gai hai
+
+h27 hindi noisy
+अमृतसर की ठंड इस बार ज़्यादा है।
+Amritsar ki thand is baar/bar zyada/jyada hai
+
+h28 hindi noisy
+डॉक्टर/डाक्टर ने आठ/8 दिन आराम करने को कहा है।
+doctor ne aath/8 din aaraam/aaram/aram karne ko kaha hai
+
+h29 hindi noisy
+खिड़की बंद कर दो, बाहर बहुत शोर है।
+khidki band kar do baahar/bahar bahut/bohot shor hai
+
+h30 hindi noisy
+हमारे गाँव में नया स्कूल खुला है।
+hamare/humare/hamaare gaon/gaanv mein/me naya school khula hai
+
+h31 hindi noisy
+टिकट का दाम एक_सौ_बीस_रुपये/₹120/120_रुपये/1_सौ_20_रुपये है।
+ticket ka daam/dam ek_sau_bees_rupaye/120_rupaye/120_rupees hai
+
+h32 hindi noisy
+सलमा ने सबके/सब_के लिए बिरयानी बनाई है।
+Salma ne sabke/sab_ke liye/lie biryani banayi/banai/banaayi hai
+
+m18 mixed noisy
+Station पर पहुँचकर/पहुँच_कर मुझे call कर लेना।
+station par pahunchkar/pahunch_kar/pahuchkar mujhe call kar lena
+स्टेशन पर पहुँचकर/पहुँच_कर मुझे कॉल कर लेना
+
+m19 mixed noisy
+खाना online order कर दो, बहुत भूख लगी है।
+khana/khaana online order kar do bahut/bohot bhookh/bhukh lagi hai
+खाना ऑनलाइन ऑर्डर कर दो बहुत भूख लगी है
+
+m20 mixed noisy
+Interview के लिए formal shirt iron कर देना।
+interview ke liye/lie formal shirt iron kar dena
+इंटरव्यू के लिए फॉर्मल शर्ट आयरन कर देना
+
+m21 mixed noisy
+Pune से Mumbai का toll three_hundred_रुपये/₹300/300_रुपये/3_hundred_रुपये/3_सौ_रुपये है।
+Pune se Mumbai ka toll three_hundred_rupaye/three_hundred_rupees/300_rupaye/300_rupees hai
+पुणे से मुंबई का टोल थ्री_हंड्रेड_रुपये/300_रुपये है
+
+m22 mixed noisy
+AC/A_C का temperature twenty_four/24 पर set कर दो।
+AC ka temperature twenty_four/24 par set kar do
+एसी/ए_सी का टेम्परेचर ट्वेंटी_फोर/24 पर सेट कर दो
+
+m23 mixed noisy
+Sana ने presentation में नई slide add की है।
+Sana ne presentation mein/me nayi/nai slide add ki hai
+सना ने प्रेजेंटेशन में नई स्लाइड ऐड/एड की है
+
+m24 mixed noisy
+Network issue है, दो/2 minute बाद call back करना।
+network issue hai do/2 minute baad/bad call back karna
+नेटवर्क इशू/इश्यू है दो/2 मिनट बाद कॉल बैक करना
+
+m25 mixed noisy
+इस cafe/café की cold coffee best है।
+is cafe ki cold coffee best hai
+इस कैफे की कोल्ड कॉफी बेस्ट है
+
+m26 mixed noisy
+Fees भरने की last date ten/10 July है।
+fees bharne ki last date ten/10 July hai
+फीस भरने की लास्ट डेट टेन/10 जुलाई है
+
+m27 mixed noisy
+तुम्हारा parcel reception पर रखा है, collect कर लो।
+tumhara/tumhaara parcel reception par rakha hai collect kar lo
+तुम्हारा पार्सल रिसेप्शन पर रखा है कलेक्ट कर लो
+
+m28 mixed noisy
+Indore में नई branch open हो रही है।
+Indore mein/me nayi/nai branch open ho rahi hai
+इंदौर में नई ब्रांच ओपन हो रही है
+
+m29 mixed noisy
+Exam का result कल website पर आएगा।
+exam ka result kal website par aayega/aaega
+एग्जाम का रिजल्ट कल वेबसाइट पर आएगा
+
+m30 mixed noisy
+Actually मुझे यह/ये idea बहुत अच्छा लगा।
+actually mujhe yeh/ye idea bahut/bohot achha/accha/acha laga
+एक्चुअली/ऐक्चुअली मुझे यह/ये आइडिया बहुत अच्छा लगा
+
+m31 mixed noisy
+Imran को बोलो कि parking basement में है।
+Imran ko bolo ki parking basement mein/me hai
+इमरान को बोलो कि पार्किंग बेसमेंट में है
+
+m32 mixed noisy
+Movie साढ़े_सात/7:30/साढ़े_7 बजे start होगी, time पर आना।
+movie saadhe_saat/sadhe_saat/7:30 baje start hogi time par aana/ana
+मूवी साढ़े_सात/7:30/साढ़े_7 बजे स्टार्ट होगी टाइम पर आना
+
+m33 mixed noisy
+Backup/Back_up ले लो, फिर phone update करना।
+backup/back_up le lo phir/fir phone update karna
+बैकअप ले लो फिर फोन अपडेट करना
+
+m34 mixed noisy
+Boss ने बोला है कि deadline Thursday तक है।
+boss ne bola hai ki deadline Thursday tak hai
+बॉस ने बोला है कि डेडलाइन थर्सडे तक है

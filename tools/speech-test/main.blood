@@ -1,0 +1,73 @@
+namespace rakta.speechtest
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, rakta.mic.MicLib, MacEar, rakta.asr.TinyAsr } {
+        try { run(std.os.args())? } catch {
+            std.sys.IoError { path, .. } => trouble("$path could not be read or written")
+            std.Malformed { .. } => trouble("$SENTENCES is not readable text")
+            BadSentence { id, reason } => trouble("sentence $id: $reason")
+            BadScore { reason } => trouble(reason)
+        }
+    }
+}
+
+priv fn trouble(text: str) -> u8 needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln("error: $text")
+    1
+}
+
+priv fn run(args: [str]) -> u8 needs { Ear, rakta.asr.TinyAsr, rakta.mic.MicLib, std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError, std.Malformed, BadSentence, BadScore } {
+    let sentences = sentences_in(std.sys.Fs.read_text(SENTENCES)?)?
+    if args.len() == 1 && args[0] == "list" { return list(sentences)? }
+    if args.len() >= 2 && args[0] == "record" { return start_recording(sentences, args[1], args[2..args.len()])? }
+    if args.len() == 2 && args[0] == "score" { return show_score(sentences, args[1], "Measured on real recordings.")? }
+    if args.len() == 2 && args[0] == "synthetic" {
+        return show_score(sentences, args[1], "SYNTHETIC: read by the Mac's own voices, with no noise added. These are not results.")?
+    }
+    trouble("use scripts/speech-test.sh")
+}
+
+priv fn list(sentences: [Sentence]) -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
+    for s in sentences { std.sys.Stdio.write_out("${s.id}\t${s.language}\t${s.text}\n")? }
+    0
+}
+
+priv fn show_score(sentences: [Sentence], folder: str, title: str) -> u8 needs { rakta.asr.TinyAsr, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, BadScore } {
+    let heard = score(sentences, folder)?
+    if heard.is_empty() { return trouble("there are no clips in $folder yet") }
+    let summary = report(sentences, heard, title)
+    std.sys.Fs.write_atomic("$folder/report.md", std.bytes.of_str("$summary${details(sentences, heard)}"))?
+    std.sys.Stdio.write_out("$summary\nEvery clip is listed in $folder/report.md\n")?
+    0
+}
+
+priv fn start_recording(sentences: [Sentence], folder: str, ids: [str]) -> u8 needs { Ear, rakta.mic.MicLib, std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+    if !std.sys.Stdio.is_tty(0) { return trouble("recording needs a terminal window") }
+    let queue: Vec<u64> = []
+    for id in ids {
+        let .Some(i) = place_of(sentences, id) else { return trouble("there is no sentence called $id") }
+        queue.push(i)
+    }
+    if ids.is_empty() { queue = unrecorded(sentences, folder)? }
+    if queue.is_empty() {
+        std.sys.Stdio.write_out("All ${sentences.len()} are recorded. To redo one: scripts/speech-test.sh record e01\n")?
+        return 0
+    }
+    if !allowed()? { return trouble("turn the microphone on for this terminal app in System Settings > Privacy & Security > Microphone, then try again") }
+    record(sentences, queue, folder)?
+    0
+}
+
+priv fn place_of(sentences: [Sentence], id: str) -> Option<u64> {
+    for i in 0..sentences.len() { if sentences[i].id == id { return .Some(i) } }
+    .None
+}
+
+priv fn allowed() -> bool needs { rakta.mic.MicLib, std.sys.Clock, std.sys.Stdio } fails { std.sys.IoError } {
+    if rakta.mic.MicLib.permission() == 0 {
+        std.sys.Stdio.write_out("Waiting for the Microphone permission.\n")?
+        rakta.mic.MicLib.ask()
+        while rakta.mic.MicLib.permission() == 0 { std.sys.Clock.sleep(std.time.millis(200)) }
+    }
+    rakta.mic.MicLib.permission() == 1
+}
