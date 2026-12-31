@@ -1,0 +1,26 @@
+namespace rakta.core
+
+test "text in English letters uses the Latin font" {
+    assert script_of("") == .Latin
+    assert script_of("Priya, meeting Monday ko shift kar do") == .Latin
+    assert script_of("12:30, ₹500") == .Latin
+}
+
+test "each Indian script is recognised" {
+    assert script_of("मैं दस मिनट में पहुँच रहा हूँ।") == .Devanagari
+    assert script_of("ମୁଁ ଦଶ ମିନିଟରେ ପହଞ୍ଚୁଛି") == .Odia
+    assert script_of("আমি দশ মিনিটে আসছি") == .Bengali
+}
+
+test "one Hindi word among English words uses the Hindi font, which has both" {
+    assert script_of("Send it to प्रिया today") == .Devanagari
+}
+
+test "the script used most wins" {
+    assert script_of("ମୁଁ ଦଶ ମିନିଟରେ प") == .Odia
+}
+
+test "a full stop shared by several scripts does not decide" {
+    assert script_of("ଓଡ଼ିଆ।।।।।।।।।") == .Odia
+    assert script_of("Hello।") == .Devanagari
+}

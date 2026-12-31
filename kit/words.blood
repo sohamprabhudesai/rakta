@@ -2,8 +2,6 @@ namespace rakta.kit
 
 pub const WORDS_PT: f32 = 16.0
 
-priv const PANEL_RADIUS: f32 = 10.0
-priv const LINE_WIDTH: f32 = 1.0
 priv const WAITING: str = "Listening"
 pub const HINT: str = "Tap Fn to stop"
 pub const HINT_PT: f32 = 14.0
@@ -19,10 +17,10 @@ pub fn draw_words<Msg>(mut v: ui.View<Msg>, motion: rakta.core.Motion, live: rak
     let panel = motion.panel
     if motion.panel_alpha <= 0.0 || panel.h <= 0.0 { return }
     let box = v.style(ui.Style {
-        bg: .Some(ui.Color.from_rgb(0x150D0F, 1.0)),
-        border: .Some(ui.Color.from_rgb(0x54343A, 1.0)),
+        bg: .Some(paint(OVERLAY)),
+        border: .Some(paint(OVERLAY_LINE)),
         border_w: LINE_WIDTH,
-        radius: std.num.min(PANEL_RADIUS, panel.h / 2.0),
+        radius: std.num.min(CONTROL_RADIUS, panel.h / 2.0),
         opacity: motion.panel_alpha,
         clip_children: true,
     })
@@ -55,7 +53,7 @@ priv fn put_hint<Msg>(mut v: ui.View<Msg>, motion: rakta.core.Motion) {
     let alpha = motion.within(x, motion.words.y, width) * motion.words_alpha / motion.panel_alpha
     if alpha <= 0.0 { return }
     v.stack("hint", at(x - motion.panel.x - LINE_WIDTH, motion.words.y - motion.panel.y - LINE_WIDTH)) { mut v =>
-        let muted = ui.Color.from_rgb(0xAE9DA0, 1.0)
+        let muted = paint(MUTED)
         let ink = v.style(ui.Style { color: .Some(muted), font, opacity: alpha })
         v.row("lock", ui.Box { w: .Fixed(width), h: .Fixed(rakta.core.ROW_HEIGHT), align: .Center, gap: LOCK_GAP, style: ink }) { mut v =>
             v.system_symbol("icon", "lock", LOCK, HINT_PT, ui.FACE_MEDIUM, .Color { color: muted })
@@ -71,7 +69,7 @@ priv fn word<Msg>(mut v: ui.View<Msg>, i: u64, text: str, motion: rakta.core.Mot
     if alpha <= 0.0 { return }
     v.stack("word$i", at(place.x - motion.panel.x - LINE_WIDTH, place.y - motion.panel.y - LINE_WIDTH)) { mut v =>
         let ink = v.style(ui.Style {
-            color: .Some(ui.Color.from_rgb(if settled { 0xF8F2F2 } else { 0xAE9DA0 }, 1.0)),
+            color: .Some(paint(if settled { TEXT } else { MUTED })),
             font: words_font(),
             opacity: alpha,
         })

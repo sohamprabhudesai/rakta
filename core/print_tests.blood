@@ -1,0 +1,39 @@
+namespace rakta.core
+
+priv fn print_near(a: f32, b: f32) -> bool { std.f32.abs(a - b) < 0.02 }
+
+test "a print has the design's shape for the same seed" {
+    let first = Print.new(1)
+    assert first.spots.len() == 261
+    assert print_near(first.spots[0].x, 6.0) && print_near(first.spots[260].x, 754.0)
+    assert print_near(first.spots[30].width, 24.409) && print_near(first.spots[228].width, 28.435)
+    let second = Print.new(2)
+    assert print_near(second.spots[30].width, 9.891) && print_near(second.spots[228].width, 9.085)
+}
+
+test "a print holds the design's cells" {
+    let print = Print.new(1)
+    assert print.discs.len() == 37
+    let single = print.discs[0]
+    assert single.at == 4 && print_near(single.x, 17.508) && print_near(single.y, 20.0)
+    assert print_near(single.long, 2.8) && print_near(single.short, 2.643) && print_near(single.angle, 0.0)
+    let paired = print.discs[1]
+    assert paired.at == 13 && print_near(paired.x, 40.138) && print_near(paired.y, 16.433)
+    assert print_near(paired.long, 6.2) && print_near(paired.short, 5.085) && print_near(paired.angle, 19.008 * 3.1415927 / 180.0)
+    let last = print.discs[36]
+    assert last.at == 254 && print_near(last.x, 736.738) && print_near(last.long, 4.733)
+}
+
+test "a print always fits its box" {
+    for seed in 0..400u64 {
+        let print = Print.new(seed * 977)
+        for spot in print.spots { assert spot.width >= 9.0 && spot.width <= 32.01 }
+        for disc in print.discs { assert disc.x > 0.0 && disc.x < PRINT_WIDTH && disc.y > 0.0 && disc.y < PRINT_HEIGHT }
+    }
+}
+
+test "history ids are far apart in time and still give a print" {
+    let a = Print.new(1798718400123)
+    let b = Print.new(1798718400124)
+    assert a.spots[30].width != b.spots[30].width
+}

@@ -1,0 +1,133 @@
+namespace rakta.window
+
+priv const FONTS: str = "kit/fonts"
+
+priv enum Msg { Go { page: rakta.kit.Page }, Home { act: rakta.kit.HomeAct }, Remove { list: List, at: u64 }, Nothing }
+
+@derive(Copy, Eq)
+priv enum List { Words, Snippets }
+
+@derive(Eq)
+priv struct Pair { name: str, about: str }
+
+priv struct State {
+    page: rakta.kit.Page = .Home
+    journal: rakta.kit.Journal
+    words: Vec<Pair>
+    snippets: Vec<Pair>
+    lead: f32
+}
+
+priv fn sample(lead: f32) -> State {
+    State {
+        lead
+        journal: rakta.kit.Journal { title: "Today", note: "1,284 words", search: "", chosen: .Some(1), entries: entries("") }
+        words: [Pair { name: name.clone(), about: about.clone() } for (name, about) in [
+            ("Priya", "when it hears pria, preeya"), ("Bhubaneswar", "when it hears bhuvaneshwar"),
+            ("OAuth", "when it hears oh auth"), ("Kubernetes", "when it hears cooper netties"),
+        ]]
+        snippets: [Pair { name: name.clone(), about: about.clone() } for (name, about) in [
+            ("my calendar", "Pick any time that suits you: [your booking link]"), ("sign off", "Thanks, and speak soon."),
+            ("standup", "Yesterday, today, and anything blocking me"),
+        ]]
+    }
+}
+
+priv fn entries(search: str) -> Vec<rakta.kit.JournalEntry> {
+    let wanted = std.text.lower(search.trim())
+    [rakta.kit.JournalEntry.new(id, place, text) for (id, place, text) in [
+        (1u64, "Slack, 4:12 pm", "Priya, meeting Monday ko shift kar do, I want one more day with the prototype."),
+        (2, "Notes, 2:40 pm", "Three things for the launch page: a shorter headline, a real demo, and fewer words."),
+        (3, "Messages, 9:05 am", "मैं दस मिनट में पहुँच रहा हूँ, आप लोग शुरू कर दो।"),
+        (4, "VS Code, 8:52 am", "Add a retry when the download fails, and keep the part we already have."),
+        (5, "Messages, 8:40 am", "ମୁଁ ଦଶ ମିନିଟରେ ପହଞ୍ଚୁଛି, ଆପଣମାନେ ଆରମ୍ଭ କରନ୍ତୁ।"),
+        (6, "Notes, 8:31 am", "আমি দশ মিনিটের মধ্যে আসছি, তোমরা শুরু করে দাও।"),
+    ] if std.text.lower(text).contains(wanted)]
+}
+
+priv fn draw(s: State, mut v: ui.View<Msg>) {
+    rakta.kit.draw_window(mut v, s.page, s.lead, { page => .Go { page } }) { mut v =>
+        match s.page {
+            .Home => rakta.kit.draw_home(mut v, s.journal, { move act => .Home { act: move act } })
+            .Words => draw_words(mut v, s)
+            .Models => rakta.kit.page_head(mut v, "Models", "This page is not built yet.") { mut _v => }
+            .Settings => rakta.kit.page_head(mut v, "Settings", "This page is not built yet.") { mut _v => }
+        }
+    }
+}
+
+priv fn draw_words(mut v: ui.View<Msg>, s: State) {
+    rakta.kit.page_head(mut v, "Dictionary", "Names and terms, spelled your way.") { mut v => rakta.kit.main_button(mut v, "add", "Add word", .Nothing) }
+    v.col("words", ui.Box {}) { mut v => rows(mut v, s.words, .Words) }
+    rakta.kit.block_head(mut v, "Snippets", "Say a short cue, get the full text.") { mut v => rakta.kit.plain_button(mut v, "add", "Add snippet", .Nothing) }
+    v.col("snippets", ui.Box {}) { mut v =>
+        rows(mut v, s.snippets, .Snippets)
+        rakta.kit.rule(mut v)
+    }
+}
+
+priv fn rows(mut v: ui.View<Msg>, pairs: [Pair], list: List) {
+    for i in 0..pairs.len() { rakta.kit.list_row(mut v, i, pairs[i].name, pairs[i].about, .Remove { list, at: i }) }
+}
+
+priv fn on(mut s: State, move msg: Msg) {
+    match move msg {
+        .Go { page } => s.page = page
+        .Remove { list, at } => match list {
+            .Words => if at < s.words.len() { s.words.remove(at) }
+            .Snippets => if at < s.snippets.len() { s.snippets.remove(at) }
+        }
+        .Home { act } => match move act {
+            .Search { text } => {
+                s.journal.entries = entries(text)
+                s.journal.search = move text
+            }
+            .Choose { id } => s.journal.chosen = .Some(id)
+            .Delete { id } => s.journal.entries.retain { entry => entry.id != id }
+            .Copy { .. } | .Fix { .. } => {}
+        }
+        .Nothing => {}
+    }
+}
+
+priv fn page_named(name: str) -> rakta.kit.Page {
+    if name == "words" { .Words } else if name == "models" { .Models } else if name == "settings" { .Settings } else { .Home }
+}
+
+pub fn main() -> u8 { provide { std.sys.Host, ui.WindowHost } { start() catch { std.sys.IoError { .. } => 1 } } }
+
+priv fn start() -> u8 needs { std.sys.Env, std.sys.Stdio, ui.WindowHost } fails { std.sys.IoError } {
+    let picture = std.sys.Env.var("RAKTA_PICTURE")
+    let s = sample(if picture is .Some(_) { 0.0 } else { rakta.kit.TRAFFIC_LIGHTS })
+    if std.sys.Env.var("RAKTA_PAGE") is .Some(name) { s.page = page_named(name) }
+    let r = if picture is .Some(_) { ui.app.Runner.open_headless<ui.app.Main, Msg>() } else { ui.app.Runner.open<ui.app.Main, Msg>() }
+    defer r.close()
+    let fonts = ui.app.FontSet.new()
+    for face in rakta.kit.typefaces() { fonts.add(face.face, "$FONTS/${face.file}") }
+    r.set_fonts(move fonts)
+    let frames: u64 = 0
+    let kind = ui.app.WindowKind.Standard {
+        initial_size: ui.Size.new(rakta.kit.WINDOW_WIDTH, rakta.kit.WINDOW_HEIGHT)
+        min: .Some(ui.Size.new(rakta.kit.WINDOW_MIN_WIDTH, rakta.kit.WINDOW_MIN_HEIGHT))
+        toolbar: .Unified {}
+    }
+    while r.next(
+        mut s,
+        { _s, mut sh =>
+            sh.window_with(ui.app.MAIN, "Rakta", ui.app.WindowSpec { kind })
+            if picture is .Some(_) { sh.frame() }
+        },
+        { _w, s, mut v => draw(s, mut v) },
+        { mut s, move msg, mut _cmds => on(mut s, move msg) },
+    ) {
+        if r.has_open_error(ui.app.MAIN) { return 2 }
+        frames += 1
+        if picture is .Some(path) && frames == 20 {
+            let saved = false
+            let _ = r.with_window(ui.app.MAIN) { mut w => saved = w.screenshot(path) }
+            std.sys.Stdio.write_out(if saved { "Saved $path\n" } else { "Could not save the picture.\n" })?
+            return if saved { 0 } else { 1 }
+        }
+    }
+    0
+}

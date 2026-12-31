@@ -1,0 +1,21 @@
+namespace rakta.kit
+
+priv const LOGO_RED: u32 = 0xC4132D
+priv const LOGO_WHITE: u32 = 0xFFFFFF
+priv const LOGO_RADIUS: f32 = 8.0
+
+pub fn draw_logo<Msg>(mut v: ui.View<Msg>, key: str, side: f32) {
+    let style = v.style(ui.Style { bg: .Some(paint(LOGO_RED)), radius: LOGO_RADIUS, clip_children: true })
+    v.stack(key, ui.Box { w: .Fixed { pt: side }, h: .Fixed { pt: side }, style }) { mut v =>
+        v.decorative()
+        let scale = side / rakta.core.LOGO_SIDE
+        let tris: Vec<ui.engine.TriInst> = Vec.with_capacity(6000)
+        for fold in rakta.core.logo_folds() {
+            let spots = [rakta.core.Spot { x: (p.x - rakta.core.LOGO_LEFT) * scale, y: (p.y - rakta.core.LOGO_TOP) * scale, width: p.width * scale } for p in fold]
+            let trim = rakta.core.LOGO_TRIM
+            vessel(mut tris, spots[trim..spots.len() - trim], rakta.core.LOGO_GAP * scale, paint(LOGO_RED), 1.0)
+            vessel(mut tris, spots, 0.0, paint(LOGO_WHITE), 1.0)
+        }
+        v.tris(tris)
+    }
+}

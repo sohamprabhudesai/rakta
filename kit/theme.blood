@@ -1,0 +1,114 @@
+namespace rakta.kit
+
+pub const BG: u32 = 0x080506
+pub const PANEL: u32 = 0x120D0E
+pub const RAISED: u32 = 0x1D1517
+pub const LINE: u32 = 0x33272A
+pub const TEXT: u32 = 0xF8F2F2
+pub const MUTED: u32 = 0xAE9DA0
+pub const RED: u32 = 0xCB1530
+pub const RED_BORDER: u32 = 0xE4354C
+pub const RED_BRIGHT: u32 = 0xF2354E
+pub const RED_SOFT_TEXT: u32 = 0xFF6B78
+pub const SELECTED: u32 = 0x4A0A15
+pub const SELECTED_LINE: u32 = 0x8A1A2B
+pub const SELECTED_TEXT: u32 = 0xF0B9C0
+pub const OVERLAY: u32 = 0x150D0F
+pub const OVERLAY_LINE: u32 = 0x54343A
+
+pub const DISPLAY_PT: f32 = 40.0
+pub const TITLE_PT: f32 = 32.0
+pub const HEADING_PT: f32 = 26.0
+pub const READING_PT: f32 = 25.0
+pub const SECTION_PT: f32 = 20.0
+pub const BODY_PT: f32 = 16.0
+pub const LABEL_PT: f32 = 15.0
+pub const SMALL_PT: f32 = 14.0
+pub const KEY_PT: f32 = 13.0
+
+pub const WINDOW_RADIUS: f32 = 16.0
+pub const FEATURE_RADIUS: f32 = 14.0
+pub const CONTROL_RADIUS: f32 = 10.0
+pub const KEY_RADIUS: f32 = 6.0
+
+pub const WINDOW_WIDTH: f32 = 1080.0
+pub const WINDOW_HEIGHT: f32 = 700.0
+pub const HEADER_HEIGHT: f32 = 64.0
+pub const CONTROL_HEIGHT: f32 = 44.0
+pub const LINE_WIDTH: f32 = 1.0
+
+pub const LATIN_REGULAR: u8 = 16
+pub const LATIN_MEDIUM: u8 = 17
+pub const LATIN_SEMIBOLD: u8 = 18
+pub const LATIN_BOLD: u8 = 19
+pub const DEVANAGARI_REGULAR: u8 = 20
+pub const DEVANAGARI_SEMIBOLD: u8 = 21
+pub const ODIA_REGULAR: u8 = 22
+pub const ODIA_SEMIBOLD: u8 = 23
+pub const BENGALI_REGULAR: u8 = 24
+pub const BENGALI_SEMIBOLD: u8 = 25
+
+pub struct Typeface { pub face: u8, pub file: str }
+
+@derive(Copy, Eq, Show)
+pub enum Weight { Regular, Medium, Semibold, Bold }
+
+priv const LIFT: f32 = 0.75
+
+pub fn typefaces() -> Vec<Typeface> {
+    [
+        Typeface { face: LATIN_REGULAR, file: "AnekLatin-Medium.ttf" },
+        Typeface { face: LATIN_MEDIUM, file: "AnekLatin-SemiBold.ttf" },
+        Typeface { face: LATIN_SEMIBOLD, file: "AnekLatin-Bold.ttf" },
+        Typeface { face: LATIN_BOLD, file: "AnekLatin-ExtraBold.ttf" },
+        Typeface { face: DEVANAGARI_REGULAR, file: "AnekDevanagari-Medium.ttf" },
+        Typeface { face: DEVANAGARI_SEMIBOLD, file: "AnekDevanagari-Bold.ttf" },
+        Typeface { face: ODIA_REGULAR, file: "AnekOdia-Medium.ttf" },
+        Typeface { face: ODIA_SEMIBOLD, file: "AnekOdia-Bold.ttf" },
+        Typeface { face: BENGALI_REGULAR, file: "AnekBangla-Medium.ttf" },
+        Typeface { face: BENGALI_SEMIBOLD, file: "AnekBangla-Bold.ttf" },
+    ]
+}
+
+pub fn paint(rgb: u32) -> ui.Color { ui.Color.from_rgb(rgb, 1.0) }
+
+pub fn lettering(text: str, size: f32, weight: Weight) -> ui.Font {
+    let heavy = weight is .Semibold | .Bold
+    let face = match rakta.core.script_of(text) {
+        .Latin => match weight {
+            .Regular => LATIN_REGULAR
+            .Medium => LATIN_MEDIUM
+            .Semibold => LATIN_SEMIBOLD
+            .Bold => LATIN_BOLD
+        }
+        .Devanagari => if heavy { DEVANAGARI_SEMIBOLD } else { DEVANAGARI_REGULAR }
+        .Odia => if heavy { ODIA_SEMIBOLD } else { ODIA_REGULAR }
+        .Bengali => if heavy { BENGALI_SEMIBOLD } else { BENGALI_REGULAR }
+    }
+    ui.Font.sized(size, face)
+}
+
+pub fn write<Msg>(mut v: ui.View<Msg>, key: str, text: str, size: f32, weight: Weight, rgb: u32, pitch: f32) {
+    write_lit(mut v, key, text, size, weight, rgb, rgb, pitch)
+}
+
+priv fn write_lit<Msg>(mut v: ui.View<Msg>, key: str, text: str, size: f32, weight: Weight, rgb: u32, lit: u32, pitch: f32) {
+    let font = ui.Font { line_height: pitch, trim_line_height: false, ..lettering(text, size, weight) }
+    v.text(key, text, v.style(ui.Style { color: .Some(paint(rgb)), hover_color: .Some(paint(lit)), inherit_hover: true, font }))
+    let _ = v.slide_text(0.0, baseline_shift(rakta.core.script_of(text), size, pitch), 0.0)
+}
+
+pub fn baseline_shift(script: rakta.core.Script, size: f32, pitch: f32) -> f32 {
+    let (ascent, descent): (f32, f32) = match script {
+        .Latin => (0.9, 0.2)
+        .Devanagari => (1.013, 0.6925)
+        .Odia => (0.98, 0.7)
+        .Bengali => (1.25, 0.616)
+    }
+    let natural = (ascent + descent) * size
+    let share = ascent / (ascent + descent)
+    let extra = pitch - natural
+    let drawn = ascent * size + extra * (if extra >= 0.0 { share } else { 1.0 - share })
+    let wanted = pitch / 2.0 + 0.35 * size - LIFT
+    std.f32.round((wanted - drawn) * 2.0) / 2.0
+}

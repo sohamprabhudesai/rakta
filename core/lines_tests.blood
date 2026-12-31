@@ -1,0 +1,17 @@
+namespace rakta.core
+
+test "the last word of a dictation never stands alone on a line" {
+    assert keep_together("one more day with the prototype.") == "one more day with the\u{a0}prototype."
+    assert keep_together("Two words") == "Two\u{a0}words"
+}
+
+test "text with nothing to join is left alone" {
+    assert keep_together("") == ""
+    assert keep_together("Hello") == "Hello"
+    assert keep_together("Hello ") == "Hello "
+}
+
+test "a very long last word may still take its own line" {
+    let text = "Open https://example.com/a/very/long/address/here"
+    assert keep_together(text) == text
+}

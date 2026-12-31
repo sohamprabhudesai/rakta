@@ -1,0 +1,111 @@
+namespace rakta.kit
+
+priv const BUTTON_SIDE: f32 = 20.0
+priv const QUIET_SIDE: f32 = 14.0
+priv const FIELD_SIDE: f32 = 14.0
+priv const LABEL_PITCH: f32 = 23.0
+priv const ROW_HEIGHT: f32 = 55.0
+priv const ROW_NAME: f32 = 230.0
+priv const ROW_PT: f32 = 18.0
+priv const ROW_PITCH: f32 = 26.0
+priv const ICON: f32 = 18.0
+priv const ICON_STROKE: f32 = 1.8
+
+pub fn main_button<Msg>(mut v: ui.View<Msg>, key: str, label: str, move msg: Msg) {
+    filled_button(mut v, key, label, RED, RED_BRIGHT, RED_BORDER, move msg)
+}
+
+pub fn plain_button<Msg>(mut v: ui.View<Msg>, key: str, label: str, move msg: Msg) {
+    filled_button(mut v, key, label, RAISED, LINE, LINE, move msg)
+}
+
+priv fn filled_button<Msg>(mut v: ui.View<Msg>, key: str, label: str, fill: u32, lit: u32, edge: u32, move msg: Msg) {
+    let style = ui.Style {
+        bg: .Some(paint(fill))
+        hover_bg: .Some(ui.Color.mix_srgb(paint(fill), paint(lit), 0.5))
+        pressed_bg: .Some(paint(fill))
+        border: .Some(paint(edge))
+        border_w: LINE_WIDTH
+        radius: CONTROL_RADIUS
+        pressed_opacity: .Some(0.85)
+    }
+    word_button(mut v, key, label, Face { size: BODY_PT, weight: .Semibold, rgb: TEXT, side: BUTTON_SIDE + LINE_WIDTH }, style, move msg)
+}
+
+pub fn quiet_button<Msg>(mut v: ui.View<Msg>, key: str, label: str, move msg: Msg) {
+    let style = ui.Style {
+        bg: .Some(ui.Color.clear())
+        hover_bg: .Some(paint(RAISED))
+        pressed_bg: .Some(paint(LINE))
+        radius: CONTROL_RADIUS
+    }
+    word_button(mut v, key, label, Face { size: LABEL_PT, weight: .Medium, rgb: TEXT, side: QUIET_SIDE }, style, move msg)
+}
+
+@derive(Copy)
+priv struct Face { size: f32, weight: Weight, rgb: u32, side: f32 }
+
+priv fn word_button<Msg>(mut v: ui.View<Msg>, key: str, label: str, face: Face, style: ui.Style, move msg: Msg) {
+    v.row(key, ui.Box { w: .Hug, h: .Fixed { pt: CONTROL_HEIGHT }, align: .Center, pad: ui.Insets { left: face.side, right: face.side }, style: v.style(style) }) { mut v =>
+        v.on_click(move msg)
+        v.describe_label(label)
+        write_lit(mut v, "label", label, face.size, face.weight, face.rgb, TEXT, LABEL_PITCH)
+        v.decorative()
+    }
+}
+
+pub fn delete_button<Msg>(mut v: ui.View<Msg>, key: str, label: str, move msg: Msg) {
+    let lit = v.hover_within(v.scope_id().child(key))
+    let style = v.style(ui.Style {
+        bg: .Some(ui.Color.clear())
+        hover_bg: .Some(paint(RAISED))
+        pressed_bg: .Some(paint(LINE))
+        radius: CONTROL_RADIUS
+    })
+    let side = ui.Sizing.Fixed { pt: CONTROL_HEIGHT }
+    v.row(key, ui.Box { w: side, h: side, align: .Center, justify: .Center, style }) { mut v =>
+        v.on_click(move msg)
+        v.describe_label(label)
+        let ink = paint(if lit { TEXT } else { MUTED })
+        v.canvas_static("bin", ui.Size.new(ICON, ICON)) { mut c => draw_bin(mut c, ink) }
+        v.decorative()
+    }
+}
+
+priv fn draw_bin(mut c: ui.canvas.Ctx, ink: ui.Color) {
+    let pen = ui.canvas.StrokeStyle { width: ICON_STROKE, ink, caps: ui.CAP_ROUND }
+    for (a, b) in [
+        ((3.0f32, 5.0f32), (15.0f32, 5.0f32)), ((7.0, 5.0), (7.0, 3.0)), ((7.0, 3.0), (11.0, 3.0)), ((11.0, 3.0), (11.0, 5.0)),
+        ((5.0, 5.0), (5.7, 15.0)), ((5.7, 15.0), (12.3, 15.0)), ((12.3, 15.0), (13.0, 5.0)),
+    ] { c.line(ui.canvas.Pt { x: a.0, y: a.1 }, ui.canvas.Pt { x: b.0, y: b.1 }, pen) }
+}
+
+pub fn text_input<Msg>(mut v: ui.View<Msg>, key: str, label: str, value: str, width: f32, send: |move str| -> Msg) {
+    let style = v.style(ui.Style {
+        bg: .Some(paint(BG))
+        border: .Some(paint(LINE))
+        hover_border: .Some(paint(OVERLAY_LINE))
+        border_w: LINE_WIDTH
+        radius: CONTROL_RADIUS
+        pad: ui.Insets.xy(FIELD_SIDE + LINE_WIDTH, 0.0)
+        color: .Some(paint(if value.is_empty() { MUTED } else { TEXT }))
+        caret_ink: .Some(paint(RED_BRIGHT))
+        font: lettering(value, BODY_PT, .Regular)
+    })
+    v.field(key, label, value, ui.FieldSpec { w: .Fixed { pt: width }, h: .Fixed { pt: CONTROL_HEIGHT }, style }, { move text => send(move text) })
+}
+
+pub fn list_row<Msg>(mut v: ui.View<Msg>, at: u64, name: str, about: str, move delete: Msg) {
+    v.col("row$at", ui.Box {}) { mut v =>
+        rule(mut v)
+        v.row("line", ui.Box { h: .Fixed { pt: ROW_HEIGHT }, align: .Center }) { mut v =>
+            v.row("name", ui.Box { w: .Fixed { pt: ROW_NAME } }) { mut v => write(mut v, "text", name, ROW_PT, .Semibold, TEXT, ROW_PITCH) }
+            v.row("about", ui.Box { w: .Fill }) { mut v => write(mut v, "text", about, ROW_PT, .Regular, MUTED, ROW_PITCH) }
+            delete_button(mut v, "delete", "Delete $name", move delete)
+        }
+    }
+}
+
+pub fn rule<Msg>(mut v: ui.View<Msg>) {
+    v.rect("rule", ui.Box { w: .Fill, h: .Fixed { pt: LINE_WIDTH }, style: v.style(ui.Style { bg: .Some(paint(LINE)) }) })
+}

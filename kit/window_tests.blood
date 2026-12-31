@@ -1,0 +1,197 @@
+namespace rakta.kit
+
+priv enum Did { Go { page: Page }, Home { act: HomeAct }, Pressed, Removed }
+
+priv struct Opened {
+    page: Page = .Home
+    journal: Journal
+    pressed: u64 = 0
+    removed: u64 = 0
+    copied: Option<u64> = .None
+    fixed: Option<u64> = .None
+    deleted: Option<u64> = .None
+}
+
+priv fn show_all(s: Opened, mut v: ui.View<Did>) {
+    draw_window(mut v, s.page, 0.0, { page => .Go { page } }) { mut v =>
+        if s.page == .Home { draw_home(mut v, s.journal, { move act => .Home { act: move act } }) }
+        if s.page == .Words {
+            page_head(mut v, "Dictionary", "Names and terms, spelled your way.") { mut v => main_button(mut v, "add", "Add word", .Pressed) }
+            list_row(mut v, 0, "Priya", "when it hears pria, preeya", .Removed)
+        }
+    }
+}
+
+priv fn react(mut s: Opened, move msg: Did, move cmds: ui.Cmds<Did>) -> ui.Cmds<Did> {
+    match move msg {
+        .Go { page } => s.page = page
+        .Pressed => s.pressed += 1
+        .Removed => s.removed += 1
+        .Home { act } => match move act {
+            .Search { text } => s.journal.search = move text
+            .Choose { id } => s.journal.chosen = .Some(id)
+            .Copy { id } => s.copied = .Some(id)
+            .Fix { id } => s.fixed = .Some(id)
+            .Delete { id } => s.deleted = .Some(id)
+        }
+    }
+    move cmds
+}
+
+priv fn sample(count: u64) -> Opened {
+    Opened {
+        journal: Journal {
+            title: "Today"
+            note: "1,284 words"
+            search: ""
+            chosen: .None
+            entries: [JournalEntry.new(i + 10, "Notes, 2:40 pm", "Sample sentence number $i.") for i in 0..count]
+        }
+    }
+}
+
+priv fn opened(s: Opened, width: f32, height: f32) -> ui.Scene<Did> {
+    let w = ui.Scene.open<Did>(256, width, height)
+    w.prefer(.Instant)
+    frame(mut w, s)
+    w
+}
+
+priv fn frame(mut w: ui.Scene<Did>, s: Opened) {
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, show_all)
+}
+
+priv fn tap(mut w: ui.Scene<Did>, mut s: Opened, id: ui.Id) needs { std.r#test.Asserts } {
+    assert w.rect_of(id) is .Some(_)
+    w.input_with(mut s, .Activate { id }, show_all, react)
+    frame(mut w, s)
+}
+
+priv fn hover(mut w: ui.Scene<Did>, mut s: Opened, x: f32, y: f32) {
+    w.input_with(mut s, .Move { x, y }, show_all, react)
+    frame(mut w, s)
+    frame(mut w, s)
+}
+
+priv fn area(w: ui.Scene<Did>, id: ui.Id) -> ui.Rect { w.rect_of(id) ?? ui.Rect { x: -1.0, y: -1.0, w: -1.0, h: -1.0 } }
+
+priv fn column() -> ui.Id { ui.key("window").child("page").child("column") }
+
+priv fn entry_id(id: u64) -> ui.Id { column().child("home").child("entry$id") }
+
+priv fn act_id(id: u64, name: str) -> ui.Id { entry_id(id).child("foot").child("acts").child(name) }
+
+test "the header opens all four pages" {
+    let s = sample(1)
+    let w = opened(s, 1080.0, 700.0)
+    let nav = ui.key("window").child("header").child("nav")
+    for (name, page) in [("Words", Page.Words), ("Models", Page.Models), ("Settings", Page.Settings), ("Home", Page.Home)] {
+        assert area(w, nav.child(name)).h >= CONTROL_HEIGHT
+        tap(mut w, mut s, nav.child(name))
+        assert s.page == page
+    }
+}
+
+test "command and a number opens a page, and command and comma opens Settings" {
+    let s = sample(1)
+    let w = opened(s, 1080.0, 700.0)
+    for (key, page) in [(ui.KeyIn.Char { ch: '2' }, Page.Words), (.Char { ch: '3' }, .Models), (.Char { ch: '1' }, .Home), (.Char { ch: ',' }, .Settings)] {
+        w.input_with(mut s, .Key { key, mods: ui.Mods { cmd: true } }, show_all, react)
+        frame(mut w, s)
+        assert s.page == page
+    }
+}
+
+test "the page has the design's measures" {
+    let s = sample(3)
+    let w = opened(s, 1080.0, 700.0)
+    assert area(w, ui.key("window").child("header")).h == 64.0
+    let page = area(w, column())
+    assert page.x == 160.0 && page.w == 760.0
+    let search = area(w, column().child("home").child("head").child("search"))
+    assert search.w == 280.0 && search.h == 44.0 && search.x + search.w == 920.0
+    assert area(w, entry_id(11)).x == 160.0
+}
+
+test "a narrow window keeps a margin and never cuts the page" {
+    let s = sample(2)
+    let w = opened(s, WINDOW_MIN_WIDTH, WINDOW_MIN_HEIGHT)
+    let page = area(w, column())
+    assert std.f32.abs(page.w - WINDOW_MIN_WIDTH * 0.88) < 1.0
+    let nav = area(w, ui.key("window").child("header").child("nav"))
+    let brand = area(w, ui.key("window").child("header").child("brand"))
+    assert nav.x >= brand.x + brand.w && nav.x + nav.w <= WINDOW_MIN_WIDTH
+}
+
+test "an entry shows its actions while the pointer is over it" {
+    let s = sample(3)
+    let w = opened(s, 1080.0, 700.0)
+    assert area(w, act_id(11, "copy")).w < 0.0
+    let entry = area(w, entry_id(11))
+    hover(mut w, mut s, entry.x + 20.0, entry.y + 50.0)
+    let copy = area(w, act_id(11, "copy"))
+    assert copy.h == CONTROL_HEIGHT
+    assert area(w, act_id(12, "copy")).w < 0.0
+    hover(mut w, mut s, copy.x + 5.0, copy.y + 5.0)
+    assert area(w, act_id(11, "copy")).w > 0.0
+    hover(mut w, mut s, 10.0, 600.0)
+    assert area(w, act_id(11, "copy")).w < 0.0
+}
+
+test "showing an entry's actions moves nothing" {
+    let s = sample(3)
+    let w = opened(s, 1080.0, 700.0)
+    let before = area(w, entry_id(12))
+    tap(mut w, mut s, entry_id(11))
+    assert s.journal.chosen == .Some(11)
+    assert area(w, entry_id(12)) == before
+}
+
+test "copy, fix and delete name their own entry" {
+    let s = sample(3)
+    let w = opened(s, 1080.0, 700.0)
+    tap(mut w, mut s, entry_id(11))
+    tap(mut w, mut s, act_id(11, "copy"))
+    tap(mut w, mut s, act_id(11, "fix"))
+    tap(mut w, mut s, act_id(11, "delete"))
+    assert s.copied == .Some(11) && s.fixed == .Some(11) && s.deleted == .Some(11)
+}
+
+test "typing in the search field reports the text" {
+    let s = sample(1)
+    let w = opened(s, 1080.0, 700.0)
+    w.input_with(mut s, .Focus { id: column().child("home").child("head").child("search") }, show_all, react)
+    frame(mut w, s)
+    w.input_with(mut s, .Commit { text: "launch" }, show_all, react)
+    assert s.journal.search == "launch"
+}
+
+test "an empty day says what to do" {
+    let s = sample(0)
+    let w = opened(s, 1080.0, 700.0)
+    assert area(w, column().child("home").child("empty")).h > 0.0
+    s.journal.search = "launch"
+    w.invalidate()
+    frame(mut w, s)
+    assert area(w, column().child("home").child("nothing")).h > 0.0
+}
+
+test "buttons and list rows work and are big enough" {
+    let s = sample(0)
+    s.page = .Words
+    let w = opened(s, 1080.0, 700.0)
+    let add = column().child("head").child("add")
+    let row = column().child("row0")
+    assert area(w, add).h == CONTROL_HEIGHT && area(w, row).h == 56.0
+    assert area(w, row.child("line").child("delete")).w == CONTROL_HEIGHT
+    tap(mut w, mut s, add)
+    tap(mut w, mut s, row.child("line").child("delete"))
+    assert s.pressed == 1 && s.removed == 1
+}
+
+test "every entry has its own print" {
+    let few = opened(sample(1), 1080.0, 700.0).slab.shown.tris.len()
+    let more = opened(sample(2), 1080.0, 700.0).slab.shown.tris.len()
+    assert more > few + 1000
+}

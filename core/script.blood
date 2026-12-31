@@ -1,0 +1,21 @@
+namespace rakta.core
+
+@derive(Copy, Eq, Show)
+pub enum Script { Latin, Devanagari, Odia, Bengali }
+
+pub fn script_of(text: str) -> Script {
+    let devanagari: u64 = 0
+    let bengali: u64 = 0
+    let odia: u64 = 0
+    let shared = false
+    for c in text.chars() {
+        let code = c
+        if code == 0x964 || code == 0x965 { shared = true }
+        else if code >= 0x900 && code < 0x980 { devanagari += 1 }
+        else if code >= 0x980 && code < 0xA00 { bengali += 1 }
+        else if code >= 0xB00 && code < 0xB80 { odia += 1 }
+    }
+    let most = std.num.max(devanagari, std.num.max(bengali, odia))
+    if most == 0 { return if shared { .Devanagari } else { .Latin } }
+    if most == devanagari { .Devanagari } else if most == bengali { .Bengali } else { .Odia }
+}
