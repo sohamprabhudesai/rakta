@@ -4,13 +4,14 @@ pub struct Mend {
     pub id: u64
     pub words: Vec<str>
     pub written: str
+    priv text: str
     priv first: u64
     priv end: u64
     priv typed: bool
 }
 
 pub fn Mend.new(id: u64, text: str) -> Mend {
-    Mend { id, words: [word.clone() for word in std.text.split_whitespace(text)], written: "", first: 0, end: 0, typed: false }
+    Mend { id, words: [word.clone() for word in std.text.split_whitespace(text)], written: "", text: text.clone(), first: 0, end: 0, typed: false }
 }
 
 pub fn Mend.pick(mut mend: Mend, at: u64) {
@@ -37,11 +38,7 @@ pub fn Mend.write(mut mend: Mend, text: str) {
 
 pub fn Mend.heard(mend: Mend) -> str { bare_part(std.text.join([word.clone() for word in mend.words[mend.first..mend.end]], " ")) }
 
-pub fn Mend.ready(mend: Mend) -> bool {
-    let heard = mend.heard()
-    let words = Words {}
-    !heard.is_empty() && mend.written.trim() != heard && words.correct(heard, mend.written)
-}
+pub fn Mend.ready(mend: Mend) -> bool { fixed_text(mend.text, mend.heard(), mend.written) is .Some(_) }
 
 priv fn bare_part(text: str) -> str {
     let tokens = tokens_of(text)

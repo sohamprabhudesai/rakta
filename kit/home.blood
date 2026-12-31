@@ -151,7 +151,7 @@ priv fn draw_mend<Msg>(mut v: ui.View<Msg>, mend: rakta.core.Mend, send: |move H
             v.row("right", ui.Box { gap: RIGHT_GAP, align: .Center }) { mut v =>
                 text_input(mut v, "field", "Type the right word", mend.written, SEARCH_WIDTH, { move text => send(.Write { text: move text }) })
                 v.on_key(.Enter, ui.Mods {}, send(.SaveFix))
-                main_button(mut v, "save", "Save", send(.SaveFix))
+                save_button(mut v, mend.ready(), send(.SaveFix))
                 quiet_button(mut v, "cancel", "Cancel", send(.CancelFix))
             }
         }

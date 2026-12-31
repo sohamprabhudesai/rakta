@@ -1,5 +1,6 @@
 namespace rakta.kit
 
+priv const SAVE: str = "Save"
 priv const BUTTON_SIDE: f32 = 20.0
 priv const QUIET_SIDE: f32 = 14.0
 priv const FIELD_SIDE: f32 = 14.0
@@ -13,6 +14,18 @@ priv const ICON_STROKE: f32 = 1.8
 
 pub fn main_button<Msg>(mut v: ui.View<Msg>, key: str, label: str, move msg: Msg) {
     filled_button(mut v, key, label, RED, RED_BRIGHT, RED_BORDER, move msg)
+}
+
+pub fn save_button<Msg>(mut v: ui.View<Msg>, ready: bool, move msg: Msg) {
+    if ready {
+        main_button(mut v, "save", SAVE, move msg)
+        return
+    }
+    let style = ui.Style { bg: .Some(paint(RAISED)), border: .Some(paint(LINE)), border_w: LINE_WIDTH, radius: CONTROL_RADIUS }
+    let side = BUTTON_SIDE + LINE_WIDTH
+    v.row("save", ui.Box { w: .Hug, h: .Fixed { pt: CONTROL_HEIGHT }, align: .Center, pad: ui.Insets { left: side, right: side }, style: v.style(style) }) { mut v =>
+        write(mut v, "label", SAVE, BODY_PT, .Semibold, MUTED, LABEL_PITCH)
+    }
 }
 
 pub fn plain_button<Msg>(mut v: ui.View<Msg>, key: str, label: str, move msg: Msg) {

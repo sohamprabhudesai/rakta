@@ -45,3 +45,15 @@ test "words are laid in rows that fit" {
     assert rows_of([], 100.0).is_empty()
     assert rows_of([40.0, 60.0, 1.0, 300.0, 20.0], 100.0) == [(0u64, 2u64), (2, 3), (3, 4), (4, 5)]
 }
+
+test "a change that would leave the words the same cannot be saved" {
+    let mend = Mend.new(7, "Second thoughts, then lunch")
+    mend.pick(0)
+    mend.write("second")
+    assert !mend.ready()
+    mend.write("Third")
+    assert mend.ready()
+    mend.pick(1)
+    mend.pick(2)
+    assert mend.heard() == "Second thoughts, then" && mend.ready()
+}

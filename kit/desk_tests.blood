@@ -275,3 +275,19 @@ test "choosing a word puts the cursor in the field" {
     w.input_with(mut desk, .Commit { text: "s" }, show_desk, change_desk)
     assert desk.journal.mend is .Some(mend) && mend.written.contains("s") && mend.written != "Second"
 }
+
+test "Save cannot be pressed until something would change" {
+    let desk = filled_desk()
+    tell_desk(mut desk, .Fix { id: 3 })
+    tell_desk(mut desk, .Pick { at: 0 })
+    let save = mend_of(3).child("right").child("save")
+    let w = desk_scene(desk)
+    let before = w.rect_of(save) ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+    w.input_with(mut desk, .Activate { id: save }, show_desk, change_desk)
+    assert before.w > 0.0 && desk.take_changes().is_empty()
+    tell_desk(mut desk, .Write { text: "Third" })
+    desk_frame(mut w, desk)
+    assert w.rect_of(save) == .Some(before)
+    press(mut w, mut desk, save)
+    assert desk.take_changes().len() == 1
+}
