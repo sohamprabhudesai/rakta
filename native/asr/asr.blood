@@ -2,12 +2,96 @@ namespace rakta.asr
 
 @repr(transparent)
 @derive(Copy)
-pub struct AsrHandle { priv raw: u64 }
+priv struct Models { priv raw: u64 }
 
-pub extern service AsrLib {
-    fn load(model: std.ffi.CStr, vad: std.ffi.CStr, mut err: [u8]) -> Option<rakta.asr.AsrHandle> = "rk_asr_load"
-    fn start(asr: rakta.asr.AsrHandle, lang: std.ffi.CStr, vocabulary: std.ffi.CStr, mut err: [u8]) -> i32 = "rk_asr_start"
-    fn push(asr: rakta.asr.AsrHandle, samples: [f32]) -> Option<std.ffi.CStr> = "rk_asr_push"
-    fn finish(asr: rakta.asr.AsrHandle) -> Option<std.ffi.CStr> = "rk_asr_finish"
-    fn unload(asr: rakta.asr.AsrHandle) -> () = "rk_asr_unload"
+@repr(transparent)
+@derive(Copy)
+priv struct Session { priv raw: u64 }
+
+pub extern service TinyAsr {
+    fn load(model: std.ffi.CStr, vad: std.ffi.CStr, mut err: [u8]) -> Option<rakta.asr.Models> = "tinyasr_load_file"
+    fn set_threads(models: rakta.asr.Models, count: u32) -> () = "tinyasr_set_threads"
+    fn free(models: rakta.asr.Models) -> () = "tinyasr_free"
+    fn session(models: rakta.asr.Models, lang: std.ffi.CStr, clock: Option<std.ffi.Ptr<u8>>, beam: u32, low_cpu: i32, mut err: [u8]) -> Option<rakta.asr.Session> = "tinyasr_session_new"
+    fn set_context(session: rakta.asr.Session, title: std.ffi.CStr, description: Option<std.ffi.CStr>, caption: Option<std.ffi.CStr>, score: f32) -> () = "tinyasr_session_set_context"
+    fn push(session: rakta.asr.Session, samples: [f32]) -> Option<std.ffi.CStr> = "tinyasr_session_push"
+    fn finish(session: rakta.asr.Session) -> Option<std.ffi.CStr> = "tinyasr_session_finish"
+    fn end(session: rakta.asr.Session) -> () = "tinyasr_session_free"
+    fn sysctl(name: std.ffi.CStr, mut value: i32, mut size: std.ffi.CSize, new_value: Option<std.ffi.Ptr<u8>>, new_size: std.ffi.CSize) -> i32 = "sysctlbyname"
+}
+
+@derive(Eq, Show)
+pub struct Failure { pub reason: str }
+
+pub struct Asr { priv models: Models, priv session: Option<Session>, priv heard: Transcript }
+
+pub fn Asr.load(model: str, vad: str) -> Asr needs { TinyAsr } fails { Failure } {
+    provide { std.mem.Arena } {
+        let err: Vec<u8> = Vec.filled(512, 0)
+        let loaded = TinyAsr.load(c_text(model)?, c_text(vad)?, mut err)
+        let .Some(models) = loaded else { fail Failure { reason: reason_in(err) } }
+        TinyAsr.set_threads(models, performance_cores())
+        Asr { models, session: .None, heard: Transcript {} }
+    }
+}
+
+pub fn Asr.start(mut asr: Asr, lang: str, vocabulary: str) needs { TinyAsr } fails { Failure } {
+    asr.stop()
+    provide { std.mem.Arena } {
+        let err: Vec<u8> = Vec.filled(512, 0)
+        let started = TinyAsr.session(asr.models, c_text(lang)?, .None, 0, 0, mut err)
+        let .Some(session) = started else { fail Failure { reason: reason_in(err) } }
+        asr.session = .Some(session)
+        if !vocabulary.is_empty() {
+            TinyAsr.set_context(session, c_text(vocabulary)?, .None, .None, 0.0)
+        }
+    }
+}
+
+pub fn Asr.push(mut asr: Asr, samples: [f32]) needs { TinyAsr } fails { Failure } {
+    let .Some(session) = asr.session else { return }
+    if samples.is_empty() { return }
+    if TinyAsr.push(session, samples) is .Some(events) { asr.take(events)? }
+}
+
+pub fn Asr.finish(mut asr: Asr) -> str needs { TinyAsr } fails { Failure } {
+    let .Some(session) = asr.session else { return "" }
+    if TinyAsr.finish(session) is .Some(events) { asr.take(events)? }
+    let text = text_of(asr.heard.settled)
+    asr.stop()
+    text
+}
+
+pub fn Asr.stop(mut asr: Asr) needs { TinyAsr } {
+    if asr.session is .Some(session) { TinyAsr.end(session) }
+    asr.session = .None
+    asr.heard = Transcript {}
+}
+
+pub fn Asr.unload(move asr: Asr) needs { TinyAsr } {
+    asr.stop()
+    TinyAsr.free(asr.models)
+}
+
+priv fn Asr.take(mut asr: Asr, events: std.ffi.CStr) fails { Failure } {
+    try { asr.heard.apply(events.to_str()?)? } catch {
+        std.json.Bad { .. } | std.Malformed { .. } => fail Failure { reason: "TinyASR sent events that could not be read" }
+    }
+}
+
+priv fn performance_cores() -> u32 needs { TinyAsr } {
+    let cores: i32 = 0
+    let size = std.ffi.CSize.from_u64(4)
+    let result = TinyAsr.sysctl(c"hw.perflevel0.physicalcpu", mut cores, mut size, .None, std.ffi.CSize.from_u64(0))
+    if result != 0 || cores < 1 { 1 } else { cores.to_u32() }
+}
+
+priv fn c_text(text: str) -> std.ffi.CStr needs { std.mem.Arena } fails { Failure } {
+    std.ffi.CStr.from_str(text) catch { std.Malformed { .. } => fail Failure { reason: "text contains a zero byte" } }
+}
+
+priv fn reason_in(err: [u8]) -> str {
+    let end: u64 = 0
+    while end < err.len() && err[end] != 0 { end += 1 }
+    std.text.from_utf8_slice(err[0..end]) ?? "unreadable error"
 }

@@ -1,0 +1,30 @@
+namespace rakta.core
+
+test "a hold starts, and finishes when it was long enough" {
+    let hold = Hold {}
+    assert hold.on(.Down, 1000) == .Start
+    assert hold.on(.Up, 1000 + SHORTEST_HOLD_NS) == .Finish
+    assert hold.on(.Down, 900000000) == .Start
+}
+
+test "a quick tap is discarded" {
+    let hold = Hold {}
+    assert hold.on(.Down, 1000) == .Start
+    assert hold.on(.Up, 999 + SHORTEST_HOLD_NS) == .Discard
+}
+
+test "another key discards the hold, and letting go after it does nothing" {
+    let hold = Hold {}
+    assert hold.on(.Down, 1000) == .Start
+    assert hold.on(.OtherKey, 2000) == .Discard
+    assert hold.on(.OtherKey, 3000) == .Nothing
+    assert hold.on(.Up, 900000000) == .Nothing
+}
+
+test "events out of order do nothing" {
+    let hold = Hold {}
+    assert hold.on(.Up, 1000) == .Nothing
+    assert hold.on(.OtherKey, 1000) == .Nothing
+    assert hold.on(.Down, 2000) == .Start
+    assert hold.on(.Down, 3000) == .Nothing
+}

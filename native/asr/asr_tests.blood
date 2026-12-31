@@ -10,38 +10,39 @@ priv fn wav_samples(bytes: [u8]) -> Vec<f32> {
     [std.bytes.load_i16_le(bytes, first + i * 2).to_f32() / 32768.0 for i in 0..count]
 }
 
-priv fn message(err: [u8]) -> str {
-    let end: u64 = 0
-    while end < err.len() && err[end] != 0 { end += 1 }
-    std.text.from_utf8_slice(err[0..end]) ?? "unreadable error"
-}
-
 test "a known clip is transcribed" {
-    provide { std.sys.Host, std.mem.Arena, AsrLib } {
+    provide { std.sys.Host, TinyAsr } {
         let samples = wav_samples(std.sys.Fs.read("tests/fixtures/jfk.wav")?)
-        let err: Vec<u8> = Vec.filled(512, 0)
-        let loaded = AsrLib.load(c"models/en-ru-uk.tzf", c"models/silero_vad.onnx", mut err)
-        assert message(err) == ""
-        let .Some(asr) = loaded else { return }
-        assert AsrLib.start(asr, c"en", c"", mut err) == 0
-
-        let t = Transcript {}
-        let at: u64 = 0
-        while at < samples.len() {
-            let end = std.num.min(at + 1600, samples.len())
-            if AsrLib.push(asr, samples[at..end]) is .Some(events) { t.apply(events.to_str()?)? }
-            at = end
+        let asr = Asr.load("models/en-ru-uk.tzf", "models/silero_vad.onnx")?
+        for vocabulary in ["", "Americans"] {
+            asr.start("en", vocabulary)?
+            let at: u64 = 0
+            while at < samples.len() {
+                let end = std.num.min(at + 1600, samples.len())
+                asr.push(samples[at..end])?
+                at = end
+            }
+            assert asr.finish()? == "And so my fellow Americans. Ask not what your country can do for you. Ask what you can do for your country."
         }
-        if AsrLib.finish(asr) is .Some(events) { t.apply(events.to_str()?)? }
-        AsrLib.unload(asr)
-        assert text_of(t.settled) == "And so my fellow Americans. Ask not what your country can do for you. Ask what you can do for your country."
+        asr.unload()
     }
 }
 
 test "a missing model gives a reason" {
-    provide { AsrLib } {
-        let err: Vec<u8> = Vec.filled(512, 0)
-        assert AsrLib.load(c"models/none.tzf", c"models/silero_vad.onnx", mut err).is_none()
-        assert message(err) != ""
+    provide { TinyAsr } {
+        let .Err(failure) = try { Asr.load("models/none.tzf", "models/silero_vad.onnx")? } else {
+            assert false
+            return
+        }
+        assert !failure.reason.is_empty()
+    }
+}
+
+test "an unknown language gives a reason" {
+    provide { TinyAsr } {
+        let asr = Asr.load("models/en-ru-uk.tzf", "models/silero_vad.onnx")?
+        let started = try { asr.start("xx", "")? }
+        assert started.is_err()
+        asr.unload()
     }
 }

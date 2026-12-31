@@ -12,10 +12,17 @@ typedef enum : int32_t {
     RK_FIXTURE_LOCKED = 3,
 } RkFixtureField;
 
-RkInsertStep rk_insert_fixture_write(RkFixtureField kind, const uint8_t *before, size_t before_len, size_t from, size_t selected,
-                                     const uint8_t *text, size_t len, const uint8_t *after, size_t after_len, bool *right);
+typedef struct RkFixture RkFixture;
 
-bool rk_insert_fixture_is_secure(bool password);
+RkFixture *rk_insert_fixture_open(RkFixtureField kind, const uint8_t *before, size_t len, size_t from, size_t selected);
+
+RkFixture *rk_insert_fixture_open_line(bool password);
+
+AXUIElementRef rk_insert_fixture_field(bool line);
+
+bool rk_insert_fixture_holds(RkFixture *fixture, const uint8_t *text, size_t len);
+
+void rk_insert_fixture_close(RkFixture *fixture);
 
 bool rk_insert_fixture_clipboard_returns(size_t items);
 

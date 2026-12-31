@@ -1,9 +1,10 @@
 Package {
     name: "rakta.insert"
     version: "0.0.0"
-    caps: []
+    caps: [.Clock]
+    deps: [Dep { name: "rakta.core", caps: [] }]
     ffi: Ffi {
-        symbols: ["rk_insert_*"]
+        symbols: ["rk_insert_*", "AXIsProcessTrusted", "IsSecureEventInputEnabled", "CFRelease", "CGEvent*"]
         macos: Link {
             c_sources: ["rk_insert.m", "rk_insert_fixture.m"]
             c_flags: ["-fobjc-arc", "-Wall", "-Wextra", "-Werror", "-O2"]
