@@ -107,6 +107,28 @@ Four ways to add a model: a TinyASR pack, a supported model file (stage 5), a se
 3. If that fails, save the clipboard, paste, and restore the clipboard.
 4. If that fails, keep the text and show Copy.
 
+### Undo
+
+`core/undo.blood` holds the rules. Undo removes exactly the words Rakta inserted, or nothing.
+
+1. The same field in the same app must have focus, and the words must still be where they went in, with the text around them no longer or shorter than before.
+2. Rakta selects those words and reads the selection back. If it is not exactly those words, the cursor goes back and nothing is removed.
+3. If the words went in through Accessibility, they are removed the same way. If they were pasted, Rakta presses Delete.
+
+| App | Undo |
+| --- | --- |
+| Takes text through Accessibility | Offered |
+| Takes only paste, but its text can be read, selected and edited | Offered |
+| Takes only paste, and its text cannot be read back | Not offered: Rakta cannot tell what it would remove |
+| Shows text that cannot be edited in place, such as a terminal | Not offered: Delete would remove one letter |
+| Any app, when the words replaced a selection | Not offered: the replaced text would not come back |
+
+Where Undo is not offered, no chip appears. Undone words stay in history.
+
+### Keys
+
+The event tap only listens. It reports Fn, Escape, and that some other key was pressed while Fn was held, never which one. Escape still reaches the app in front. Keys that Rakta sends itself are ignored.
+
 System-wide typing does not fit the Mac App Store sandbox, so ship a signed, notarised download.
 
 ## Data on the device

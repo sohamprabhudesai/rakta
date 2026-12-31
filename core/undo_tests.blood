@@ -1,0 +1,211 @@
+namespace rakta.core
+
+@derive(Copy, Eq)
+priv enum Kind { Direct, PasteOnly, Terminal, StuckCursor, Silent, Slow }
+
+priv const HINT: str = "Jot something down"
+
+priv struct Doc { text: str, start: u64, selected: u64, asked: Option<(u64, u64)> = .None }
+
+priv struct Paper { doc: std.sync.Mutex<Doc>, held: std.sync.Atomic<i64>, front: std.sync.Atomic<u64>, deletes: std.sync.Atomic<i64> }
+
+priv fn Paper.new(text: str, start: u64, selected: u64) -> Paper {
+    Paper { doc: std.sync.Mutex.new(Doc { text: text.clone(), start, selected }), held: std.sync.Atomic.new(0), front: std.sync.Atomic.new(7), deletes: std.sync.Atomic.new(0) }
+}
+
+priv fn Paper.close(move page: Paper) {
+    let Paper { doc, .. } = move page
+    let _ = std.sync.Mutex.into_inner(move doc)
+}
+
+priv fn Paper.put(page: Paper, text: str) {
+    page.doc.with { mut doc =>
+        doc.text = "${doc.text[0..doc.start]}$text${doc.text[doc.start + doc.selected..doc.text.len()]}"
+        doc.start += text.len()
+        doc.selected = 0
+    }
+}
+
+priv layer Editor(page: Paper, kind: Kind): Desktop {
+    fn focus() -> Focus {
+        let front = page.front.load(.SeqCst)
+        if front == 0 { return .Secure }
+        let _ = page.held.fetch_add(1, .SeqCst)
+        .On { field: Field { id: front } }
+    }
+    fn front() -> App { App { id: "test.app", name: "Test" } }
+    fn release(_field: Field) -> () { let _ = page.held.fetch_add(-1, .SeqCst) }
+    fn same(a: Field, b: Field) -> bool { a.id == b.id }
+    fn owner(field: Field) -> i64 { field.id.to_i64() }
+    fn writable(_field: Field) -> bool { kind == .Direct }
+    fn editable(_field: Field) -> bool { kind != .Terminal }
+    fn read(_field: Field) -> Option<Reading> {
+        if kind == .Silent { return .None }
+        page.doc.with { doc =>
+            let shown = if kind == .Slow && doc.text.is_empty() { HINT.len() } else { doc.text.len() }
+            .Some(Reading { count: shown.to_i64(), start: doc.start.to_i64(), selected: doc.selected.to_i64() })
+        }
+    }
+    fn has_text(_field: Field, start: i64, text: str) -> bool {
+        if kind == .Silent { return false }
+        page.doc.with { doc => start.to_u64() + text.len() <= doc.text.len() && doc.text[start.to_u64()..start.to_u64() + text.len()] == text }
+    }
+    fn select(_field: Field, start: i64, length: i64) -> () {
+        if kind == .StuckCursor { return }
+        page.doc.with { mut doc =>
+            if kind == .Slow {
+                doc.asked = .Some((start.to_u64(), length.to_u64()))
+                return
+            }
+            doc.start = start.to_u64()
+            doc.selected = length.to_u64()
+        }
+    }
+    fn replace_selection(_field: Field, text: str) -> Reply {
+        page.put(text)
+        .Answered
+    }
+    fn lend_clipboard(_text: str, mut lent: bool) -> Loan {
+        lent = true
+        Loan { id: 1 }
+    }
+    fn return_clipboard(_loan: Loan) -> bool { true }
+    fn press_paste() -> bool {
+        page.put(WORDS)
+        true
+    }
+    fn press_delete() -> bool {
+        let _ = page.deletes.fetch_add(1, .SeqCst)
+        page.put("")
+        true
+    }
+    fn wait(_ms: u64) -> () {
+        page.doc.with { mut doc =>
+            if doc.asked is .Some((start, selected)) {
+                doc.start = start
+                doc.selected = selected
+                doc.asked = .None
+            }
+        }
+    }
+}
+
+priv const WORDS: str = "hello there"
+
+priv fn dictated(page: Paper, kind: Kind) -> Option<Landing> {
+    provide { Editor(page, kind) } {
+        let inserter = Inserter.new()
+        match inserter.insert(WORDS) {
+            .Ended { landing, .. } => landing.clone()
+            .Pasted { paste } => paste.finish(0).landing.clone()
+        }
+    }
+}
+
+priv fn undone(page: Paper, kind: Kind, landing: Landing) -> bool {
+    provide { Editor(page, kind) } {
+        let removed = landing.undo()
+        landing.release()
+        removed
+    }
+}
+
+priv fn seen(page: Paper) -> bool {
+    provide { Editor(page, .PasteOnly) } { arrived(Field { id: 7 }, Reading { count: WORDS.len().to_i64(), start: 0, selected: 0 }, WORDS) }
+}
+
+priv fn text_of(page: Paper) -> str { page.doc.with { doc => doc.text.clone() } }
+
+priv struct Result { removed: bool, text: str, held: i64, deletes: i64 }
+
+priv fn undo_after(kind: Kind, change: |Paper| -> ()) -> Result { undo_in("one two", 4, kind, change) }
+
+priv fn undo_in(text: str, start: u64, kind: Kind, change: |Paper| -> ()) -> Result {
+    let page = Paper.new(text, start, 0)
+    let removed = false
+    if dictated(page, kind) is .Some(landing) {
+        change(page)
+        removed = undone(page, kind, landing)
+    }
+    let result = Result { removed, text: text_of(page), held: page.held.load(.SeqCst), deletes: page.deletes.load(.SeqCst) }
+    Paper.close(move page)
+    result
+}
+
+priv fn offered(kind: Kind, selected: u64) -> bool {
+    let page = Paper.new("one two", 4, selected)
+    let offered = dictated(page, kind) is .Some(_)
+    let held = page.held.load(.SeqCst)
+    Paper.close(move page)
+    assert offered || held == 0
+    offered
+}
+
+test "Undo takes out exactly the words that went in" {
+    let direct = undo_after(.Direct) { _p => {} }
+    assert direct.removed && direct.text == "one two" && direct.deletes == 0
+    let pasted = undo_after(.PasteOnly) { _p => {} }
+    assert pasted.removed && pasted.text == "one two" && pasted.deletes == 1
+    assert direct.held == 0 && pasted.held == 0
+}
+
+test "Undo does nothing once the text has changed" {
+    for kind in [Kind.Direct, Kind.PasteOnly] {
+        let typed = undo_after(kind) { p => p.put("!") }
+        assert !typed.removed && typed.text == "one hello there!two" && typed.deletes == 0
+        let edited = undo_after(kind) { p =>
+            p.doc.with { mut doc => doc.text = "one hello THERE" }
+        }
+        assert !edited.removed && edited.text == "one hello THERE"
+        assert typed.held == 0 && edited.held == 0
+    }
+}
+
+test "Undo does nothing when another field or a password field has focus" {
+    for kind in [Kind.Direct, Kind.PasteOnly] {
+        for front in [8u64, 0] {
+            let away = undo_after(kind) { p => p.front.store(front, .SeqCst) }
+            assert !away.removed && away.text == "one hello theretwo" && away.deletes == 0
+            assert away.held == 0
+        }
+    }
+}
+
+test "Undo works after the cursor has moved" {
+    let moved = undo_after(.Direct) { p => p.doc.with { mut doc => doc.start = 0 } }
+    assert moved.removed && moved.text == "one two"
+}
+
+test "Undo presses nothing if the words cannot be selected" {
+    let stuck = undo_after(.StuckCursor) { _p => {} }
+    assert !stuck.removed && stuck.text == "one hello theretwo" && stuck.deletes == 0
+}
+
+test "Undo waits for an app that is slow to show the selection" {
+    let slow = undo_after(.Slow) { _p => {} }
+    assert slow.removed && slow.text == "one two" && slow.deletes == 1 && slow.held == 0
+}
+
+test "words are found in an empty field that counted its hint as text" {
+    let hinted = undo_in("", 0, .Slow) { _p => {} }
+    assert hinted.removed && hinted.text == "" && hinted.deletes == 1 && hinted.held == 0
+}
+
+test "words already in the field are not mistaken for new ones" {
+    let page = Paper.new(WORDS, 0, 0)
+    let found = seen(page)
+    Paper.close(move page)
+    assert !found
+}
+
+test "Undo is offered only where it can be exact" {
+    assert offered(.Direct, 0) && offered(.PasteOnly, 0)
+    assert !offered(.Terminal, 0) && !offered(.Silent, 0)
+    assert !offered(.Direct, 3) && !offered(.PasteOnly, 3)
+}
+
+test "words are counted for the chip" {
+    assert words_in("") == 0
+    assert words_in("  hello ") == 1
+    assert words_in("Priya, meeting Monday ko shift kar do\nplease") == 8
+}

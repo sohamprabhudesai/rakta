@@ -100,7 +100,9 @@ The same core, as a voice keyboard.
   - Done when: The shared tests pass on the device.
 - [ ] **4.3** Home, Words, Models and Settings for the phone.
   - Done when: Matches the Android home design; TalkBack works.
-- [ ] **4.4** Import and export of dictionary and snippets as one JSON file.
+- [ ] **4.4a** Import and export of dictionary and snippets as one JSON file on the Mac, with the format and code shared in `core/`.
+  - Done when: A file exported on one Mac opens on another; damaged and newer files are refused.
+- [ ] **4.4b** The same on Android.
   - Done when: A file from the Mac opens on Android and back.
 - [ ] **4.5** Test on a Pixel, a Samsung and one mid-range phone.
   - Done when: Results written in `docs/android-test.md`.
