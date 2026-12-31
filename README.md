@@ -36,4 +36,8 @@ Start with [CONTRIBUTING.md](CONTRIBUTING.md). Found a security problem? Please 
 
 ## Licence
 
-We haven't picked one yet. Until we do, you're welcome to read the code, but it isn't licensed for reuse.
+Copyright © 2026 Soham Prabhudesai and the Rakta contributors.
+
+Rakta is free software under the [GNU GPL](LICENSE), version 3 or any later version. Use it, change it, share it. If you share your version, you have to share its code under the same licence too. It comes with no warranty.
+
+The projects we build on keep their own licences, listed in [THIRD-PARTY.md](THIRD-PARTY.md).
