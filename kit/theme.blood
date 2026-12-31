@@ -74,7 +74,7 @@ pub fn paint(rgb: u32) -> ui.Color { ui.Color.from_rgb(rgb, 1.0) }
 
 pub fn lettering(text: str, size: f32, weight: Weight) -> ui.Font {
     let heavy = weight is .Semibold | .Bold
-    let face = match rakta.core.script_of(text) {
+    let face = match rakta.core.alphabet_of(text) {
         .Latin => match weight {
             .Regular => LATIN_REGULAR
             .Medium => LATIN_MEDIUM
@@ -95,10 +95,10 @@ pub fn write<Msg>(mut v: ui.View<Msg>, key: str, text: str, size: f32, weight: W
 priv fn write_lit<Msg>(mut v: ui.View<Msg>, key: str, text: str, size: f32, weight: Weight, rgb: u32, lit: u32, pitch: f32) {
     let font = ui.Font { line_height: pitch, trim_line_height: false, ..lettering(text, size, weight) }
     v.text(key, text, v.style(ui.Style { color: .Some(paint(rgb)), hover_color: .Some(paint(lit)), inherit_hover: true, font }))
-    let _ = v.slide_text(0.0, baseline_shift(rakta.core.script_of(text), size, pitch), 0.0)
+    let _ = v.slide_text(0.0, baseline_shift(rakta.core.alphabet_of(text), size, pitch), 0.0)
 }
 
-pub fn baseline_shift(script: rakta.core.Script, size: f32, pitch: f32) -> f32 {
+pub fn baseline_shift(script: rakta.core.Alphabet, size: f32, pitch: f32) -> f32 {
     let (ascent, descent): (f32, f32) = match script {
         .Latin => (0.9, 0.2)
         .Devanagari => (1.013, 0.6925)

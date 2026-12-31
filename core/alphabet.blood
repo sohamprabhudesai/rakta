@@ -1,9 +1,9 @@
 namespace rakta.core
 
 @derive(Copy, Eq, Show)
-pub enum Script { Latin, Devanagari, Odia, Bengali }
+pub enum Alphabet { Latin, Devanagari, Odia, Bengali }
 
-pub fn script_of(text: str) -> Script {
+pub fn alphabet_of(text: str) -> Alphabet {
     let devanagari: u64 = 0
     let bengali: u64 = 0
     let odia: u64 = 0
