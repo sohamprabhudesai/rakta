@@ -1,25 +1,27 @@
 # Rakta
 
-A private dictation app for Mac, then Android, written in Blood.
+**Say it "RUCK-tuh"** (रक्त, /ˈrək.t̪ə/). It means blood in Sanskrit. The app is written in a language called [Blood](https://blood-lang.org), so yeah, we had to.
 
-Hold Fn, speak, let go, and the words appear in the app you are using. Speech is recognised on your device.
+Hold Fn, talk, let go. Your words show up in whatever app you're using. That's pretty much it.
 
-> **Status: early development.** There is nothing to install yet. The current work is [stage 0](https://github.com/sohamprabhudesai/rakta/milestone/1), which tests the riskiest parts on real devices.
+It all runs on your own device, so your voice never leaves it. Mac first, Android after that.
+
+> **Heads up: this is super early.** There's nothing to download yet. Right now we're testing the [riskiest parts](https://github.com/sohamprabhudesai/rakta/milestone/1) on real devices, before we build everything on top of them.
 
 ![Design for the Rakta home window](design/screens/Main.png)
 
-*This is a design, not a screenshot. The dictations in it are samples.*
+*This is the design, not a real screenshot. The dictations in it are made up.*
 
-## What it will do
+## What we care about
 
-- Recognise speech on the device with [TinyASR](https://github.com/dkaraush/tinyasr).
-- Make no network requests except model downloads, update checks and servers you add yourself.
-- Save every transcript before inserting it, so words are not lost.
-- Never type into, read or log password fields.
+- **Your voice stays with you.** Speech is recognised on your device with [TinyASR](https://github.com/dkaraush/tinyasr).
+- **No sneaky internet stuff.** Rakta only goes online to download speech models, check for updates, or talk to servers you add yourself.
+- **You don't lose your words.** Every transcript gets saved before it's typed anywhere.
+- **Passwords are off limits.** Rakta never types into, reads or logs password fields.
 
-## How it is built
+## How it's built
 
-Rakta is written in [Blood](https://blood-lang.org), with small native shells for macOS and Android. Blood is pre-alpha, so the version is pinned to 0.0.28.
+Almost all of it is Blood, with a bit of native code to talk to macOS and Android. Blood is pre-alpha and changes a lot, so we're sticking to version 0.0.28 for now.
 
 | Read | For |
 | --- | --- |
@@ -28,10 +30,14 @@ Rakta is written in [Blood](https://blood-lang.org), with small native shells fo
 | [Design](docs/DESIGN.md) | Screens, the artery line and the logo |
 | [References](docs/REFERENCES.md) | Source code worth reading first |
 
-## Contributing
+## Want to help?
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). Report security problems [privately](SECURITY.md).
+Start with [CONTRIBUTING.md](CONTRIBUTING.md). Found a security problem? Please [tell us privately](SECURITY.md) instead of opening an issue.
 
 ## Licence
 
-No licence has been chosen yet. Until one is added, the code is public to read but not licensed for reuse.
+Copyright © 2026 Soham Prabhudesai and the Rakta contributors.
+
+Rakta is free software under the [GNU GPL](LICENSE), version 3 or any later version. Use it, change it, share it. If you share your version, you have to share its code under the same licence too. It comes with no warranty.
+
+The projects we build on keep their own licences, listed in [THIRD-PARTY.md](THIRD-PARTY.md).

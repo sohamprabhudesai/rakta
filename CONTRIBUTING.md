@@ -32,7 +32,11 @@ Titles follow [Conventional Commits](https://www.conventionalcommits.org):
 - Never log transcripts, audio or anything from a password field.
 - Use only the colours, sizes and shadows in `design/tokens.json`.
 - Respect Reduce Motion.
-- If you copy code from another project, check its licence and keep its notice in `THIRD-PARTY.md`.
+- If you copy code from another project, check that its licence works with the GPL and keep its notice in `THIRD-PARTY.md`.
+
+## Licence
+
+Rakta is under the [GNU GPL](LICENSE), version 3 or any later version. You keep the copyright to what you contribute, and by opening a pull request you agree to share it under the same licence.
 
 ## Conduct
 
