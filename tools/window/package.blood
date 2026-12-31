@@ -2,9 +2,11 @@ Package {
     name: "rakta.window"
     version: "0.0.0"
     entry: "rakta.window.main"
-    caps: [.Env, .Fs, .Stdio]
+    caps: [.Clock, .Env, .Fs, .Stdio]
     deps: [
+        Dep { name: "rakta.core", caps: [] },
         Dep { name: "rakta.kit", caps: [], allow_ffi: true },
+        Dep { name: "rakta.screen", caps: [], allow_ffi: true },
         Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] },
         Dep { name: "ui.app", source: .Blood, allow_ffi: true },
     ]

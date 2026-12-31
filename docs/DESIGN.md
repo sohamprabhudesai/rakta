@@ -65,6 +65,12 @@ The lettering is drawn from scratch, so it needs a trademark check but no font l
 - Errors say what is wrong and offer one action.
 - Words: "Insert", "Undo", "Copy text", "Add word". Sentence case, no jargon.
 
+## Opening
+
+The first time the main window opens after Rakta starts, the logo draws itself across the window, then gives way to Home. It takes 1.5 seconds: 1.1 to draw, 0.1 to rest, 0.14 for the logo to fade and 0.16 for Home to appear. The drawing eases in and out like the one in `design/source/Logo.html`, with the vessel and cells of `design/source/Artery.html`.
+
+Home is already there underneath. Any click or key ends the opening at once and still does its job in Home. Opening the window again, or Reduce Motion, goes straight to Home.
+
 ## See the main window
 
 `tools/window` shows the main window with made-up dictations. It does not listen to Fn or read your history.
@@ -73,4 +79,4 @@ The lettering is drawn from scratch, so it needs a trademark check but no font l
 blood build rakta.window.main -o build/window && build/window
 ```
 
-Set `RAKTA_PICTURE=home.png` to save a picture instead of opening a window, and `RAKTA_PAGE=words` to start on another page.
+Set `RAKTA_PICTURE=home.png` to save a picture instead of opening a window, and `RAKTA_PAGE=words` to start on another page. `RAKTA_OPENING_MS=650` with `RAKTA_PICTURE` saves that moment of the opening.
