@@ -7,6 +7,7 @@ pub struct MicHandle { priv raw: u64 }
 pub shareable extern service MicLib {
     fn permission() -> i32 = "rk_mic_permission"
     fn ask() -> () = "rk_mic_ask"
+    fn prepare() -> () = "rk_mic_prepare"
     fn start(mut err: [u8]) -> Option<rakta.mic.MicHandle> = "rk_mic_start"
     fn read(mic: rakta.mic.MicHandle, mut out: [f32]) -> u64 = "rk_mic_read"
     fn running(mic: rakta.mic.MicHandle) -> i32 = "rk_mic_running"

@@ -3,7 +3,7 @@ namespace rakta.asr
 @derive(Eq, Show)
 pub struct Word { pub text: str, pub start: f64, pub end: f64, pub join: bool }
 
-pub struct Transcript { pub settled: Vec<Word> = [], pub changing: Vec<Word> = [], priv told: u64 = 0, priv changed: bool = false }
+pub struct Transcript { pub settled: Vec<Word> = [], pub changing: Vec<Word> = [], pub lead: f64 = 0.0, priv told: u64 = 0, priv changed: bool = false }
 
 pub struct Update { pub fresh: Vec<Word>, pub changing: Vec<Word> }
 
@@ -21,16 +21,16 @@ pub fn Transcript.apply(mut t: Transcript, events: str) fails { std.json.Bad } {
         let .Some(event) = list.next_elem()? else { break }
         let kind = event.field("type")?.as_str()?
         if kind == "commit" {
-            read_words(event.field("words")?, mut t.settled)?
+            read_words(event.field("words")?, t.lead, mut t.settled)?
             t.changed = true
         } else if kind == "replace" {
             t.settled = []
-            read_words(event.field("words")?, mut t.settled)?
+            read_words(event.field("words")?, t.lead, mut t.settled)?
             t.told = t.settled.len()
         } else if kind == "partial" {
             t.changing = []
-            read_words(event.field("open")?, mut t.changing)?
-            read_words(event.field("tail")?, mut t.changing)?
+            read_words(event.field("open")?, t.lead, mut t.changing)?
+            read_words(event.field("tail")?, t.lead, mut t.changing)?
             t.changed = true
         }
     }
@@ -45,14 +45,14 @@ pub fn text_of(words: [Word]) -> str {
     out
 }
 
-priv fn read_words(from: std.json.Cursor, mut into: Vec<Word>) fails { std.json.Bad } {
+priv fn read_words(from: std.json.Cursor, lead: f64, mut into: Vec<Word>) fails { std.json.Bad } {
     let list = from
     while true {
         let .Some(word) = list.next_elem()? else { return }
         into.push(Word {
             text: word.field("text")?.as_str()?,
-            start: word.field("start")?.as_f64()?,
-            end: word.field("end")?.as_f64()?,
+            start: std.num.max(word.field("start")?.as_f64()? - lead, 0.0),
+            end: std.num.max(word.field("end")?.as_f64()? - lead, 0.0),
             join: word.bool_or("join", false)?,
         })
     }

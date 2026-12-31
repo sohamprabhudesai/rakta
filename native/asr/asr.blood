@@ -20,6 +20,9 @@ pub shareable extern service TinyAsr {
     fn sysctl(name: std.ffi.CStr, mut value: i32, mut size: std.ffi.CSize, new_value: Option<std.ffi.Ptr<u8>>, new_size: std.ffi.CSize) -> i32 = "sysctlbyname"
 }
 
+priv const LEAD_SAMPLES: u64 = 8000
+priv const LEAD_SECONDS: f64 = 0.5
+
 @derive(Eq, Show)
 pub struct Failure { pub reason: str }
 
@@ -46,6 +49,9 @@ pub fn Asr.start(mut asr: Asr, lang: str, vocabulary: str) needs { TinyAsr } fai
             TinyAsr.set_context(session, c_text(vocabulary)?, .None, .None, 0.0)
         }
     }
+    asr.heard.lead = LEAD_SECONDS
+    let quiet: Vec<f32> = Vec.filled(LEAD_SAMPLES, 0.0)
+    asr.push(quiet)?
 }
 
 pub fn Asr.push(mut asr: Asr, samples: [f32]) needs { TinyAsr } fails { Failure } {

@@ -1,6 +1,7 @@
 #include "rk_mic.h"
 
 #import <AVFoundation/AVFoundation.h>
+#import <CoreAudio/CoreAudio.h>
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -9,7 +10,11 @@
 struct RkMic {
     AVAudioEngine *engine;
     RkPipe *pipe;
+    AudioObjectID device;
+    double rate;
 };
+
+static RkMic *spare;
 
 int32_t rk_mic_permission(void) {
     switch ([AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeAudio]) {
@@ -30,46 +35,107 @@ static RkMic *fail(uint8_t *err, size_t err_len, NSString *reason) {
     return NULL;
 }
 
+static bool read_property(AudioObjectID object, AudioObjectPropertySelector selector, void *into, UInt32 size) {
+    AudioObjectPropertyAddress address = {selector, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain};
+    return AudioObjectGetPropertyData(object, &address, 0, NULL, &size, into) == noErr;
+}
+
+static AudioObjectID default_input(void) {
+    AudioObjectID device = kAudioObjectUnknown;
+    read_property(kAudioObjectSystemObject, kAudioHardwarePropertyDefaultInputDevice, &device, sizeof device);
+    return device;
+}
+
+static double rate_of(AudioObjectID device) {
+    double rate = 0;
+    read_property(device, kAudioDevicePropertyNominalSampleRate, &rate, sizeof rate);
+    return rate;
+}
+
+static RkMic *build(uint8_t *err, size_t err_len) {
+    if (rk_mic_permission() != 1) return fail(err, err_len, @"Microphone access is not allowed");
+    RkPipe *pipe = NULL;
+    NSString *reason = nil;
+    @try {
+        AudioObjectID device = default_input();
+        double rate = rate_of(device);
+        AVAudioEngine *engine = [[AVAudioEngine alloc] init];
+        AVAudioInputNode *input = engine.inputNode;
+        AVAudioFormat *format = [input outputFormatForBus:0];
+        if (format.sampleRate <= 0 || format.channelCount == 0) return fail(err, err_len, @"No microphone was found");
+        pipe = rk_pipe_new(format.sampleRate);
+        if (!pipe) return fail(err, err_len, @"The microphone's sample rate is not supported");
+
+        RkPipe *to = pipe;
+        AVAudioSinkNode *sink = [[AVAudioSinkNode alloc]
+            initWithReceiverBlock:^OSStatus(const AudioTimeStamp *time, AVAudioFrameCount frames, const AudioBufferList *data) {
+                (void)time;
+                rk_pipe_write_buffers(to, data, frames);
+                return noErr;
+            }];
+        [engine attachNode:sink];
+        [engine connect:input to:sink format:format];
+        RkMic *mic = calloc(1, sizeof *mic);
+        if (mic) {
+            mic->engine = engine;
+            mic->pipe = pipe;
+            mic->device = device;
+            mic->rate = rate;
+            return mic;
+        }
+        reason = @"Out of memory";
+    } @catch (NSException *exception) {
+        reason = exception.reason;
+    }
+    if (pipe) rk_pipe_free(pipe);
+    return fail(err, err_len, reason ?: @"The microphone did not start");
+}
+
+static bool begin(RkMic *mic, uint8_t *err, size_t err_len) {
+    NSString *reason = nil;
+    @try {
+        NSError *error = nil;
+        if ([mic->engine startAndReturnError:&error]) return true;
+        reason = error.localizedDescription;
+    } @catch (NSException *exception) {
+        reason = exception.reason;
+    }
+    fail(err, err_len, reason ?: @"The microphone did not start");
+    return false;
+}
+
+static bool is_current(RkMic *mic) {
+    return mic->device == default_input() && mic->rate == rate_of(mic->device);
+}
+
+void rk_mic_prepare(void) {
+    @autoreleasepool {
+        if (spare && is_current(spare)) return;
+        if (spare) rk_mic_free(spare);
+        spare = build(NULL, 0);
+        if (!spare) return;
+        @try {
+            [spare->engine prepare];
+        } @catch (NSException *exception) {
+            (void)exception;
+            rk_mic_free(spare);
+            spare = NULL;
+        }
+    }
+}
+
 RkMic *rk_mic_start(uint8_t *err, size_t err_len) {
     @autoreleasepool {
-        if (rk_mic_permission() != 1) return fail(err, err_len, @"Microphone access is not allowed");
-        RkPipe *pipe = NULL;
-        NSString *reason = nil;
-        @try {
-            AVAudioEngine *engine = [[AVAudioEngine alloc] init];
-            AVAudioInputNode *input = engine.inputNode;
-            AVAudioFormat *format = [input outputFormatForBus:0];
-            if (format.sampleRate <= 0 || format.channelCount == 0) return fail(err, err_len, @"No microphone was found");
-            pipe = rk_pipe_new(format.sampleRate);
-            if (!pipe) return fail(err, err_len, @"The microphone's sample rate is not supported");
-
-            RkPipe *to = pipe;
-            AVAudioSinkNode *sink = [[AVAudioSinkNode alloc]
-                initWithReceiverBlock:^OSStatus(const AudioTimeStamp *time, AVAudioFrameCount frames, const AudioBufferList *data) {
-                    (void)time;
-                    rk_pipe_write_buffers(to, data, frames);
-                    return noErr;
-                }];
-            [engine attachNode:sink];
-            [engine connect:input to:sink format:format];
-            NSError *error = nil;
-            if ([engine startAndReturnError:&error]) {
-                RkMic *mic = calloc(1, sizeof *mic);
-                if (mic) {
-                    mic->engine = engine;
-                    mic->pipe = pipe;
-                    return mic;
-                }
-                [engine stop];
-                reason = @"Out of memory";
-            } else {
-                reason = error.localizedDescription;
-            }
-        } @catch (NSException *exception) {
-            reason = exception.reason;
+        RkMic *mic = spare;
+        spare = NULL;
+        if (mic) {
+            if (rk_mic_permission() == 1 && is_current(mic) && begin(mic, err, err_len)) return mic;
+            rk_mic_free(mic);
         }
-        if (pipe) rk_pipe_free(pipe);
-        return fail(err, err_len, reason ?: @"The microphone did not start");
+        mic = build(err, err_len);
+        if (!mic || begin(mic, err, err_len)) return mic;
+        rk_mic_free(mic);
+        return NULL;
     }
 }
 
