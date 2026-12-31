@@ -1,12 +1,25 @@
 namespace rakta
 
 @derive(Copy, Eq)
-priv enum Win { Line }
+priv enum Win { Line, Chip }
+
+@derive(Copy, Eq)
+priv enum Msg { Tick, Undo }
+
+priv struct State {
+    motion: rakta.core.Motion
+    live: rakta.core.Live
+    id: u64 = 0
+    screen: Option<ui.Rect> = .None
+    caret: Option<rakta.core.Place> = .None
+    now: rakta.core.DictationState = .Ready
+    landed: Option<Landed> = .None
+    chip: rakta.core.Chip
+    undo: bool = false
+}
 
 @derive(Copy)
-priv enum Msg { Tick }
-
-priv struct State { motion: rakta.core.Motion, live: rakta.core.Live, id: u64, screen: Option<ui.Rect> }
+priv struct Landed { id: u64, words: u64 }
 
 priv fn say(line: str) needs { std.sys.Stdio } fails { std.sys.IoError } {
     std.sys.Stdio.write_out("$line\n")?
@@ -46,15 +59,22 @@ priv fn on_screen(at: rakta.insert.Caret, screen: ui.Rect) -> Option<rakta.core.
     if x < 0.0 || y < 0.0 || x > screen.w || y > screen.h { .None } else { .Some(rakta.core.Place { x, y }) }
 }
 
-priv fn window_of(s: State) -> ui.app.WindowSpec {
-    let screen = s.screen ?? ui.Rect { x: 0.0, y: 0.0, w: 600.0, h: 400.0 }
-    let box = rakta.core.window_area(room_of(screen))
+priv fn line_window(s: State) -> ui.app.WindowSpec {
+    let screen = screen_of(s)
+    overlay(screen, rakta.core.window_area(room_of(screen)), true, s.screen is .Some(_))
+}
+
+priv fn chip_window(s: State) -> ui.app.WindowSpec { overlay(screen_of(s), s.chip.area, false, s.chip.visible()) }
+
+priv fn screen_of(s: State) -> ui.Rect { s.screen ?? ui.Rect { x: 0.0, y: 0.0, w: 600.0, h: 400.0 } }
+
+priv fn overlay(screen: ui.Rect, box: rakta.core.Area, ignores_mouse: bool, visible: bool) -> ui.app.WindowSpec {
     ui.app.WindowSpec {
         kind: .OverlayHud {
             size: ui.Size.new(box.w, box.h)
             origin: .Some(ui.app.Point.new(screen.x + box.x, screen.y + screen.h - box.y - box.h))
-            ignores_mouse: true
-            visible: s.screen is .Some(_)
+            ignores_mouse
+            visible
         }
         motion: .Instant
     }
@@ -86,8 +106,24 @@ priv fn width_of(w: ui.Window, text: str) -> f32 needs { ui.WindowHost } { w.mea
 priv fn show_words(mut r: ui.app.Runner<Win, Msg>, mut s: State, fresh: [rakta.asr.Word], changing: [rakta.asr.Word]) needs { ui.WindowHost } {
     let .Some(screen) = s.screen else { return }
     let _ = r.with_window(.Line) { mut w =>
-        s.live.hear(said(w, fresh), said(w, changing), rakta.core.words_width(room_of(screen)), width_of(w, " "))
+        let taken = if s.motion.locked { rakta.kit.hint_room(w.measure_text(rakta.kit.HINT, rakta.kit.HINT_PT, ui.FACE_MEDIUM, "")) } else { 0.0 }
+        s.live.hear(said(w, fresh), said(w, changing), rakta.core.words_width(room_of(screen)) - taken, width_of(w, " "))
     }
+}
+
+priv fn show_chip(mut r: ui.app.Runner<Win, Msg>, mut s: State) needs { ui.WindowHost } {
+    if s.landed is .Some(landed) && s.now == (.Inserted { id: landed.id }) {
+        let room = room_of(screen_of(s))
+        let _ = r.with_window(.Line) { mut w =>
+            let width = rakta.kit.chip_width(
+                w.measure_text(rakta.core.chip_text(landed.words), rakta.kit.LABEL_PT, ui.FACE_MEDIUM, ""),
+                w.measure_text(rakta.kit.UNDO, rakta.kit.LABEL_PT, ui.FACE_SEMIBOLD, ""),
+            )
+            s.chip.show(landed.words, width, s.caret, room)
+        }
+        s.landed = .None
+    }
+    if !(s.now is .Inserted { .. }) { s.chip.hide() }
 }
 
 pub fn main() -> u8 {
@@ -123,7 +159,7 @@ priv fn start() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.St
         let rules = fork { rakta.dictate.decide(events, orders, jobs, news) }
         let ear = fork { rakta.dictate.listen(orders, jobs, events, news, level) }
         let scribe = fork { rakta.dictate.write_down(root, jobs, events, news) }
-        code = run(news, level) catch { std.sys.IoError { .. } => 1 }
+        code = run(events, news, level) catch { std.sys.IoError { .. } => 1 }
         events.close()
         fingers.join_ok()
         rules.join_ok()
@@ -143,23 +179,25 @@ priv fn report_rest(news: std.sync.Channel<rakta.dictate.News>) needs { std.sys.
 }
 
 priv fn show_state(mut r: ui.app.Runner<Win, Msg>, mut s: State, state: rakta.core.DictationState) needs { ui.WindowHost, rakta.screen.ScreenLib } {
+    s.now = state
     match state {
         .Listening { id } => {
             s.id = id
+            s.caret = .None
             find_screen(mut r, mut s)
             s.live.clear()
             s.motion.press(rakta.screen.ScreenLib.reduce_motion())
         }
-        .Locked { .. } => {}
+        .Locked { .. } => s.motion.lock()
         .Problem { .. } => s.motion.fail()
         .Ready | .Finishing { .. } | .Inserted { .. } => s.motion.release()
     }
 }
 
-priv fn run(news: std.sync.Channel<rakta.dictate.News>, level: std.sync.Atomic<u32>) -> u8 needs { rakta.screen.ScreenLib, ui.WindowHost, std.sys.Stdio } fails { std.sys.IoError } {
+priv fn run(events: std.sync.Channel<rakta.dictate.Heard>, news: std.sync.Channel<rakta.dictate.News>, level: std.sync.Atomic<u32>) -> u8 needs { rakta.screen.ScreenLib, ui.WindowHost, std.sys.Stdio } fails { std.sys.IoError } {
     let r = ui.app.Runner.open<Win, Msg>()
     defer r.close()
-    let s = State { motion: rakta.core.Motion.new((std.perf.now_ns() % 4294967295).to_u32()), live: rakta.core.Live.new(), id: 0, screen: .None }
+    let s = State { motion: rakta.core.Motion.new((std.perf.now_ns() % 4294967295).to_u32()), live: rakta.core.Live.new(), chip: rakta.core.Chip.new() }
     let last = std.perf.now_ns()
     let was_moving = true
     let running = true
@@ -167,16 +205,21 @@ priv fn run(news: std.sync.Channel<rakta.dictate.News>, level: std.sync.Atomic<u
         running = r.next(
             mut s,
             { s, mut sh =>
-                sh.window_with(.Line, "Rakta", window_of(s))
+                sh.window_with(.Line, "Rakta", line_window(s))
+                sh.window_with(.Chip, "Rakta Undo", chip_window(s))
                 sh.every("tick", std.time.millis(15), .Tick)
-                if s.motion.moving() { sh.frame() }
+                if s.motion.moving() || s.chip.moving() { sh.frame() }
             },
-            { _w, s, mut v => draw(s, mut v) },
-            { mut _s, move _msg, mut _cmds => {} },
+            { w, s, mut v => if w == .Line { draw(s, mut v) } else { rakta.kit.draw_chip(mut v, s.chip, .Undo) } },
+            { mut s, move msg, mut _cmds => if msg == .Undo { s.undo = true } },
         )
-        if r.has_open_error(.Line) { return 2 }
+        if r.has_open_error(.Line) || r.has_open_error(.Chip) { return 2 }
         if s.screen is .None { find_screen(mut r, mut s) }
 
+        if s.undo {
+            s.undo = false
+            rakta.dictate.tell(events, .Undo)
+        }
         while news.try_recv() is .Ok(item) {
             match item {
                 .Ready => say("Ready. Hold Fn in any app, speak, and let go. Control-C here stops.")?
@@ -191,21 +234,29 @@ priv fn run(news: std.sync.Channel<rakta.dictate.News>, level: std.sync.Atomic<u
                 }
                 .Aim { at } => {
                     let screen = s.screen ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
-                    s.motion.keep_clear(if at is .Some(caret) { on_screen(caret, screen) } else { .None }, room_of(screen))
+                    s.caret = if at is .Some(caret) { on_screen(caret, screen) } else { .None }
+                    s.motion.keep_clear(s.caret, room_of(screen))
                 }
                 .Words { id, fresh, changing } => if id == s.id && s.motion.stage == .Listening { show_words(mut r, mut s, fresh, changing) }
+                .Landed { id, words } => s.landed = .Some(Landed { id, words })
+                .Undone { removed } => say(if removed { "Undone." } else { "Undo changed nothing: the text or the app in front has changed." })?
                 .Silent => say("No speech found.")?
                 .Placed { speech_ms, total_ms } => say("Release to text $total_ms ms: speech $speech_ms ms, saving and insertion ${total_ms - speech_ms} ms.")?
                 .Settled { outcome: o } => say("${outcome(o)}.")?
             }
         }
 
+        show_chip(mut r, mut s)
+
         let now = std.perf.now_ns()
-        let moving = s.motion.moving()
+        let moving = s.motion.moving() || s.chip.moving()
         if s.screen is .Some(screen) && (moving || was_moving) {
             let seconds = (now - last).to_f32() / 1000000000.0
             s.live.step(seconds, s.motion.calm)
             s.motion.step(seconds, std.f32.from_bits(level.load(.Relaxed)), room_of(screen))
+            s.chip.step(seconds, s.motion.calm)
+            s.motion.alpha *= 1.0 - s.chip.alpha
+            r.invalidate(.Chip)
             r.invalidate(.Line)
             was_moving = moving
         }

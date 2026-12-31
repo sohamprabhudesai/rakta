@@ -19,6 +19,7 @@ priv struct KeyPress { priv raw: u64 }
 priv const PRIVATE_SOURCE: i32 = -1
 priv const SESSION_TAP: u32 = 1
 priv const V_KEY: u16 = 9
+priv const DELETE_KEY: u16 = 51
 priv const COMMAND: u64 = 0x100000
 priv const LONGEST_NAME: u64 = 512
 
@@ -32,6 +33,9 @@ pub shareable extern service InsertLib {
     fn read(field: rakta.insert.Element, mut count: i64, mut start: i64, mut selected: i64) -> bool = "rk_insert_read"
     fn caret(field: rakta.insert.Element, mut x: f64, mut y: f64) -> bool = "rk_insert_caret"
     fn has_text(field: rakta.insert.Element, start: i64, text: [u8]) -> bool = "rk_insert_has_text"
+    fn same(a: rakta.insert.Element, b: rakta.insert.Element) -> bool = "CFEqual"
+    fn editable(field: rakta.insert.Element) -> bool = "rk_insert_editable"
+    fn select(field: rakta.insert.Element, start: i64, length: i64) -> () = "rk_insert_select"
     fn replace(field: rakta.insert.Element, text: [u8]) -> bool = "rk_insert_replace"
     fn owner(field: rakta.insert.Element, mut pid: i32) -> i32 = "AXUIElementGetPid"
     fn release(field: rakta.insert.Element) -> () = "rk_insert_release"
@@ -71,12 +75,15 @@ pub layer Mac: rakta.core.Desktop needs { InsertLib, std.sys.Clock } {
     }
     fn front() -> rakta.core.App { app_in_front() }
     fn release(field: rakta.core.Field) -> () { InsertLib.release(Element { raw: field.id }) }
+    fn same(a: rakta.core.Field, b: rakta.core.Field) -> bool { InsertLib.same(Element { raw: a.id }, Element { raw: b.id }) }
     fn owner(field: rakta.core.Field) -> i64 {
         let pid: i32 = 0
         if InsertLib.owner(Element { raw: field.id }, mut pid) != 0 { return 0 }
         pid.to_i64()
     }
     fn writable(field: rakta.core.Field) -> bool { InsertLib.writable(Element { raw: field.id }) }
+    fn editable(field: rakta.core.Field) -> bool { InsertLib.editable(Element { raw: field.id }) }
+    fn select(field: rakta.core.Field, start: i64, length: i64) -> () { InsertLib.select(Element { raw: field.id }, start, length) }
     fn read(field: rakta.core.Field) -> Option<rakta.core.Reading> {
         let count: i64 = 0
         let start: i64 = 0
@@ -95,7 +102,8 @@ pub layer Mac: rakta.core.Desktop needs { InsertLib, std.sys.Clock } {
         rakta.core.Loan { id: loan.raw }
     }
     fn return_clipboard(loan: rakta.core.Loan) -> bool { InsertLib.give_back(Lent { raw: loan.id }) }
-    fn press_paste() -> bool { press_command_v() }
+    fn press_paste() -> bool { press(V_KEY, COMMAND) }
+    fn press_delete() -> bool { press(DELETE_KEY, 0) }
     fn wait(ms: u64) -> () { std.sys.Clock.sleep(std.time.millis(ms.to_i64())) }
 }
 
@@ -112,14 +120,14 @@ priv fn text_in(bytes: [u8]) -> str {
     std.text.from_utf8_slice(bytes[0..end]) ?? ""
 }
 
-priv fn press_command_v() -> bool needs { InsertLib } {
+priv fn press(key: u16, flags: u64) -> bool needs { InsertLib } {
     let source = InsertLib.key_source(PRIVATE_SOURCE)
-    let down = InsertLib.key_press(source, V_KEY, true)
-    let up = InsertLib.key_press(source, V_KEY, false)
+    let down = InsertLib.key_press(source, key, true)
+    let up = InsertLib.key_press(source, key, false)
     let ready = false
     if down is .Some(d) && up is .Some(u) {
-        InsertLib.set_flags(d, COMMAND)
-        InsertLib.set_flags(u, COMMAND)
+        InsertLib.set_flags(d, flags)
+        InsertLib.set_flags(u, flags)
         InsertLib.post(SESSION_TAP, d)
         InsertLib.post(SESSION_TAP, u)
         ready = true

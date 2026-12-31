@@ -5,6 +5,7 @@ priv const FLAGS_CHANGED: u32 = 12
 
 priv const LETTER: i64 = 0
 priv const SHIFT: i64 = 56
+priv const ESCAPE: i64 = 53
 priv const FN: i64 = 63
 priv const LEFT_ARROW: i64 = 123
 priv const GLOBE: i64 = 179
@@ -23,6 +24,7 @@ priv fn drained(keys: KeysHandle) -> str needs { KeysLib } {
             .Down => "down",
             .Up => "up",
             .OtherKey => "other",
+            .Escape => "escape",
         }
         if !seen.is_empty() { seen.push(" ") }
         seen.push("${name}@${event.at_ns}")
@@ -61,6 +63,16 @@ test "keys pressed without Fn are not reported" {
         KeysLib.feed(keys, FLAGS_CHANGED, SHIFT, SHIFT_FLAG, 3)
         KeysLib.feed(keys, FLAGS_CHANGED, SHIFT, 0, 4)
         assert drained(keys) == ""
+    }
+}
+
+test "Escape is reported by itself, and as another key while Fn is held" {
+    provide { KeysLib } {
+        let keys = opened()?
+        KeysLib.feed(keys, KEY_DOWN, ESCAPE, 0, 1)
+        KeysLib.feed(keys, FLAGS_CHANGED, FN, FN_FLAG, 2)
+        KeysLib.feed(keys, KEY_DOWN, ESCAPE, FN_FLAG, 3)
+        assert drained(keys) == "escape@1 down@2 other@3"
     }
 }
 

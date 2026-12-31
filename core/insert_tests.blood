@@ -24,8 +24,11 @@ priv layer Fake(world: World, first: Focus, writes: Writes, pastes: Pastes, kept
     }
     fn front() -> App { App { id: "test.app", name: "Test" } }
     fn release(_field: Field) -> () { let _ = world.fields.fetch_add(-1, .SeqCst) }
+    fn same(a: Field, b: Field) -> bool { a.id == b.id }
     fn owner(field: Field) -> i64 { field.id.to_i64() }
     fn writable(_field: Field) -> bool { writes != .Locked }
+    fn editable(_field: Field) -> bool { false }
+    fn select(_field: Field, _start: i64, _length: i64) -> () {}
     fn read(_field: Field) -> Option<Reading> {
         if writes == .Unreadable { return .None }
         .Some(Reading { count: utf16_len(world.text()), start: 1, selected: 0 })
@@ -46,6 +49,7 @@ priv layer Fake(world: World, first: Focus, writes: Writes, pastes: Pastes, kept
         let _ = world.loans.fetch_add(-1, .SeqCst)
         kept
     }
+    fn press_delete() -> bool { false }
     fn press_paste() -> bool {
         if pastes == .Works { world.content.store(RIGHT, .SeqCst) }
         pastes != .NotPressed
@@ -65,10 +69,20 @@ priv fn World.new() -> World {
     }
 }
 
+priv fn let_go(outcome: Outcome, landing: Option<Landing>) -> Outcome needs { Desktop } {
+    if landing is .Some(l) { l.release() }
+    outcome
+}
+
+priv fn outcome_of(settled: Option<Settled>) -> Option<Outcome> needs { Desktop } { if settled is .Some(s) { .Some(let_go(s.outcome, s.landing)) } else { .None } }
+
 priv fn settled(move delivery: Delivery) -> Outcome needs { Desktop } {
     match delivery {
-        .Ended { outcome } => outcome
-        .Pasted { paste } => paste.finish(0)
+        .Ended { outcome, landing } => let_go(outcome, landing)
+        .Pasted { paste } => {
+            let done = paste.finish(0)
+            let_go(done.outcome, done.landing)
+        }
     }
 }
 
@@ -97,7 +111,7 @@ priv fn send_first(world: World, writes: Writes, mut inserter: Inserter) -> () {
 }
 
 priv fn checked(world: World, paste: Paste, pastes: Pastes, waited_ms: u64) -> Option<Outcome> {
-    provide { Fake(world, FIELD, .Ignored, pastes, true) } { paste.check(waited_ms) }
+    provide { Fake(world, FIELD, .Ignored, pastes, true) } { outcome_of(paste.check(waited_ms)) }
 }
 
 test "an app that ignores direct writes gets a paste at once the next time" {

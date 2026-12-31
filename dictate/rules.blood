@@ -13,7 +13,7 @@ pub fn tell(events: std.sync.Channel<Heard>, event: rakta.core.DictationEvent) {
 pub fn watch_keys(keys: rakta.keys.KeysHandle, events: std.sync.Channel<Heard>) needs { rakta.keys.KeysLib } {
     while !events.is_closed() {
         let .Some(key) = rakta.keys.next_event(keys, KEYS_WAIT_MS) else { continue }
-        let event: rakta.core.DictationEvent = match key.kind { .Down => .FnDown, .Up => .FnUp, .OtherKey => .OtherKey }
+        let event: rakta.core.DictationEvent = match key.kind { .Down => .FnDown, .Up => .FnUp, .OtherKey => .OtherKey, .Escape => .Escape }
         let _ = events.send(Heard { event, at_ns: key.at_ns })
     }
 }
@@ -30,7 +30,6 @@ pub fn decide(events: std.sync.Channel<Heard>, orders: std.sync.Channel<Order>, 
             .Err(.Closed) => { break }
         }
         carry_out(dictation.on(heard.event, heard.at_ns), heard.at_ns, orders, jobs)
-        if dictation.state() is .Locked { .. } { carry_out(dictation.on(.Escape, heard.at_ns), heard.at_ns, orders, jobs) }
         let state = dictation.state()
         if state != told { let _ = news.send(.Now { state }) }
         told = state
@@ -46,7 +45,8 @@ priv fn carry_out(actions: [rakta.core.DictationAction], at_ns: u64, orders: std
             .Discard { id } => { let _ = orders.send(.Discard { id }) }
             .Save { id } => { let _ = jobs.send(.Save { id }) }
             .Insert { id } => { let _ = jobs.send(.Insert { id }) }
-            .Keep { .. } | .Retry { .. } | .Undo { .. } => {}
+            .Undo { id } => { let _ = jobs.send(.Undo { id }) }
+            .Keep { .. } | .Retry { .. } => {}
         }
     }
 }

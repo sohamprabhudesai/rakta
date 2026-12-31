@@ -69,6 +69,24 @@
     ],
     "narrow": "Where the line is thin, cells turn along it, stretch by 1.4 and pass in single file."
   },
+  "lock_hint": {
+    "text": "Tap Fn to stop",
+    "text_size": 14,
+    "icon": 18,
+    "icon_gap": 6,
+    "clear_of_words": 14
+  },
+  "undo_chip": {
+    "height": 52,
+    "from_bottom": 20,
+    "padding_left": 18,
+    "padding_right": 4,
+    "gap": 14,
+    "text_size": 15,
+    "button_height": 44,
+    "button_padding": 16,
+    "fade_seconds": 0.16
+  },
   "release": {
     "rule": "The line closes where it is, with the opening spring. Nothing travels to the cursor. Insert the text the moment it is ready, even while the line is still closing."
   },

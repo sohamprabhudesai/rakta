@@ -29,3 +29,12 @@ test "the box shows a waiting word, then the words, then nothing after release" 
     for _i in 0..60 { s.motion.step(0.016, 0.0, ROOM) }
     assert words_drawn(s) == 0
 }
+
+test "a locked line says how to stop" {
+    let s = Scene { motion: rakta.core.Motion.new(3), live: rakta.core.Live.new() }
+    s.motion.press(false)
+    s.motion.keep_clear(.None, ROOM)
+    s.motion.lock()
+    for _i in 0..60 { s.motion.step(0.016, 0.5, ROOM) }
+    assert words_drawn(s) == 2
+}
