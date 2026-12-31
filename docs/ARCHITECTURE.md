@@ -191,6 +191,7 @@ Snippets will be a second list beside `corrections`. Adding them raises the vers
 - **Live words:** a settled word that may be the start of a longer correction stays dimmed until the next words decide it.
 - **Picking up changes:** Scribe reads the file at the start of each dictation, so a new correction applies to the next one.
 - **Damaged or newer files** are handled as `settings.json` is: a message is shown once, the next change replaces a damaged file, and a newer file is never overwritten. Until the file can be read, Rakta uses the corrections it last read, or none.
+- **Damaged files are kept:** before one is replaced, it is renamed to `words-damaged-1.json`, or the next free number, so no earlier copy is overwritten.
 - **Fixing an old dictation** changes the word everywhere in that entry, and nothing else in it.
 
 | For the screens | Does |

@@ -38,14 +38,25 @@ test "a cut-off save of the words does not stop the next one" {
     }
 }
 
-test "a damaged words file is reported and can be replaced" {
+test "a damaged words file is reported, and kept under its own name when it is replaced" {
     provide { std.sys.Host } {
         let tmp = std.r#test.TempDir.with_prefix("rakta-words")?
         defer tmp.close() ?? ()
-        put("${tmp.path()}/words.json", "{\"version\":1")?
-        assert known(tmp.path()) == "damaged"
-        assert correct_word(tmp.path(), "nita", "Neeto")?
-        assert known(tmp.path()) == "nita>Neeto"
+        let root = tmp.path()
+        put("$root/words.json", "first {")?
+        assert known(root) == "damaged"
+        assert !correct_word(root, "?", "x")?
+        assert std.sys.Fs.list(root)?.len() == 1
+        assert correct_word(root, "nita", "Neeto")?
+        assert known(root) == "nita>Neeto"
+        assert std.sys.Fs.read_text("$root/words-damaged-1.json")? == "first {"
+        assert correct_word(root, "blocars", "blockers")?
+        assert std.sys.Fs.list(root)?.len() == 2
+        std.sys.write_text("$root/words.json", "second {")?
+        forget_word(root, "nita")?
+        assert known(root) == ""
+        assert std.sys.Fs.read_text("$root/words-damaged-1.json")? == "first {"
+        assert std.sys.Fs.read_text("$root/words-damaged-2.json")? == "second {"
     }
 }
 
