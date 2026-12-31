@@ -1,0 +1,106 @@
+namespace rakta.core
+
+@derive(Copy, Eq)
+priv enum Writes { Works, Ignored, Changed, Silent, Locked, Unreadable }
+
+@derive(Copy, Eq)
+priv enum Pastes { Works, Ignored, NotPressed, NotLent, Secure }
+
+priv struct World { content: std.sync.Atomic<u32>, fields: std.sync.Atomic<i64>, loans: std.sync.Atomic<i64> }
+
+priv const RIGHT: u32 = 1
+priv const CHANGED: u32 = 2
+
+priv fn World.text(world: World) -> str {
+    let content = world.content.load(.SeqCst)
+    if content == RIGHT { "a🙏 दोb" } else if content == CHANGED { "a🙏 दो!b" } else { "ab" }
+}
+
+priv layer Fake(world: World, first: Focus, writes: Writes, pastes: Pastes, kept: bool): Desktop {
+    fn focus() -> Focus {
+        if world.loans.load(.SeqCst) > 0 && pastes == .Secure { return .Secure }
+        if first is .On { .. } { let _ = world.fields.fetch_add(1, .SeqCst) }
+        first
+    }
+    fn release(_field: Field) -> () { let _ = world.fields.fetch_add(-1, .SeqCst) }
+    fn writable(_field: Field) -> bool { writes != .Locked }
+    fn read(_field: Field) -> Option<Reading> {
+        if writes == .Unreadable { return .None }
+        .Some(Reading { count: utf16_len(world.text()), start: 1, selected: 0 })
+    }
+    fn has_text(_field: Field, start: i64, text: str) -> bool { start == 1 && world.text() == "a${text}b" }
+    fn replace_selection(_field: Field, _text: str) -> Reply {
+        if writes == .Works { world.content.store(RIGHT, .SeqCst) }
+        if writes == .Changed { world.content.store(CHANGED, .SeqCst) }
+        if writes == .Silent { .NoAnswer } else { .Answered }
+    }
+    fn lend_clipboard(_text: str, mut lent: bool) -> Loan {
+        let _ = world.loans.fetch_add(1, .SeqCst)
+        lent = pastes != .NotLent
+        Loan { id: 1 }
+    }
+    fn return_clipboard(_loan: Loan) -> bool {
+        let _ = world.loans.fetch_add(-1, .SeqCst)
+        kept
+    }
+    fn press_paste() -> bool {
+        if pastes == .Works { world.content.store(RIGHT, .SeqCst) }
+        pastes != .NotPressed
+    }
+    fn wait(_ms: u64) -> () {}
+}
+
+priv const FIELD: Focus = .On { field: Field { id: 7 } }
+
+priv fn insert_in(world: World, focus: Focus, writes: Writes, pastes: Pastes, kept: bool) -> Outcome {
+    provide { Fake(world, focus, writes, pastes, kept) } { insert("🙏 दो") }
+}
+
+priv fn run(focus: Focus, writes: Writes, pastes: Pastes, kept: bool) -> Outcome {
+    let world = World { content: std.sync.Atomic.new(0), fields: std.sync.Atomic.new(0), loans: std.sync.Atomic.new(0) }
+    let done = insert_in(world, focus, writes, pastes, kept)
+    assert world.fields.load(.SeqCst) == 0
+    assert world.loans.load(.SeqCst) == 0
+    done
+}
+
+priv fn outcome(focus: Focus, writes: Writes, pastes: Pastes) -> Outcome { run(focus, writes, pastes, true) }
+
+test "a direct write that lands needs no clipboard" {
+    assert outcome(FIELD, .Works, .Works) == .Inserted { by: .Accessibility, confirmed: true, clipboard_kept: true }
+}
+
+test "text that may have gone in is never pasted a second time" {
+    assert outcome(FIELD, .Changed, .Works) == .Inserted { by: .Accessibility, confirmed: false, clipboard_kept: true }
+    assert outcome(FIELD, .Silent, .Works) == .Inserted { by: .Accessibility, confirmed: false, clipboard_kept: true }
+}
+
+test "paste follows when nothing went in" {
+    assert outcome(FIELD, .Ignored, .Works) == .Inserted { by: .Paste, confirmed: true, clipboard_kept: true }
+    assert outcome(FIELD, .Locked, .Works) == .Inserted { by: .Paste, confirmed: true, clipboard_kept: true }
+    assert outcome(FIELD, .Ignored, .Ignored) == .Inserted { by: .Paste, confirmed: false, clipboard_kept: true }
+    assert outcome(FIELD, .Unreadable, .Works) == .Inserted { by: .Paste, confirmed: false, clipboard_kept: true }
+    assert outcome(.Unknown, .Works, .Works) == .Inserted { by: .Paste, confirmed: false, clipboard_kept: true }
+}
+
+test "password fields and a missing permission stop everything" {
+    assert outcome(.Secure, .Works, .Works) == .Refused
+    assert outcome(.NotAllowed, .Works, .Works) == .NotAllowed
+    assert outcome(FIELD, .Ignored, .Secure) == .Refused
+}
+
+test "a paste that cannot be sent is a failure" {
+    assert outcome(FIELD, .Ignored, .NotPressed) == .Failed { clipboard_kept: true }
+    assert outcome(FIELD, .Ignored, .NotLent) == .Failed { clipboard_kept: true }
+}
+
+test "a clipboard that did not come back whole is reported" {
+    assert run(FIELD, .Ignored, .Works, false) == .Inserted { by: .Paste, confirmed: true, clipboard_kept: false }
+}
+
+test "text is measured the way the system measures it" {
+    assert utf16_len("") == 0
+    assert utf16_len("abc") == 3
+    assert utf16_len("दो") == 2
+    assert utf16_len("🙏 a") == 4
+}

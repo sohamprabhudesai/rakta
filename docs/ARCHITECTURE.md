@@ -18,11 +18,11 @@ Decisions and screens live in Blood. Anything that talks to the operating system
 
 ```text
 rakta/
-  core/            pure Blood: states, words, history, text cleanup
+  core/            pure Blood: states, words, history, text cleanup, insertion rules
   app/             Mac windows, overlay line, menu bar
   kit/             theme from design/tokens.json, controls, artery line, logo
   engine/          the speech process and its message format
-  native/asr/      C wrapper around tinyasr.h and tinylid.h
+  native/asr/      Blood bindings to tinyasr.h and tinylid.h
   native/mac/      Objective-C: keys, microphone, insertion, downloads
   android/         Kotlin shell and Gradle project
   scripts/  tests/  docs/  design/

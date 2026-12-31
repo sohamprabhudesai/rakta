@@ -4,11 +4,8 @@ Package {
     caps: []
     test_caps: [.Fs]
     ffi: Ffi {
-        symbols: ["rk_asr_*"]
+        symbols: ["tinyasr_*", "sysctlbyname"]
         macos: Link {
-            c_sources: ["rk_asr.c"]
-            include_dirs: ["build"]
-            c_flags: ["-std=c17", "-Wall", "-Wextra", "-Werror", "-O2"]
             libs: ["tinyasr"]
             lib_dirs: ["build"]
         }

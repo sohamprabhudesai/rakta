@@ -2,24 +2,44 @@ namespace rakta.insert
 
 @repr(i32)
 @derive(Copy)
-priv enum Field { Plain, Ignores, Changes, Locked }
+priv enum Kind { Plain, Ignores, Changes, Locked }
+
+@repr(transparent)
+@derive(Copy)
+priv struct Window { priv raw: u64 }
 
 priv extern service Fixture {
-    fn write(kind: rakta.insert.Field, before: [u8], from: std.ffi.CSize, selected: std.ffi.CSize, text: [u8], after: [u8], mut right: bool) -> rakta.insert.Step = "rk_insert_fixture_write"
-    fn is_secure(password: bool) -> bool = "rk_insert_fixture_is_secure"
+    fn open(kind: rakta.insert.Kind, before: [u8], from: std.ffi.CSize, selected: std.ffi.CSize) -> rakta.insert.Window = "rk_insert_fixture_open"
+    fn open_line(password: bool) -> rakta.insert.Window = "rk_insert_fixture_open_line"
+    fn field(line: bool) -> Element = "rk_insert_fixture_field"
+    fn holds(window: rakta.insert.Window, text: [u8]) -> bool = "rk_insert_fixture_holds"
+    fn close(window: rakta.insert.Window) -> () = "rk_insert_fixture_close"
     fn clipboard_returns(items: std.ffi.CSize) -> bool = "rk_insert_fixture_clipboard_returns"
     fn newer_copy_stays() -> bool = "rk_insert_fixture_newer_copy_stays"
 }
 
-priv fn write_over(kind: Field, before: str, from: u64, selected: u64, text: str, after: str) -> Step needs { Fixture } {
-    let right = false
-    let step = Fixture.write(kind, std.bytes.of_str(before), std.ffi.CSize.from_u64(from), std.ffi.CSize.from_u64(selected), std.bytes.of_str(text), std.bytes.of_str(after), mut right)
+priv fn write_over(kind: Kind, before: str, from: u64, selected: u64, text: str, after: str) -> rakta.core.Step needs { Fixture, InsertLib, rakta.core.Desktop } {
+    let window = Fixture.open(kind, std.bytes.of_str(before), std.ffi.CSize.from_u64(from), std.ffi.CSize.from_u64(selected))
+    let field = Fixture.field(false)
+    let step = rakta.core.write_in(rakta.core.Field { id: field.raw }, text)
+    let right = Fixture.holds(window, std.bytes.of_str(after))
+    InsertLib.release(field)
+    Fixture.close(window)
     assert right
     step
 }
 
+priv fn line_is_secure(password: bool) -> bool needs { Fixture, InsertLib } {
+    let window = Fixture.open_line(password)
+    let field = Fixture.field(true)
+    let secure = InsertLib.is_secure(field)
+    InsertLib.release(field)
+    Fixture.close(window)
+    secure
+}
+
 test "text goes in at the caret and over a selection" {
-    provide { Fixture } {
+    provide { std.sys.Host, Fixture, InsertLib, Mac } {
         assert write_over(.Plain, "", 0, 0, "Hello, नमस्ते 🙏", "Hello, नमस्ते 🙏") == .Done
         assert write_over(.Plain, "one two", 4, 3, "दो", "one दो") == .Done
         assert write_over(.Plain, "🙏 end", 3, 0, "दो ", "🙏 दो end") == .Done
@@ -27,22 +47,22 @@ test "text goes in at the caret and over a selection" {
 }
 
 test "a field that takes nothing is reported, so paste can follow" {
-    provide { Fixture } {
+    provide { std.sys.Host, Fixture, InsertLib, Mac } {
         assert write_over(.Ignores, "one", 3, 0, " two", "one") == .Nothing
         assert write_over(.Locked, "one", 3, 0, " two", "one") == .Nothing
     }
 }
 
 test "a field that changes the text is not called done" {
-    provide { Fixture } {
+    provide { std.sys.Host, Fixture, InsertLib, Mac } {
         assert write_over(.Changes, "", 0, 0, "one", "one!") == .Unclear
     }
 }
 
 test "password fields are refused and ordinary ones are not" {
-    provide { Fixture } {
-        assert Fixture.is_secure(true)
-        assert !Fixture.is_secure(false)
+    provide { Fixture, InsertLib } {
+        assert line_is_secure(true)
+        assert !line_is_secure(false)
     }
 }
 
@@ -51,27 +71,4 @@ test "the clipboard is restored" {
         for items in [0u64, 1, 2] { assert Fixture.clipboard_returns(std.ffi.CSize.from_u64(items)) }
         assert Fixture.newer_copy_stays()
     }
-}
-
-priv layer Fake(written: Step, pasted: Step): Ways {
-    fn write(_text: [u8]) -> Step { written }
-    fn paste(_text: [u8], mut clipboard_kept: bool) -> Step { clipboard_kept = false; pasted }
-}
-
-priv fn outcome(written: Step, pasted: Step) -> Outcome {
-    provide { Fake(written, pasted) } { insert("text") }
-}
-
-test "paste is tried only when nothing went in" {
-    assert outcome(.Done, .Done) == .Inserted { by: .Accessibility, confirmed: true, clipboard_kept: true }
-    assert outcome(.Unclear, .Done) == .Inserted { by: .Accessibility, confirmed: false, clipboard_kept: true }
-    assert outcome(.Refused, .Done) == .Refused
-    assert outcome(.NotAllowed, .Done) == .NotAllowed
-}
-
-test "how the paste went is passed on" {
-    assert outcome(.Nothing, .Done) == .Inserted { by: .Paste, confirmed: true, clipboard_kept: false }
-    assert outcome(.Nothing, .Unclear) == .Inserted { by: .Paste, confirmed: false, clipboard_kept: false }
-    assert outcome(.Nothing, .Refused) == .Refused
-    assert outcome(.Nothing, .Nothing) == .Failed { clipboard_kept: false }
 }

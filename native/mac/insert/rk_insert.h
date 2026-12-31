@@ -1,18 +1,25 @@
 #pragma once
+#include <ApplicationServices/ApplicationServices.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
-typedef enum : int32_t {
-    RK_INSERT_DONE = 0,
-    RK_INSERT_NOTHING = 1,
-    RK_INSERT_UNCLEAR = 2,
-    RK_INSERT_REFUSED = 3,
-    RK_INSERT_NOT_ALLOWED = 4,
-} RkInsertStep;
+typedef struct RkLoan RkLoan;
 
-bool rk_insert_allowed(bool ask);
+AXUIElementRef rk_insert_focused(void);
 
-RkInsertStep rk_insert_write(const uint8_t *text, size_t len);
+bool rk_insert_is_secure(AXUIElementRef field);
 
-RkInsertStep rk_insert_paste(const uint8_t *text, size_t len, bool *clipboard_kept);
+bool rk_insert_writable(AXUIElementRef field);
+
+bool rk_insert_read(AXUIElementRef field, int64_t *count, int64_t *start, int64_t *selected);
+
+bool rk_insert_has_text(AXUIElementRef field, int64_t start, const uint8_t *text, size_t len);
+
+bool rk_insert_replace(AXUIElementRef field, const uint8_t *text, size_t len);
+
+void rk_insert_release(AXUIElementRef field);
+
+RkLoan *rk_insert_lend(const uint8_t *text, size_t len, bool *lent);
+
+bool rk_insert_give_back(RkLoan *loan);

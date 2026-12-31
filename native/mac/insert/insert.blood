@@ -1,52 +1,95 @@
 namespace rakta.insert
 
-@repr(i32)
-@derive(Copy, Eq, Show)
-pub enum Step { Done, Nothing, Unclear, Refused, NotAllowed }
+@repr(transparent)
+@derive(Copy)
+priv struct Element { priv raw: u64 }
+
+@repr(transparent)
+@derive(Copy)
+priv struct Lent { priv raw: u64 }
+
+@repr(transparent)
+@derive(Copy)
+priv struct KeySource { priv raw: u64 }
+
+@repr(transparent)
+@derive(Copy)
+priv struct KeyPress { priv raw: u64 }
+
+priv const PRIVATE_SOURCE: i32 = -1
+priv const SESSION_TAP: u32 = 1
+priv const V_KEY: u16 = 9
+priv const COMMAND: u64 = 0x100000
 
 pub extern service InsertLib {
-    fn allowed(ask: bool) -> bool = "rk_insert_allowed"
-    fn write(text: [u8]) -> rakta.insert.Step = "rk_insert_write"
-    fn paste(text: [u8], mut clipboard_kept: bool) -> rakta.insert.Step = "rk_insert_paste"
+    fn trusted() -> bool = "AXIsProcessTrusted"
+    fn secure_input() -> bool = "IsSecureEventInputEnabled"
+    fn focused() -> Option<rakta.insert.Element> = "rk_insert_focused"
+    fn is_secure(field: rakta.insert.Element) -> bool = "rk_insert_is_secure"
+    fn writable(field: rakta.insert.Element) -> bool = "rk_insert_writable"
+    fn read(field: rakta.insert.Element, mut count: i64, mut start: i64, mut selected: i64) -> bool = "rk_insert_read"
+    fn has_text(field: rakta.insert.Element, start: i64, text: [u8]) -> bool = "rk_insert_has_text"
+    fn replace(field: rakta.insert.Element, text: [u8]) -> bool = "rk_insert_replace"
+    fn release(field: rakta.insert.Element) -> () = "rk_insert_release"
+    fn lend(text: [u8], mut lent: bool) -> rakta.insert.Lent = "rk_insert_lend"
+    fn give_back(loan: rakta.insert.Lent) -> bool = "rk_insert_give_back"
+    fn key_source(state: i32) -> Option<rakta.insert.KeySource> = "CGEventSourceCreate"
+    fn key_press(source: Option<rakta.insert.KeySource>, key: u16, down: bool) -> Option<rakta.insert.KeyPress> = "CGEventCreateKeyboardEvent"
+    fn set_flags(press: rakta.insert.KeyPress, flags: u64) -> () = "CGEventSetFlags"
+    fn post(tap: u32, press: rakta.insert.KeyPress) -> () = "CGEventPost"
+    fn release_source(source: rakta.insert.KeySource) -> () = "CFRelease"
+    fn release_press(press: rakta.insert.KeyPress) -> () = "CFRelease"
 }
 
-pub service Ways {
-    fn write(text: [u8]) -> Step
-    fn paste(text: [u8], mut clipboard_kept: bool) -> Step
-}
-
-pub layer Mac: Ways needs { InsertLib } {
-    fn write(text: [u8]) -> Step { InsertLib.write(text) }
-    fn paste(text: [u8], mut clipboard_kept: bool) -> Step { InsertLib.paste(text, mut clipboard_kept) }
-}
-
-@derive(Copy, Eq, Show)
-pub enum Method { Accessibility, Paste }
-
-@derive(Copy, Eq, Show)
-pub enum Outcome {
-    Inserted { by: Method, confirmed: bool, clipboard_kept: bool }
-    Refused
-    NotAllowed
-    Failed { clipboard_kept: bool }
-}
-
-pub fn insert(text: str) -> Outcome needs { Ways } {
-    let bytes = std.bytes.of_str(text)
-    match Ways.write(bytes) {
-        .Done => .Inserted { by: .Accessibility, confirmed: true, clipboard_kept: true }
-        .Unclear => .Inserted { by: .Accessibility, confirmed: false, clipboard_kept: true }
-        .Refused => .Refused
-        .NotAllowed => .NotAllowed
-        .Nothing => {
-            let kept = true
-            match Ways.paste(bytes, mut kept) {
-                .Done => .Inserted { by: .Paste, confirmed: true, clipboard_kept: kept }
-                .Unclear => .Inserted { by: .Paste, confirmed: false, clipboard_kept: kept }
-                .Refused => .Refused
-                .NotAllowed => .NotAllowed
-                .Nothing => .Failed { clipboard_kept: kept }
-            }
+pub layer Mac: rakta.core.Desktop needs { InsertLib, std.sys.Clock } {
+    fn focus() -> rakta.core.Focus {
+        if !InsertLib.trusted() { return .NotAllowed }
+        if InsertLib.secure_input() { return .Secure }
+        let .Some(field) = InsertLib.focused() else { return .Unknown }
+        if InsertLib.is_secure(field) {
+            InsertLib.release(field)
+            return .Secure
         }
+        .On { field: rakta.core.Field { id: field.raw } }
     }
+    fn release(field: rakta.core.Field) -> () { InsertLib.release(Element { raw: field.id }) }
+    fn writable(field: rakta.core.Field) -> bool { InsertLib.writable(Element { raw: field.id }) }
+    fn read(field: rakta.core.Field) -> Option<rakta.core.Reading> {
+        let count: i64 = 0
+        let start: i64 = 0
+        let selected: i64 = 0
+        if !InsertLib.read(Element { raw: field.id }, mut count, mut start, mut selected) { return .None }
+        .Some(rakta.core.Reading { count, start, selected })
+    }
+    fn has_text(field: rakta.core.Field, start: i64, text: str) -> bool {
+        InsertLib.has_text(Element { raw: field.id }, start, std.bytes.of_str(text))
+    }
+    fn replace_selection(field: rakta.core.Field, text: str) -> rakta.core.Reply {
+        if InsertLib.replace(Element { raw: field.id }, std.bytes.of_str(text)) { .Answered } else { .NoAnswer }
+    }
+    fn lend_clipboard(text: str, mut lent: bool) -> rakta.core.Loan {
+        let loan = InsertLib.lend(std.bytes.of_str(text), mut lent)
+        rakta.core.Loan { id: loan.raw }
+    }
+    fn return_clipboard(loan: rakta.core.Loan) -> bool { InsertLib.give_back(Lent { raw: loan.id }) }
+    fn press_paste() -> bool { press_command_v() }
+    fn wait(ms: u64) -> () { std.sys.Clock.sleep(std.time.millis(ms.to_i64())) }
+}
+
+priv fn press_command_v() -> bool needs { InsertLib } {
+    let source = InsertLib.key_source(PRIVATE_SOURCE)
+    let down = InsertLib.key_press(source, V_KEY, true)
+    let up = InsertLib.key_press(source, V_KEY, false)
+    let ready = false
+    if down is .Some(d) && up is .Some(u) {
+        InsertLib.set_flags(d, COMMAND)
+        InsertLib.set_flags(u, COMMAND)
+        InsertLib.post(SESSION_TAP, d)
+        InsertLib.post(SESSION_TAP, u)
+        ready = true
+    }
+    if down is .Some(d) { InsertLib.release_press(d) }
+    if up is .Some(u) { InsertLib.release_press(u) }
+    if source is .Some(s) { InsertLib.release_source(s) }
+    ready
 }

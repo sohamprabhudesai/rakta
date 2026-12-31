@@ -1,0 +1,34 @@
+namespace rakta.core
+
+pub const SHORTEST_HOLD_NS: u64 = 350000000
+
+@derive(Copy, Eq, Show)
+pub enum HoldEvent { Down, Up, OtherKey }
+
+@derive(Copy, Eq, Show)
+pub enum HoldAction { Nothing, Start, Discard, Finish }
+
+@derive(Copy)
+pub struct Hold { priv down_at: Option<u64> = .None }
+
+pub fn Hold.new() -> Hold { Hold {} }
+
+pub fn Hold.on(mut hold: Hold, event: HoldEvent, at_ns: u64) -> HoldAction {
+    let held = hold.down_at
+    match event {
+        .Down => {
+            if held is .Some(_) { return .Nothing }
+            hold.down_at = .Some(at_ns)
+            .Start
+        }
+        .OtherKey => {
+            hold.down_at = .None
+            if held is .Some(_) { .Discard } else { .Nothing }
+        }
+        .Up => {
+            hold.down_at = .None
+            let .Some(since) = held else { return .Nothing }
+            if at_ns < since || at_ns - since < SHORTEST_HOLD_NS { .Discard } else { .Finish }
+        }
+    }
+}

@@ -15,10 +15,6 @@
 }
 @end
 
-static NSString *string_of(const uint8_t *text, size_t len) {
-    return [[NSString alloc] initWithBytes:text length:len encoding:NSUTF8StringEncoding];
-}
-
 static NSWindow *window_with(NSView *view) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{
@@ -54,29 +50,41 @@ static id our_field(CFStringRef role) {
     return field;
 }
 
-RkInsertStep rk_insert_fixture_write(RkFixtureField kind, const uint8_t *before, size_t before_len, size_t from, size_t selected,
-                                     const uint8_t *text, size_t len, const uint8_t *after, size_t after_len, bool *right) {
+RkFixture *rk_insert_fixture_open(RkFixtureField kind, const uint8_t *before, size_t len, size_t from, size_t selected) {
     @autoreleasepool {
         RkFixtureView *view = [[RkFixtureView alloc] initWithFrame:NSMakeRect(0, 0, 300, 200)];
         view.kind = kind;
-        view.string = string_of(before, before_len);
+        view.string = rk_string_of(before, len);
         view.selectedRange = NSMakeRange(from, selected);
         view.editable = kind != RK_FIXTURE_LOCKED;
-        NSWindow *window = window_with(view);
-        RkInsertStep step = rk_field_write((__bridge AXUIElementRef)our_field(kAXTextAreaRole), string_of(text, len));
-        *right = [view.string isEqualToString:string_of(after, after_len)];
-        [window close];
-        return step;
+        return (RkFixture *)CFBridgingRetain(window_with(view));
     }
 }
 
-bool rk_insert_fixture_is_secure(bool password) {
+RkFixture *rk_insert_fixture_open_line(bool password) {
     @autoreleasepool {
         NSRect frame = NSMakeRect(0, 0, 200, 30);
-        NSWindow *window = window_with(password ? [[NSSecureTextField alloc] initWithFrame:frame] : [[NSTextField alloc] initWithFrame:frame]);
-        bool secure = rk_field_is_secure((__bridge AXUIElementRef)our_field(kAXTextFieldRole));
+        return (RkFixture *)CFBridgingRetain(window_with(password ? [[NSSecureTextField alloc] initWithFrame:frame] : [[NSTextField alloc] initWithFrame:frame]));
+    }
+}
+
+AXUIElementRef rk_insert_fixture_field(bool line) {
+    @autoreleasepool {
+        return (AXUIElementRef)CFBridgingRetain(our_field(line ? kAXTextFieldRole : kAXTextAreaRole));
+    }
+}
+
+bool rk_insert_fixture_holds(RkFixture *fixture, const uint8_t *text, size_t len) {
+    @autoreleasepool {
+        NSTextView *view = ((__bridge NSWindow *)(void *)fixture).contentView.subviews.firstObject;
+        return [view.string isEqualToString:rk_string_of(text, len)];
+    }
+}
+
+void rk_insert_fixture_close(RkFixture *fixture) {
+    @autoreleasepool {
+        NSWindow *window = CFBridgingRelease(fixture);
         [window close];
-        return secure;
     }
 }
 
@@ -104,13 +112,13 @@ bool rk_insert_fixture_clipboard_returns(size_t count) {
         if (count) [board writeObjects:items];
         NSArray *before = contents(board);
 
-        bool complete;
-        NSArray *saved = rk_clipboard_save(board, &complete);
-        bool lent = rk_clipboard_lend(board, @"नमस्ते") && [[board stringForType:NSPasteboardTypeString] isEqualToString:@"नमस्ते"];
-        bool restored = rk_clipboard_restore(board, saved, board.changeCount);
+        bool lent;
+        RkLoan *loan = rk_clipboard_lend(board, @"नमस्ते", &lent);
+        lent = lent && [[board stringForType:NSPasteboardTypeString] isEqualToString:@"नमस्ते"];
+        bool restored = rk_insert_give_back(loan);
         bool same = before.count == count && [contents(board) isEqual:before];
         [board releaseGlobally];
-        return complete && lent && restored && same;
+        return lent && restored && same;
     }
 }
 
@@ -119,13 +127,11 @@ bool rk_insert_fixture_newer_copy_stays(void) {
         NSPasteboard *board = [NSPasteboard pasteboardWithUniqueName];
         [board clearContents];
         [board setString:@"old" forType:NSPasteboardTypeString];
-        bool complete;
-        NSArray *saved = rk_clipboard_save(board, &complete);
-        rk_clipboard_lend(board, @"lent");
-        NSInteger lent = board.changeCount;
+        bool lent;
+        RkLoan *loan = rk_clipboard_lend(board, @"lent", &lent);
         [board clearContents];
         [board setString:@"newer" forType:NSPasteboardTypeString];
-        bool stays = rk_clipboard_restore(board, saved, lent) && [[board stringForType:NSPasteboardTypeString] isEqualToString:@"newer"];
+        bool stays = rk_insert_give_back(loan) && lent && [[board stringForType:NSPasteboardTypeString] isEqualToString:@"newer"];
         [board releaseGlobally];
         return stays;
     }

@@ -6,7 +6,7 @@ Package {
     deps: [
         Dep { name: "rakta.core", caps: [] },
         Dep { name: "rakta.asr", caps: [], allow_ffi: true },
-        Dep { name: "rakta.insert", caps: [], allow_ffi: true },
+        Dep { name: "rakta.insert", caps: [.Clock], allow_ffi: true },
         Dep { name: "rakta.keys", caps: [], allow_ffi: true },
         Dep { name: "rakta.mic", caps: [], allow_ffi: true },
         Dep { name: "rakta.pill", caps: [], allow_ffi: true },

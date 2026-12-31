@@ -1,0 +1,150 @@
+namespace rakta.core
+
+priv const CHECK_EVERY_MS: u64 = 20
+priv const WRITE_WAIT_MS: u64 = 300
+priv const PASTE_WAIT_MS: u64 = 600
+
+@derive(Copy, Eq, Show)
+pub struct Field { pub id: u64 }
+
+@derive(Copy, Eq, Show)
+pub struct Loan { pub id: u64 }
+
+@derive(Copy, Eq, Show)
+pub enum Focus { NotAllowed, Secure, Unknown, On { field: Field } }
+
+@derive(Copy, Eq, Show)
+pub struct Reading { pub count: i64, pub start: i64, pub selected: i64 }
+
+@derive(Copy, Eq, Show)
+pub enum Reply { Answered, NoAnswer }
+
+pub service Desktop {
+    fn focus() -> Focus
+    fn release(field: Field) -> ()
+    fn writable(field: Field) -> bool
+    fn read(field: Field) -> Option<Reading>
+    fn has_text(field: Field, start: i64, text: str) -> bool
+    fn replace_selection(field: Field, text: str) -> Reply
+    fn lend_clipboard(text: str, mut lent: bool) -> Loan
+    fn return_clipboard(loan: Loan) -> bool
+    fn press_paste() -> bool
+    fn wait(ms: u64) -> ()
+}
+
+@derive(Copy, Eq, Show)
+pub enum Step { Done, Nothing, Unclear, Refused, NotAllowed }
+
+@derive(Copy, Eq, Show)
+pub enum Method { Accessibility, Paste }
+
+@derive(Copy, Eq, Show)
+pub enum Outcome {
+    Inserted { by: Method, confirmed: bool, clipboard_kept: bool }
+    Refused
+    NotAllowed
+    Failed { clipboard_kept: bool }
+}
+
+pub fn insert(text: str) -> Outcome needs { Desktop } {
+    if text.is_empty() { return .Failed { clipboard_kept: true } }
+    match write(text) {
+        .Done => .Inserted { by: .Accessibility, confirmed: true, clipboard_kept: true }
+        .Unclear => .Inserted { by: .Accessibility, confirmed: false, clipboard_kept: true }
+        .Refused => .Refused
+        .NotAllowed => .NotAllowed
+        .Nothing => {
+            let kept = true
+            match paste(text, mut kept) {
+                .Done => .Inserted { by: .Paste, confirmed: true, clipboard_kept: kept }
+                .Unclear => .Inserted { by: .Paste, confirmed: false, clipboard_kept: kept }
+                .Refused => .Refused
+                .NotAllowed => .NotAllowed
+                .Nothing => .Failed { clipboard_kept: kept }
+            }
+        }
+    }
+}
+
+pub fn write_in(field: Field, text: str) -> Step needs { Desktop } {
+    if !Desktop.writable(field) { return .Nothing }
+    let .Some(before) = Desktop.read(field) else { return .Nothing }
+    let reply = Desktop.replace_selection(field, text)
+    if arrives(field, before, text, WRITE_WAIT_MS) { return .Done }
+    if reply == .NoAnswer { return .Unclear }
+    if Desktop.read(field) == .Some(before) { .Nothing } else { .Unclear }
+}
+
+priv fn write(text: str) -> Step needs { Desktop } {
+    match Desktop.focus() {
+        .NotAllowed => .NotAllowed
+        .Secure => .Refused
+        .Unknown => .Nothing
+        .On { field } => {
+            let step = write_in(field, text)
+            Desktop.release(field)
+            step
+        }
+    }
+}
+
+priv fn paste(text: str, mut kept: bool) -> Step needs { Desktop } {
+    match Desktop.focus() {
+        .NotAllowed => .NotAllowed
+        .Secure => .Refused
+        .Unknown => paste_into(.None, text, mut kept)
+        .On { field } => {
+            let step = paste_into(.Some(field), text, mut kept)
+            Desktop.release(field)
+            step
+        }
+    }
+}
+
+priv fn paste_into(field: Option<Field>, text: str, mut kept: bool) -> Step needs { Desktop } {
+    let before: Option<Reading> = .None
+    if field is .Some(f) { before = Desktop.read(f) }
+    let lent = false
+    let loan = Desktop.lend_clipboard(text, mut lent)
+    let step = if lent { press() } else { Step.Nothing }
+    if step == .Unclear {
+        if field is .Some(f) && before is .Some(b) {
+            if arrives(f, b, text, PASTE_WAIT_MS) { step = .Done }
+        } else {
+            Desktop.wait(PASTE_WAIT_MS)
+        }
+    }
+    kept = Desktop.return_clipboard(loan)
+    step
+}
+
+priv fn press() -> Step needs { Desktop } {
+    match Desktop.focus() {
+        .NotAllowed => { return .NotAllowed }
+        .Secure => { return .Refused }
+        .Unknown => {}
+        .On { field } => { Desktop.release(field) }
+    }
+    if Desktop.press_paste() { .Unclear } else { .Nothing }
+}
+
+priv fn arrives(field: Field, before: Reading, text: str, within_ms: u64) -> bool needs { Desktop } {
+    let count = before.count - before.selected + utf16_len(text)
+    let waited: u64 = 0
+    while true {
+        if Desktop.read(field) is .Some(now) && now.count == count && Desktop.has_text(field, before.start, text) { return true }
+        if waited >= within_ms { return false }
+        Desktop.wait(CHECK_EVERY_MS)
+        waited += CHECK_EVERY_MS
+    }
+    false
+}
+
+priv fn utf16_len(text: str) -> i64 {
+    let units: i64 = 0
+    for byte in std.bytes.of_str(text) {
+        if byte < 128 || byte >= 192 { units += 1 }
+        if byte >= 240 { units += 1 }
+    }
+    units
+}
