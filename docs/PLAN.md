@@ -12,7 +12,7 @@ The riskiest parts, as plain as possible, on real devices.
   - Done when: A Blood test transcribes a known WAV file.
 - [x] **0.3** Script the download of the `en-ru-uk` pack and `silero_vad` from Hugging Face. Record a SHA-256 for each file and refuse a mismatch.
   - Done when: A corrupted file is rejected with a clear message.
-- [ ] **0.4** Capture the microphone as 16 kHz mono float samples, and expose a level value for the line.
+- [x] **0.4** Capture the microphone as 16 kHz mono float samples, and expose a level value for the line.
   - Done when: A recorded clip plays back cleanly; the level follows speech.
 - [x] **0.5** Detect Fn down and up anywhere with an event tap. Ask for Accessibility permission.
   - Done when: Hold and release are reported while another app is in front.
