@@ -1,0 +1,119 @@
+namespace rakta.kit
+
+priv const DAY: i64 = 20818
+
+priv fn spoken_line(id: u64, day: i64, text: str) -> rakta.core.DiaryLine {
+    rakta.core.DiaryLine.new(rakta.core.Entry { id, at_ms: id, text: text.clone(), app: rakta.core.App { id: "com.apple.Notes", name: "Notes" }, fate: .Inserted }, rakta.core.When { day, minute: 160 })
+}
+
+priv fn show_desk(desk: Desk, mut v: ui.View<DeskMsg>) { desk.draw(mut v, 0.0, { move msg => move msg }) { mut _v, _page => } }
+
+priv fn change_desk(mut desk: Desk, move msg: DeskMsg, move cmds: ui.Cmds<DeskMsg>) -> ui.Cmds<DeskMsg> {
+    desk.on(move msg, mut cmds, { move msg => move msg })
+    move cmds
+}
+
+priv fn desk_scene(desk: Desk) -> ui.Scene<DeskMsg> {
+    let w = ui.Scene.open<DeskMsg>(256, 1080.0, 700.0)
+    w.prefer(.Instant)
+    desk_frame(mut w, desk)
+    w
+}
+
+priv fn desk_frame(mut w: ui.Scene<DeskMsg>, desk: Desk) {
+    let sh = ui.FakeShell {}
+    w.invalidate()
+    let _ = w.step_with(desk, mut sh, ui.OutlineText {}, show_desk)
+}
+
+priv fn press(mut w: ui.Scene<DeskMsg>, mut desk: Desk, id: ui.Id) needs { std.r#test.Asserts } {
+    assert w.rect_of(id) is .Some(_)
+    w.input_with(mut desk, .Activate { id }, show_desk, change_desk)
+    desk_frame(mut w, desk)
+}
+
+priv fn page_home() -> ui.Id { ui.key("all").child("window").child("page").child("column").child("home") }
+
+priv fn filled_desk() -> Desk {
+    let desk = Desk.new()
+    let _ = desk.look(DAY, 1800000000000)
+    desk.fill([spoken_line(1, DAY - 1, "Old words"), spoken_line(2, DAY, "First words"), spoken_line(3, DAY, "Second words")])
+    desk
+}
+
+test "Home shows what was said, and a new dictation joins it" {
+    let desk = filled_desk()
+    let w = desk_scene(desk)
+    assert w.rect_of(page_home().child("entry3")) is .Some(_)
+    assert w.rect_of(page_home().child("block1")) is .Some(_)
+    desk.put(spoken_line(4, DAY, "Just now"))
+    desk_frame(mut w, desk)
+    let newest = w.rect_of(page_home().child("entry4")) ?? ui.Rect { x: 0.0, y: -1.0, w: 0.0, h: 0.0 }
+    let older = w.rect_of(page_home().child("entry3")) ?? ui.Rect { x: 0.0, y: -1.0, w: 0.0, h: 0.0 }
+    assert newest.y < older.y
+    desk.drop(4)
+    desk_frame(mut w, desk)
+    assert w.rect_of(page_home().child("entry4")) is .None
+}
+
+test "Copy text hands over that entry's words once and says so for a moment" {
+    let desk = filled_desk()
+    let w = desk_scene(desk)
+    press(mut w, mut desk, page_home().child("entry2"))
+    press(mut w, mut desk, page_home().child("entry2").child("foot").child("acts").child("copy"))
+    assert desk.take_copy() == .Some("First words")
+    assert desk.take_copy() == .None
+    assert desk.journal.copied == .Some(2)
+    let cmds = ui.Cmds.new<DeskMsg>()
+    desk.on(.Uncopy { id: 3 }, mut cmds, { move msg => move msg })
+    assert desk.journal.copied == .Some(2)
+    desk.on(.Uncopy { id: 2 }, mut cmds, { move msg => move msg })
+    assert desk.journal.copied == .None
+}
+
+test "searching shows only the words that match" {
+    let desk = filled_desk()
+    let w = desk_scene(desk)
+    w.input_with(mut desk, .Focus { id: page_home().child("head").child("search") }, show_desk, change_desk)
+    desk_frame(mut w, desk)
+    w.input_with(mut desk, .Commit { text: "second" }, show_desk, change_desk)
+    desk_frame(mut w, desk)
+    assert w.rect_of(page_home().child("entry3")) is .Some(_)
+    assert w.rect_of(page_home().child("entry2")) is .None
+}
+
+test "nothing is drawn again when the time moves on and no words change" {
+    let desk = filled_desk()
+    assert !desk.look(DAY, 1800000001000)
+    assert desk.look(DAY + 1, 1800000002000)
+    assert desk.journal.days[0].title == "Yesterday"
+}
+
+test "the logo is drawn only the first time the window opens" {
+    let desk = filled_desk()
+    desk.open(false)
+    assert desk.shown && desk.opening.playing()
+    for _i in 0..300 { desk.opening.step(0.01) }
+    desk.close()
+    assert !desk.shown
+    desk.open(false)
+    assert desk.shown && !desk.opening.playing()
+}
+
+test "history that could not be read is said on the page" {
+    let desk = Desk.new()
+    assert desk_scene(desk).rect_of(page_home().child("trouble")) is .None
+    desk.warn("Your history could not be read.")
+    assert desk_scene(desk).rect_of(page_home().child("trouble")) is .Some(_)
+}
+
+test "the search field stays where it is when nothing matches" {
+    let desk = filled_desk()
+    let field = page_home().child("head").child("search")
+    let w = desk_scene(desk)
+    let before = w.rect_of(field) ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+    let cmds = ui.Cmds.new<DeskMsg>()
+    desk.on(.Home { act: .Search { text: "nobody said this" } }, mut cmds, { move msg => move msg })
+    desk_frame(mut w, desk)
+    assert before.h > 0.0 && w.rect_of(field) == .Some(before)
+}

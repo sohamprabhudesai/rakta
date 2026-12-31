@@ -27,3 +27,5 @@ void rk_insert_fixture_close(RkFixture *fixture);
 bool rk_insert_fixture_clipboard_returns(size_t items);
 
 bool rk_insert_fixture_newer_copy_stays(void);
+
+bool rk_insert_fixture_asks_itself(void);

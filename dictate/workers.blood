@@ -30,6 +30,8 @@ pub enum News {
     Undone { removed: bool }
     Placed { speech_ms: u64, total_ms: u64 }
     Settled { outcome: rakta.core.Outcome }
+    Kept { entry: rakta.core.Entry }
+    Forgot { id: u64 }
 }
 
 @derive(Copy)
@@ -129,7 +131,7 @@ pub fn write_down(root: str, folders: [str], settings: rakta.core.Settings, jobs
     while true {
         keeper.look(news)
         match jobs.recv_timeout(if keeper.busy() { PASTE_POLL_NS } else { IDLE_NS }) {
-            .Err(.Timeout) => keeper.save_again(events)
+            .Err(.Timeout) => keeper.save_again(events, news)
             .Err(.Closed) => { break }
             .Ok(.Start { id }) => {
                 learn(root, mut writer, mut warned, news)
@@ -162,7 +164,7 @@ pub fn write_down(root: str, folders: [str], settings: rakta.core.Settings, jobs
                 keep_spelled(mut keeper, writer, id, text, released)
                 tell(events, .TextReady { id })
             }
-            .Ok(.Save { id }) => keeper.save(id, events)
+            .Ok(.Save { id }) => keeper.save(id, events, news)
             .Ok(.Insert { id }) => keeper.insert(id, events, news)
             .Ok(.Undo { id }) => keeper.undo(id, news)
             .Ok(.Discard { id }) => {

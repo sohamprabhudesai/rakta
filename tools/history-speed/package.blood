@@ -1,0 +1,10 @@
+Package {
+    name: "rakta.speed"
+    version: "0.0.0"
+    entry: "rakta.speed.main"
+    caps: [.Clock, .Env, .Fs, .Stdio]
+    deps: [
+        Dep { name: "rakta.core", caps: [] },
+        Dep { name: "rakta.store", caps: [.Fs] },
+    ]
+}
