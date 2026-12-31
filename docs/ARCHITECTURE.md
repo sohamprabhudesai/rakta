@@ -112,7 +112,7 @@ Four ways to add a model: a TinyASR pack, a supported model file (stage 5), a se
 - Functions are in `include/tinyasr.h`. A live session is `tinyasr_session_new`, `_push`, `_finish`, `_free`.
 - Results are JSON events: `commit` (final words), `partial` (not final), `replace` (full-context text at the end) and `eou` (end of turn).
 - A session takes exactly one language. English is in `en-ru-uk` and `en-es-it-pt`; Hindi in `hi-mr-ur`, always with the language set to `hi` (see [speech-test.md](speech-test.md)); Odia in `gu-bn-pa-si-or-as`.
-- `tinyasr_session_set_context` favours vocabulary found in raw text. The Rust library also has `set_context_phrases` for exact phrases, which the C header does not expose. A small patch could add it.
+- `tinyasr_session_set_context_phrases` favours exact words, one on each line. The Rust library has it but its C header does not, so `scripts/build-tinyasr.sh` applies `native/asr/phrases.patch` to the pinned commit. `tinyasr_session_set_context`, which the header does have, skips every Devanagari word with a joined letter, such as क्लॉड.
 - TinyASR can lose a sentence that begins on the first sample, so `native/asr` feeds every session half a second of silence first and takes it off the word times.
 - Licence: Apache 2.0 since 29 December 2026. Do not use older copies.
 
@@ -190,18 +190,22 @@ In `~/Library/Application Support/Rakta/`: `settings.json`, `words.json` (dictio
 
 ### Corrected words
 
-`words.json` holds what Rakta wrote and what it should have written. `core/words.blood` decides the format, `core/corrector.blood` applies it, and `store/words.blood` reads and writes the file. Android and import and export use the same format:
+Fixing a word is a hint: Rakta favours the right word from then on, and the voice decides. **Always change** replaces the wrong word every time instead. It is off unless chosen.
+
+`words.json` holds what Rakta wrote and what it should have written. `core/words.blood` decides the format, `core/writer.blood` picks the words to favour, `core/corrector.blood` makes the replacements, and `store/words.blood` reads and writes the file. Android and import and export use the same format:
 
 ```json
-{"version": 1, "corrections": [{"heard": "blocars", "written": "blockers"}]}
+{"version": 2, "corrections": [{"heard": "cloud", "written": "Claude", "always": false}, {"heard": "okay", "written": "OK", "always": true}]}
 ```
+
+Version 1 had no `always`. Those files still open, and their words are favoured. The next change saves the file as version 2, which older copies of Rakta leave alone.
 
 Snippets will be a second list beside `corrections`. Adding them raises the version, so that a Rakta that does not know them never drops them.
 
-- **Order:** Hindi is converted to English letters first, then words are corrected. History, insertion, Undo and the live words all get the corrected text.
+- **Order:** Hindi is converted to English letters first, then the words marked Always change are replaced. History, insertion, Undo and the live words all get the corrected text.
 - **Matching:** whole words only, whatever the capitals. "Nita's" follows "nita", but "basic" does not follow "bas". The words of a longer correction may have spaces or hyphens between them, not other punctuation. The longest correction wins.
 - **Capitals:** a correction is written as the user typed it. At the start of a sentence, a correction with no capitals of its own gets one if the word had one.
-- **No chains:** what a correction wrote is never corrected again. If the user corrects such a word, the older correction is changed too.
+- **No chains:** what a correction wrote is never corrected again. If the user corrects such a word, the older correction is changed too. The exception is two favoured words that are each heard as the other: both stay favoured.
 - **Live words:** a settled word that may be the start of a longer correction stays dimmed until the next words decide it.
 - **The Words page** (`kit/lexicon.blood`) lists corrections by what is written, newest first. Adding, changing and removing a word is one save each (`respell_words`), made by the same thread as changes to history.
 - **Picking up changes:** Scribe reads the file at the start of each dictation, so a new correction applies to the next one.
@@ -209,9 +213,36 @@ Snippets will be a second list beside `corrections`. Adding them raises the vers
 - **Damaged files are kept:** before one is replaced, it is renamed to `words-damaged-1.json`, or the next free number, so no earlier copy is overwritten.
 - **Fixing an old dictation** changes the word everywhere in that entry, and nothing else in it.
 
+#### Favoured words
+
+- **Strength:** the library's own default. At 2 and above, “Jason” becomes “JSON”.
+- **How many:** the newest 64 spellings, because the library reads no more. In English that is 64 words. In Hindi it is at least 21, since each word can take three.
+- **Hindi:** the pack writes most words in Devanagari, so a word is favoured in both scripts. `core/devanagari.blood` works out up to two Devanagari spellings, with hard and soft t and d: Neeto is नीटो or नीतो. Whichever comes back is written as the user typed it. Everyday words keep their usual spelling.
+- **What it cannot do:** some names are never heard right, however they are favoured. Always change is for those, and for words that sound the same.
+
+Measured on 31 December 2026 with the Mac's own voices. **Synthetic, not a result**: real speech will be harder.
+
+| Clips | Nothing favoured | Favoured |
+| --- | --- | --- |
+| English, the right word was said | 40 of 120 right | 73 of 120 right |
+| English, the similar word was said | 120 of 120 kept | 116 of 120 kept |
+| Hindi in English letters, the right word was said | 7 of 24 right | 17 of 24 right |
+| Hindi in English letters, the similar word was said | 17 of 17 kept | 17 of 17 kept |
+
+The four that were not kept are nickel, heard as Nikhil three times, and cooler, heard as Kula once.
+
+| Words saved | English sentences changed | Hindi and mixed sentences changed | Release to text, English | Release to text, Hindi |
+| --- | --- | --- | --- | --- |
+| 0 | none | none | 60 ms | 63 ms |
+| 10 | 7 of 136 | 0 of 132 | 62 ms | 68 ms |
+| 100 | 9 of 136 | 1 of 132 | 63 ms | 68 ms |
+| 1,000 | 9 of 136 | 1 of 132 | 59 ms | 69 ms |
+
+These sentences were not about the favoured words. Nearly every change was to a name or word already heard wrongly.
+
 | For the screens | Does |
 | --- | --- |
 | `load_words(root)` | Lists the corrections |
-| `correct_word(root, heard, written)` | Adds or changes one. False if there is no word to correct or nothing to write |
+| `correct_word(root, heard, written, always)` | Adds or changes one. False if there is no word to correct or nothing to write |
 | `forget_word(root, heard)` | Removes one |
-| `Store.fix_word(id, heard, written)` | Fixes a word in a history entry and remembers it. Returns the changed entry |
+| `Store.fix_word(id, heard, written, always)` | Fixes a word in a history entry and remembers it. Returns the changed entry |

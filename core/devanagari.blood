@@ -1,0 +1,154 @@
+namespace rakta.core
+
+priv struct Hand { out: str = "", bare: bool = false }
+
+priv const PAIRED: [(str, str, str); 14] = [
+    ("aa", "आ", "ा")
+    ("ee", "ई", "ी")
+    ("ea", "ई", "ी")
+    ("ie", "ई", "ी")
+    ("oo", "ऊ", "ू")
+    ("au", "ऑ", "ॉ")
+    ("aw", "ऑ", "ॉ")
+    ("ai", "ऐ", "ै")
+    ("ay", "ए", "े")
+    ("ei", "ए", "े")
+    ("ey", "ए", "े")
+    ("oa", "ओ", "ो")
+    ("ou", "आउ", "ाउ")
+    ("ow", "आउ", "ाउ")
+]
+
+priv const CLUSTERS: [(str, str); 13] = [
+    ("tch", "च")
+    ("chh", "छ")
+    ("ch", "च")
+    ("sh", "श")
+    ("kh", "ख")
+    ("gh", "घ")
+    ("th", "थ")
+    ("dh", "ध")
+    ("ph", "फ")
+    ("bh", "भ")
+    ("jh", "झ")
+    ("ck", "क")
+    ("qu", "क्व")
+]
+
+priv fn devanagari_forms(word: str) -> Vec<str> {
+    if !is_spelled_out(word) { return [] }
+    let hard = in_devanagari(word, false)
+    let soft = in_devanagari(word, true)
+    if soft == hard { [hard] } else { [hard, soft] }
+}
+
+priv fn is_spelled_out(word: str) -> bool {
+    for i in 0..word.len() {
+        let c = word.byte(i)
+        if !((c >= 65 && c <= 90) || (c >= 97 && c <= 122)) { return false }
+    }
+    word.len() > 1 && std.text.upper(word) != word
+}
+
+priv fn in_devanagari(written: str, soft: bool) -> str {
+    let word = std.text.lower(written)
+    let hand = Hand {}
+    let i: u64 = 0
+    while i < word.len() {
+        let rest = word[i..word.len()].clone()
+        if starts_pair(rest) is .Some((alone, sign)) {
+            hand.vowel(alone, sign)
+            i += 2
+        } else if starts_cluster(rest) is .Some((letters, sign)) {
+            hand.consonant(sign)
+            i += letters
+        } else if is_spoken_vowel(word, i) {
+            let (alone, sign) = lone_vowel(word, i, !hand.out.is_empty())
+            if !alone.is_empty() { hand.vowel(alone, sign) }
+            i += 1
+        } else {
+            let c = word.byte(i)
+            let next = letter(word, i + 1)
+            let hums = !hand.bare && !hand.out.is_empty() && !is_spoken_vowel(word, i + 1) && ((c == 110 && next != 0 && next != 110 && next != 121) || (c == 109 && (next == 112 || next == 98)))
+            if hums { hand.out.push("ं") } else { hand.consonant(lone_consonant(c, next, soft)) }
+            i += if next == c { 2 } else { 1 }
+        }
+    }
+    hand.out.clone()
+}
+
+priv fn Hand.consonant(mut hand: Hand, sign: str) {
+    if hand.bare { hand.out.push("्") }
+    hand.out.push(sign)
+    hand.bare = true
+}
+
+priv fn Hand.vowel(mut hand: Hand, alone: str, sign: str) {
+    hand.out.push(if hand.bare { sign } else { alone })
+    hand.bare = false
+}
+
+priv fn starts_pair(rest: str) -> Option<(str, str)> {
+    for (letters, alone, sign) in PAIRED {
+        if !rest.starts_with(letters) { continue }
+        let glides = letters.ends_with("y") || letters.ends_with("w")
+        if !(glides && is_vowel_letter(letter(rest, 2))) { return .Some((alone.clone(), sign.clone())) }
+    }
+    .None
+}
+
+priv fn starts_cluster(rest: str) -> Option<(u64, str)> {
+    for (letters, sign) in CLUSTERS { if rest.starts_with(letters) { return .Some((letters.len(), sign.clone())) } }
+    .None
+}
+
+priv fn letter(word: str, i: u64) -> u8 { if i < word.len() { word.byte(i) } else { 0 } }
+
+priv fn is_spoken_vowel(word: str, i: u64) -> bool {
+    let c = letter(word, i)
+    is_vowel_letter(c) || (c == 121 && !is_vowel_letter(letter(word, i + 1)))
+}
+
+priv fn lone_vowel(word: str, i: u64, inside: bool) -> (str, str) {
+    let c = word.byte(i)
+    let next = letter(word, i + 1)
+    let after = letter(word, i + 2)
+    let last = next == 0
+    let closed = !last && !is_vowel_letter(next) && !is_vowel_letter(after)
+    let long = !last && !is_vowel_letter(next) && next != 114 && after == 101 && letter(word, i + 3) == 0
+    let weak = next == 114 && !is_vowel_letter(after) && inside
+    match c {
+        97 => if long { ("ए", "े") } else if last || (!closed && inside) || after == 121 { ("आ", "ा") } else { ("अ", "") }
+        101 => if last && inside { ("", "") } else if weak { ("अ", "") } else { ("ए", "े") }
+        105 => if long { ("आइ", "ाइ") } else if last { ("ई", "ी") } else { ("इ", "ि") }
+        111 => if weak && (after == 0 || after == 115) { ("अ", "") } else if closed { ("ऑ", "ॉ") } else { ("ओ", "ो") }
+        117 => if long || last { ("ऊ", "ू") } else { ("उ", "ु") }
+        _ => if last { ("ई", "ी") } else { ("इ", "ि") }
+    }
+}
+
+priv fn lone_consonant(c: u8, next: u8, soft: bool) -> str {
+    match c {
+        98 => "ब"
+        99 => if next == 101 || next == 105 || next == 121 { "स" } else { "क" }
+        100 => if soft { "द" } else { "ड" }
+        102 => "फ"
+        103 => "ग"
+        104 => "ह"
+        106 => "ज"
+        107 => "क"
+        108 => "ल"
+        109 => "म"
+        110 => "न"
+        112 => "प"
+        113 => "क"
+        114 => "र"
+        115 => "स"
+        116 => if soft { "त" } else { "ट" }
+        118 => "व"
+        119 => "व"
+        120 => "क्स"
+        121 => "य"
+        _ => "ज़"
+    }
+}

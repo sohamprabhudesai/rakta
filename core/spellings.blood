@@ -1,35 +1,35 @@
 namespace rakta.core
 
 @derive(Eq, Show)
-pub struct Spelling { pub written: str, pub heard: Vec<str> }
+pub struct Spelling { pub written: str, pub heard: Vec<str>, pub always: bool = false }
 
-pub struct WordForm { pub written: str, pub heard: str, pub old: Vec<str>, priv was: str }
+pub struct WordForm { pub written: str, pub heard: str, pub always: bool, pub old: Vec<str>, priv was: str, priv did: bool }
 
 pub fn Words.spellings(words: Words) -> Vec<Spelling> {
     let last: Map<str, u64> = Map.new()
-    for i in 0..words.corrections.len() { last.insert(words.corrections[i].written.clone(), i) }
+    for i in 0..words.corrections.len() { last.insert(place_of(words.corrections[i]), i) }
     let list: Vec<Spelling> = []
     let i = words.corrections.len()
     while i > 0 {
         i -= 1
-        let written = words.corrections[i].written.clone()
-        if last.lookup(written) != .Some(i) { continue }
-        list.push(Spelling { heard: [c.heard.clone() for c in words.corrections if c.written == written], written })
+        let (written, always) = (words.corrections[i].written.clone(), words.corrections[i].always)
+        if last.lookup(place_of(words.corrections[i])) != .Some(i) { continue }
+        list.push(Spelling { heard: [c.heard.clone() for c in words.corrections if c.written == written && c.always == always], written, always })
     }
     list
 }
 
-pub fn Words.respell(mut words: Words, old: [str], heard: [str], written: str) {
+pub fn Words.respell(mut words: Words, old: [str], heard: [str], written: str, always: bool) {
     for one in old { words.forget(one) }
-    for one in heard { let _ = words.correct(one, written) }
+    for one in heard { let _ = words.correct(one, written, always) }
 }
 
 pub fn Spelling.heard_text(spelling: Spelling) -> str { std.text.join(spelling.heard, ", ") }
 
-pub fn WordForm.new() -> WordForm { WordForm { written: "", heard: "", old: [], was: "" } }
+pub fn WordForm.new() -> WordForm { WordForm { written: "", heard: "", always: false, old: [], was: "", did: false } }
 
 pub fn WordForm.of(spelling: Spelling) -> WordForm {
-    WordForm { written: spelling.written.clone(), heard: spelling.heard_text(), old: spelling.heard.clone(), was: spelling.written.clone() }
+    WordForm { written: spelling.written.clone(), heard: spelling.heard_text(), always: spelling.always, old: spelling.heard.clone(), was: spelling.written.clone(), did: spelling.always }
 }
 
 pub fn WordForm.all_heard(form: WordForm) -> Vec<str> {
@@ -42,12 +42,14 @@ pub fn WordForm.all_heard(form: WordForm) -> Vec<str> {
         }
     }
     for part in left.split(",") {
-        if correction_of(part, form.written) is .Some(c) && c.heard != c.written && !found.contains(c.heard) { found.push(c.heard.clone()) }
+        if correction_of(part, form.written, form.always) is .Some(c) && c.heard != c.written && !found.contains(c.heard) { found.push(c.heard.clone()) }
     }
     found
 }
 
 pub fn WordForm.ready(form: WordForm) -> bool {
     let heard = form.all_heard()
-    !form.written.trim().is_empty() && !heard.is_empty() && !(form.written.trim() == form.was && heard == form.old)
+    !form.written.trim().is_empty() && !heard.is_empty() && !(form.written.trim() == form.was && heard == form.old && form.always == form.did)
 }
+
+priv fn place_of(c: Correction) -> str { "${c.always} ${c.written}" }

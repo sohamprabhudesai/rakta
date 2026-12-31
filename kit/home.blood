@@ -43,6 +43,7 @@ pub enum HomeAct {
     Fix { id: u64 }
     Pick { at: u64 }
     Write { text: str }
+    Always
     SaveFix
     CancelFix
     Delete { id: u64 }
@@ -154,6 +155,7 @@ priv fn draw_mend<Msg>(mut v: ui.View<Msg>, mend: rakta.core.Mend, send: |move H
                 save_button(mut v, mend.ready(), send(.SaveFix))
                 quiet_button(mut v, "cancel", "Cancel", send(.CancelFix))
             }
+            always_switch(mut v, mend.always, send(.Always))
         }
     }
 }

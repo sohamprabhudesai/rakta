@@ -18,7 +18,7 @@ priv fn sample(lead: f32, many: u64) -> State {
     desk.fill(if many == 0 { samples() } else { made_up(many) })
     desk.choose(NOW_MS)
     let words = rakta.core.Words {}
-    for (heard, written) in [("cooper netties", "Kubernetes"), ("oh auth", "OAuth"), ("bhuvaneshwar", "Bhubaneswar"), ("pria", "Priya"), ("preeya", "Priya")] { let _ = words.correct(heard, written) }
+    for (heard, written, always) in [("cooper netties", "Kubernetes", false), ("okay", "OK", true), ("bhuvaneshwar", "Bhubaneswar", false), ("pria", "Priya", false), ("preeya", "Priya", false)] { let _ = words.correct(heard, written, always) }
     desk.words_are(words.spellings())
     State { desk, lead, words }
 }
@@ -71,14 +71,14 @@ priv fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
 priv fn make(mut s: State, change: rakta.kit.Change) {
     match change {
         .Erase { id } => s.desk.drop(id)
-        .Fix { id, heard, written } => {
+        .Fix { id, heard, written, always } => {
             let text = s.desk.text_of(id) ?? ""
             s.desk.fixed(line(id, TODAY, 972, "Slack", text.replace(heard, written), .Inserted), true)
-            let _ = s.words.correct(heard, written)
+            let _ = s.words.correct(heard, written, always)
         }
         .Words => s.desk.words_are(s.words.spellings())
-        .Respell { old, heard, written } => {
-            s.words.respell(old, heard, written)
+        .Respell { old, heard, written, always } => {
+            s.words.respell(old, heard, written, always)
             s.desk.words_are(s.words.spellings())
         }
     }

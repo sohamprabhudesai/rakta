@@ -13,7 +13,7 @@ pub shareable extern service TinyAsr {
     fn set_threads(models: rakta.asr.Models, count: u32) -> () = "tinyasr_set_threads"
     fn free(models: rakta.asr.Models) -> () = "tinyasr_free"
     fn session(models: rakta.asr.Models, lang: std.ffi.CStr, clock: Option<std.ffi.Ptr<u8>>, beam: u32, low_cpu: i32, mut err: [u8]) -> Option<rakta.asr.Session> = "tinyasr_session_new"
-    fn set_context(session: rakta.asr.Session, title: std.ffi.CStr, description: Option<std.ffi.CStr>, caption: Option<std.ffi.CStr>, score: f32) -> () = "tinyasr_session_set_context"
+    fn set_phrases(session: rakta.asr.Session, phrases: std.ffi.CStr, score: f32) -> () = "tinyasr_session_set_context_phrases"
     fn push(session: rakta.asr.Session, samples: [f32]) -> Option<std.ffi.CStr> = "tinyasr_session_push"
     fn finish(session: rakta.asr.Session) -> Option<std.ffi.CStr> = "tinyasr_session_finish"
     fn end(session: rakta.asr.Session) -> () = "tinyasr_session_free"
@@ -22,6 +22,7 @@ pub shareable extern service TinyAsr {
 
 priv const LEAD_SAMPLES: u64 = 8000
 priv const LEAD_SECONDS: f64 = 0.5
+priv const LIBRARY_STRENGTH: f32 = 0.0
 
 @derive(Eq, Show)
 pub struct Failure { pub reason: str }
@@ -38,16 +39,14 @@ pub fn Asr.load(model: str, vad: str) -> Asr needs { TinyAsr } fails { Failure }
     }
 }
 
-pub fn Asr.start(mut asr: Asr, lang: str, vocabulary: str) needs { TinyAsr } fails { Failure } {
+pub fn Asr.start(mut asr: Asr, lang: str, favoured: [str]) needs { TinyAsr } fails { Failure } {
     asr.stop()
     provide { std.mem.Arena } {
         let err: Vec<u8> = Vec.filled(512, 0)
         let started = TinyAsr.session(asr.models, c_text(lang)?, .None, 0, 0, mut err)
         let .Some(session) = started else { fail Failure { reason: reason_in(err) } }
         asr.session = .Some(session)
-        if !vocabulary.is_empty() {
-            TinyAsr.set_context(session, c_text(vocabulary)?, .None, .None, 0.0)
-        }
+        if !favoured.is_empty() { TinyAsr.set_phrases(session, c_text(std.text.join(favoured.to_vec(), "\n"))?, LIBRARY_STRENGTH) }
     }
     asr.heard.lead = LEAD_SECONDS
     let quiet: Vec<f32> = Vec.filled(LEAD_SAMPLES, 0.0)

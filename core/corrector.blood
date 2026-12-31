@@ -7,6 +7,7 @@ priv struct Span { start: u64, end: u64, written: str }
 pub fn Corrector.new(words: Words) -> Corrector {
     let corrector = Corrector { spellings: Map.new(), longest: Map.new() }
     for c in words.corrections {
+        if !c.always { continue }
         let tokens = tokens_of(c.heard)
         if tokens.is_empty() { continue }
         let first = tokens[0].word.clone()

@@ -17,7 +17,7 @@ pub struct Lexicon {
     priv saving: bool = false
 }
 
-pub enum LexAct { Add, Change { at: u64 }, Hear { text: str }, Write { text: str }, Save, Cancel, Remove { at: u64 }, Restore }
+pub enum LexAct { Add, Change { at: u64 }, Hear { text: str }, Write { text: str }, Always, Save, Cancel, Remove { at: u64 }, Restore }
 
 pub fn Lexicon.act(mut lexicon: Lexicon, move act: LexAct) -> Option<Change> {
     match move act {
@@ -25,21 +25,22 @@ pub fn Lexicon.act(mut lexicon: Lexicon, move act: LexAct) -> Option<Change> {
         .Change { at } => if at < lexicon.spellings.len() { lexicon.edit(rakta.core.WordForm.of(lexicon.spellings[at]), .Some(at)) }
         .Hear { text } => lexicon.change_form({ mut form => form.heard = text.clone() })
         .Write { text } => lexicon.change_form({ mut form => form.written = text.clone() })
+        .Always => lexicon.change_form({ mut form => form.always = !form.always })
         .Cancel => lexicon.close_form()
         .Save => if lexicon.form is .Some(form) && form.ready() && !lexicon.busy {
-            let change = Change.Respell { old: form.old.clone(), heard: form.all_heard(), written: form.written.trim() }
+            let change = Change.Respell { old: form.old.clone(), heard: form.all_heard(), written: form.written.trim(), always: form.always }
             lexicon.saving = true
             return .Some(lexicon.ask(move change))
         }
         .Remove { at } => if at < lexicon.spellings.len() && !lexicon.busy {
             let spelling = lexicon.spellings[at].clone()
-            let change = Change.Respell { old: spelling.heard.clone(), heard: [], written: "" }
+            let change = Change.Respell { old: spelling.heard.clone(), heard: [], written: "", always: false }
             lexicon.close_form()
             lexicon.removing = .Some(move spelling)
             return .Some(lexicon.ask(move change))
         }
         .Restore => if lexicon.removed is .Some(spelling) && !lexicon.busy {
-            let change = Change.Respell { old: [], heard: spelling.heard.clone(), written: spelling.written.clone() }
+            let change = Change.Respell { old: [], heard: spelling.heard.clone(), written: spelling.written.clone(), always: spelling.always }
             return .Some(lexicon.ask(move change))
         }
     }
@@ -105,7 +106,7 @@ pub fn draw_lexicon<Msg: std.Storable>(mut v: ui.View<Msg>, lexicon: Lexicon, se
                 draw_word_form(mut v, form, send)
             } else {
                 let spelling = lexicon.spellings[i].clone()
-                list_row(mut v, i, spelling.written, "when it hears ${spelling.heard_text()}", send(.Change { at: i }), send(.Remove { at: i }))
+                list_row(mut v, i, spelling.written, if spelling.always { "always instead of ${spelling.heard_text()}" } else { "may be heard as ${spelling.heard_text()}" }, send(.Change { at: i }), send(.Remove { at: i }))
             }
         }
         if lexicon.ready && lexicon.spellings.is_empty() && lexicon.form is .None && lexicon.trouble.is_empty() {
@@ -126,12 +127,13 @@ priv fn draw_word_form<Msg>(mut v: ui.View<Msg>, form: rakta.core.WordForm, send
                 v.on_key(.Enter, ui.Mods {}, send(.Save))
             }
             v.col("heard", ui.Box { w: .Fixed { pt: rest }, gap: FORM_LABEL_GAP }) { mut v =>
-                write(mut v, "label", "When it hears, with commas between", LABEL_PT, .Regular, MUTED, 21.75)
+                write(mut v, "label", "May be heard as, with commas between", LABEL_PT, .Regular, MUTED, 21.75)
                 text_input(mut v, "field", "pria, preeya", form.heard, rest - ACT_GAP, { move text => send(.Hear { text: move text }) })
                 v.on_key(.Enter, ui.Mods {}, send(.Save))
             }
             save_button(mut v, form.ready(), send(.Save))
             quiet_button(mut v, "cancel", "Cancel", send(.Cancel))
         }
+        v.col("choice", ui.Box { pad: ui.Insets { bottom: FORM_PAD } }) { mut v => always_switch(mut v, form.always, send(.Always)) }
     }
 }

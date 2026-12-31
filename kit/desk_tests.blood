@@ -198,7 +198,7 @@ test "a word is chosen, typed again and saved" {
     w.input_with(mut desk, .Focus { id: field }, show_desk, change_desk)
     desk_frame(mut w, desk)
     w.input_with(mut desk, .Key { key: .Enter, mods: ui.Mods {} }, show_desk, change_desk)
-    assert desk.take_changes() == [Change.Fix { id: 3, heard: "Second", written: "Seconds" }]
+    assert desk.take_changes() == [Change.Fix { id: 3, heard: "Second", written: "Seconds", always: false }]
     tell_desk(mut desk, .SaveFix)
     assert desk.take_changes().is_empty()
     desk.fixed(spoken_line(3, DAY, "Seconds words"), true)
@@ -290,4 +290,16 @@ test "Save cannot be pressed until something would change" {
     assert w.rect_of(save) == .Some(before)
     press(mut w, mut desk, save)
     assert desk.take_changes().len() == 1
+}
+
+test "Always change is off until it is chosen in Fix a word" {
+    let desk = filled_desk()
+    tell_desk(mut desk, .Fix { id: 3 })
+    tell_desk(mut desk, .Pick { at: 0 })
+    tell_desk(mut desk, .Write { text: "Seconds" })
+    assert desk.journal.mend is .Some(mend) && !mend.always
+    let w = desk_scene(desk)
+    press(mut w, mut desk, mend_of(3).child("always").child("switch"))
+    tell_desk(mut desk, .SaveFix)
+    assert desk.take_changes() == [Change.Fix { id: 3, heard: "Second", written: "Seconds", always: true }]
 }

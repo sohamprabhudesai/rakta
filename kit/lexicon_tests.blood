@@ -46,7 +46,7 @@ test "a word is added with the keyboard alone" {
     w.input_with(mut desk, .Commit { text: "nita" }, show_desk, change_desk)
     desk_frame(mut w, desk)
     w.input_with(mut desk, .Key { key: .Enter, mods: ui.Mods {} }, show_desk, change_desk)
-    assert desk.take_changes() == [Change.Respell { old: [], heard: ["nita"], written: "Neeto" }]
+    assert desk.take_changes() == [Change.Respell { old: [], heard: ["nita"], written: "Neeto", always: false }]
     lex(mut desk, .Save)
     assert desk.take_changes().is_empty() && desk.lexicon.form is .Some(_)
     desk.words_are([rakta.core.Spelling { written: "Neeto", heard: ["nita"] }])
@@ -60,7 +60,7 @@ test "a word is changed in its own row" {
     assert w.rect_of(page_words().child("row1")) is .None && w.rect_of(page_words().child("form")) is .Some(_)
     lex(mut desk, .Hear { text: "oh auth, o off" })
     lex(mut desk, .Save)
-    assert desk.take_changes() == [Change.Respell { old: ["oh auth"], heard: ["oh auth", "o off"], written: "OAuth" }]
+    assert desk.take_changes() == [Change.Respell { old: ["oh auth"], heard: ["oh auth", "o off"], written: "OAuth", always: false }]
 }
 
 test "Escape closes the form and changes nothing" {
@@ -75,12 +75,12 @@ test "a removed word can be brought back" {
     let desk = lex_desk()
     let w = desk_scene(desk)
     press(mut w, mut desk, page_words().child("row0").child("line").child("delete"))
-    assert desk.take_changes() == [Change.Respell { old: ["pria", "preeya"], heard: [], written: "" }]
+    assert desk.take_changes() == [Change.Respell { old: ["pria", "preeya"], heard: [], written: "", always: false }]
     assert w.rect_of(page_words().child("removed")) is .None
     desk.words_are([rakta.core.Spelling { written: "OAuth", heard: ["oh auth"] }])
     desk_frame(mut w, desk)
     press(mut w, mut desk, page_words().child("removed").child("undo"))
-    assert desk.take_changes() == [Change.Respell { old: [], heard: ["pria", "preeya"], written: "Priya" }]
+    assert desk.take_changes() == [Change.Respell { old: [], heard: ["pria", "preeya"], written: "Priya", always: false }]
 }
 
 test "a change that could not be saved keeps the form and says so" {
@@ -118,4 +118,25 @@ test "an open form stays on the page when the list gets shorter" {
     lex(mut desk, .Change { at: 1 })
     desk.words_are([rakta.core.Spelling { written: "Priya", heard: ["pria"] }])
     assert desk_scene(desk).rect_of(page_words().child("form")) is .Some(_)
+}
+
+test "Always change is off until it is chosen, and is saved with the word" {
+    let desk = lex_desk()
+    let w = desk_scene(desk)
+    press(mut w, mut desk, page_words().child("row1").child("line"))
+    desk_frame(mut w, desk)
+    assert desk.lexicon.form is .Some(form) && !form.always
+    press(mut w, mut desk, page_words().child("form").child("choice").child("always").child("switch"))
+    lex(mut desk, .Save)
+    assert desk.take_changes() == [Change.Respell { old: ["oh auth"], heard: ["oh auth"], written: "OAuth", always: true }]
+}
+
+test "a removed word comes back with its choice" {
+    let desk = lex_desk()
+    desk.words_are([rakta.core.Spelling { written: "OK", heard: ["okay"], always: true }])
+    lex(mut desk, .Remove { at: 0 })
+    let _ = desk.take_changes()
+    desk.words_are([])
+    lex(mut desk, .Restore)
+    assert desk.take_changes() == [Change.Respell { old: [], heard: ["okay"], written: "OK", always: true }]
 }

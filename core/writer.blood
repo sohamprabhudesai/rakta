@@ -1,17 +1,46 @@
 namespace rakta.core
 
-pub struct Writer { priv letters: Option<Letters>, priv starts: bool, priv corrector: Corrector, priv flow: Flow }
+pub const MOST_FAVOURED: u64 = 64
+
+pub struct Writer { priv settings: Settings, priv letters: Option<Letters>, priv starts: bool, priv corrector: Corrector, priv flow: Flow, priv favoured: Vec<str> }
 
 pub fn Writer.new(settings: Settings) -> Writer {
     Writer {
-        letters: if settings.converts() { Option<Letters>.Some(Letters.new()) } else { .None },
+        settings,
+        letters: if settings.pack == .Hindi { Option<Letters>.Some(Letters.new()) } else { .None },
         starts: true,
         corrector: Corrector.new(Words {}),
         flow: Flow {},
+        favoured: [],
     }
 }
 
-pub fn Writer.learn(mut writer: Writer, words: Words) { writer.corrector = Corrector.new(words) }
+pub fn Writer.learn(mut writer: Writer, words: Words) {
+    let kept: Vec<str> = []
+    let changes: Vec<Correction> = []
+    writer.favoured = []
+    for word in words.favoured() {
+        if word.contains("\n") || word.contains("\r") { continue }
+        let sounds: Vec<str> = if writer.letters is .Some(letters) { letters.sounds(word) } else { [] }
+        if writer.settings.pack == .English && alphabet_of(word) != .Latin { continue }
+        if writer.favoured.len() + 1 + sounds.len() > MOST_FAVOURED { break }
+        writer.favoured.push(word.clone())
+        for sound in sounds {
+            if !writer.settings.converts() && !is_listed(writer.letters, sound) { changes.push(Correction { heard: sound.clone(), written: word.clone(), always: true }) }
+            writer.favoured.push(sound.clone())
+        }
+        if writer.letters is .Some(letters) && !is_everyday(letters, word) { changes.push(Correction { heard: word.clone(), written: word.clone(), always: true }) }
+        kept.push(word.clone())
+    }
+    if std.mem.replace(mut writer.letters, .None) is .Some(letters) {
+        letters.favour(kept)
+        writer.letters = .Some(move letters)
+    }
+    for c in words.corrections { changes.push(c.clone()) }
+    writer.corrector = Corrector.new(Words { corrections: changes })
+}
+
+pub fn Writer.favoured(writer: Writer) -> Vec<str> { [word.clone() for word in writer.favoured] }
 
 pub fn Writer.begin(mut writer: Writer) {
     writer.starts = true
@@ -26,19 +55,25 @@ pub fn Writer.show(mut writer: Writer, fresh: [Part], changing: [Part]) -> Shown
 }
 
 pub fn Writer.settle(mut writer: Writer, word: str) -> str {
-    if writer.letters is .Some(letters) { return letters.write_next(word, mut writer.starts) }
+    if writer.settings.converts() && writer.letters is .Some(letters) { return letters.write_next(word, mut writer.starts) }
     word.clone()
 }
 
 pub fn Writer.guess(writer: Writer, words: [str]) -> Vec<str> {
+    if !writer.settings.converts() { return [word.clone() for word in words] }
     let .Some(letters) = writer.letters else { return [word.clone() for word in words] }
     let starts = writer.starts
     [letters.write_next(word, mut starts) for word in words]
 }
 
 pub fn Writer.whole(writer: Writer, text: str) -> str {
-    if writer.letters is .Some(letters) { return writer.corrector.fix(letters.write(text)) }
+    if writer.settings.converts() && writer.letters is .Some(letters) { return writer.corrector.fix(letters.write(text)) }
     writer.corrector.fix(text)
+}
+
+priv fn is_listed(known: Option<Letters>, sound: str) -> bool {
+    let .Some(letters) = known else { return false }
+    letters.words.contains(fold(sound)) || letters.english.contains(fold(sound))
 }
 
 priv fn respelled(part: Part, text: str) -> Part { Part { text: text.clone(), start: part.start, end: part.end, join: part.join } }

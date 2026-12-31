@@ -22,13 +22,13 @@ test "the window's changes reach the history and the corrected words" {
         let entry = store.save("The basic blocars.", rakta.core.App { id: "a", name: "A" }, 1000)?
         let _ = store.save("Other words.", rakta.core.App { id: "a", name: "A" }, 2000)?
         assert shelved(root, .Read) == "read 2 0"
-        assert shelved(root, .Change { change: .Fix { id: entry.id, heard: "blocars", written: "blockers" } }) == "fixed The basic blockers. true"
+        assert shelved(root, .Change { change: .Fix { id: entry.id, heard: "blocars", written: "blockers", always: false } }) == "fixed The basic blockers. true"
         assert rakta.store.load_words(root)?.corrections.len() == 1
-        assert shelved(root, .Change { change: .Fix { id: entry.id, heard: "blocars", written: "blockers" } }) == "not fixed"
+        assert shelved(root, .Change { change: .Fix { id: entry.id, heard: "blocars", written: "blockers", always: false } }) == "not fixed"
         assert shelved(root, .Change { change: .Erase { id: entry.id } }) == "erased 1000"
         assert shelved(root, .Read) == "read 1 0"
-        std.sys.write_text("$root/words.json", "{\"version\":2}")?
-        assert shelved(root, .Change { change: .Fix { id: 2000, heard: "Other", written: "Those" } }) == "fixed Those words. false"
+        std.sys.write_text("$root/words.json", "{\"version\":3}")?
+        assert shelved(root, .Change { change: .Fix { id: 2000, heard: "Other", written: "Those", always: false } }) == "fixed Those words. false"
     }
 }
 
@@ -59,14 +59,14 @@ test "the Words page reads and changes the corrected words" {
         defer tmp.close() ?? ()
         let root = tmp.path()
         assert shelved(root, .Change { change: .Words }) == ""
-        assert shelved(root, .Change { change: .Respell { old: [], heard: ["pria", "preeya"], written: "Priya" } }) == "Priya: pria, preeya"
+        assert shelved(root, .Change { change: .Respell { old: [], heard: ["pria", "preeya"], written: "Priya", always: false } }) == "Priya: pria, preeya"
         assert shelved(root, .Change { change: .Words }) == "Priya: pria, preeya"
-        assert shelved(root, .Change { change: .Respell { old: ["pria", "preeya"], heard: [], written: "" } }) == ""
+        assert shelved(root, .Change { change: .Respell { old: ["pria", "preeya"], heard: [], written: "", always: false } }) == ""
         std.sys.write_text("$root/words.json", "first {")?
         assert shelved(root, .Change { change: .Words }) == WORDS_DAMAGED
-        assert shelved(root, .Change { change: .Respell { old: [], heard: ["nita"], written: "Neeto" } }) == "Neeto: nita"
-        std.sys.write_text("$root/words.json", "{\"version\":2}")?
+        assert shelved(root, .Change { change: .Respell { old: [], heard: ["nita"], written: "Neeto", always: false } }) == "Neeto: nita"
+        std.sys.write_text("$root/words.json", "{\"version\":3}")?
         assert shelved(root, .Change { change: .Words }) == WORDS_NEWER
-        assert shelved(root, .Change { change: .Respell { old: [], heard: ["nita"], written: "Neeto" } }) == WORDS_NEWER
+        assert shelved(root, .Change { change: .Respell { old: [], heard: ["nita"], written: "Neeto", always: false } }) == WORDS_NEWER
     }
 }

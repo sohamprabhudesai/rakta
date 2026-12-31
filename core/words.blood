@@ -1,19 +1,24 @@
 namespace rakta.core
 
-priv const WORDS_VERSION: u64 = 1
+priv const WORDS_VERSION: u64 = 2
+priv const FIRST_WORDS_VERSION: u64 = 1
 
 @derive(Eq, Show, std.Json)
-pub struct Correction { pub heard: str, pub written: str }
+pub struct Correction { pub heard: str, pub written: str, pub always: bool = false }
 
 pub struct Words { pub corrections: Vec<Correction> = [] }
 
 @derive(std.Json)
 priv struct WordsPage { version: u64, corrections: Vec<Correction> }
 
-pub fn Words.correct(mut words: Words, heard: str, written: str) -> bool {
-    let .Some(new) = correction_of(heard, written) else { return false }
+pub fn Words.correct(mut words: Words, heard: str, written: str, always: bool) -> bool {
+    let .Some(new) = correction_of(heard, written, always) else { return false }
     let key = key_of(new.heard)
-    for old in mut words.corrections { if key_of(old.written) == key { old.written = new.written.clone() } }
+    let meant = key_of(new.written)
+    for old in mut words.corrections {
+        let both_said = !old.always && !always && key_of(old.heard) == meant
+        if key_of(old.written) == key && !both_said { old.written = new.written.clone() }
+    }
     words.put(move new, key)
     words.corrections.retain { c => c.heard != c.written }
     true
@@ -22,6 +27,17 @@ pub fn Words.correct(mut words: Words, heard: str, written: str) -> bool {
 pub fn Words.forget(mut words: Words, heard: str) {
     let key = key_of(heard)
     words.corrections.retain { c => key_of(c.heard) != key }
+}
+
+pub fn Words.favoured(words: Words) -> Vec<str> {
+    let list: Vec<str> = []
+    let i = words.corrections.len()
+    while i > 0 {
+        i -= 1
+        let c = words.corrections[i].clone()
+        if !c.always && !list.contains(c.written) { list.push(c.written) }
+    }
+    list
 }
 
 pub fn Words.encode(words: Words) -> str {
@@ -33,14 +49,14 @@ pub fn Words.decode(text: str) -> Words fails { BadEntry } {
         std.json.Bad { .. } => fail .Damaged
     }
     if version > WORDS_VERSION { fail .Newer }
-    if version < WORDS_VERSION { fail .Damaged }
+    if version < FIRST_WORDS_VERSION { fail .Damaged }
     let page = try { std.json.decode<WordsPage>(text)? } catch {
         std.json.Bad { .. } => fail .Damaged
     }
     let places: Map<str, u64> = Map.new()
     let words = Words {}
     for row in page.corrections {
-        let .Some(c) = correction_of(row.heard, row.written) else { fail .Damaged }
+        let .Some(c) = correction_of(row.heard, row.written, row.always) else { fail .Damaged }
         let key = key_of(c.heard)
         if places.lookup(key) is .Some(i) {
             words.corrections[i] = c.clone()
@@ -62,11 +78,11 @@ priv fn Words.put(mut words: Words, move new: Correction, key: str) {
     words.corrections.push(move new)
 }
 
-priv fn correction_of(heard: str, written: str) -> Option<Correction> {
+priv fn correction_of(heard: str, written: str, always: bool) -> Option<Correction> {
     let tokens = tokens_of(heard)
     let chosen = written.trim()
     if tokens.is_empty() || chosen.is_empty() { return .None }
-    .Some(Correction { heard: heard[tokens[0].start..tokens[tokens.len() - 1].end].clone(), written: chosen })
+    .Some(Correction { heard: heard[tokens[0].start..tokens[tokens.len() - 1].end].clone(), written: chosen, always })
 }
 
 priv fn key_of(text: str) -> str { phrase(text, tokens_of(text)) }

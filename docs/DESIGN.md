@@ -74,7 +74,7 @@ Home is already there underneath. Any click or key ends the opening at once and 
 ## Changing what was said
 
 - **Delete** replaces the entry with "Deleted" and Undo for six seconds. ⌘Z does the same as Undo. There is no question to answer first.
-- **Fix a word** turns the words of the entry into buttons. Choose a word, or neighbouring words, type the right one and press Enter or Save. Escape leaves everything as it was.
+- **Fix a word** turns the words of the entry into buttons. Choose a word, or neighbouring words, type the right one and press Enter or Save. Escape leaves everything as it was. **Always change**, a switch that starts off, replaces the word every time instead of favouring the right one.
 - **Words that never reached an app** say "not inserted". When there are any, a button under the heading shows only those.
 - **Words** lists what Rakta writes and what it hears. Choose a row to change it. A removed word can be brought back until you leave the page. Snippets join the page when they work.
 

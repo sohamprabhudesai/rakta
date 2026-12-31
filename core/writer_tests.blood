@@ -74,3 +74,65 @@ test "a new dictation starts without the words held from the last one" {
     writer.begin()
     assert joined(writer.show(parts("auth now"), []).fresh) == "auth now"
 }
+
+priv fn hints(pairs: [(str, str)]) -> Words {
+    let words = Words {}
+    for (heard, written) in pairs { assert words.correct(heard, written, false) }
+    words
+}
+
+test "a favoured word replaces nothing by itself" {
+    for settings in [Settings {}, Settings { pack: .Hindi }] {
+        let writer = Writer.new(settings)
+        writer.learn(hints([("cloud", "Claude"), ("nita", "Neeto")]))
+        assert writer.whole("The cloud and nita") == "The cloud and nita"
+    }
+}
+
+test "the English pack is asked to favour the words as they are written" {
+    let writer = Writer.new(Settings {})
+    writer.learn(hints([("cloud", "Claude"), ("x", "नीटो"), ("nita", "Neeto Cal"), ("y", "two\nlines")]))
+    assert writer.favoured() == ["Neeto Cal", "Claude"]
+    writer.learn(Words {})
+    assert writer.favoured().is_empty()
+}
+
+test "the Hindi pack is asked for a favoured word in both scripts, and its answer is written as chosen" {
+    let words = hints([("nitu", "Neeto"), ("clot", "Claude")])
+    let writer = hinglish()
+    writer.learn(words)
+    assert writer.favoured() == ["Claude", "क्लॉड", "क्लॉद", "Neeto", "नीटो", "नीतो"]
+    assert writer.whole("कल क्लॉड और नीतो, नीटो claude neeto.") == "Kal Claude aur Neeto, Neeto Claude Neeto."
+    assert writer.whole("नीतू cloud") == "Nitu cloud"
+    let plain = Writer.new(Settings { pack: .Hindi, script: .Devanagari })
+    plain.learn(words)
+    assert plain.favoured() == writer.favoured()
+    assert plain.whole("कल क्लॉड और नीतू") == "कल Claude और नीतू"
+    writer.learn(Words {})
+    assert writer.whole("नीटो claude") == "Nito claude"
+}
+
+test "a favoured word typed in Devanagari stays in Devanagari" {
+    let writer = hinglish()
+    writer.learn(hints([("nitu", "नीटो")]))
+    assert writer.favoured() == ["नीटो"]
+    assert writer.whole("कल नीटो है") == "Kal नीटो hai"
+}
+
+test "favouring a word leaves the everyday words that look like it alone" {
+    let writer = hinglish()
+    writer.learn(hints([("x", "Meeting"), ("bas", "Bus"), ("y", "Meeting Kal")]))
+    assert writer.whole("यह मीटिंग बस meeting") == "Yeh meeting bas meeting"
+    let plain = Writer.new(Settings { pack: .Hindi, script: .Devanagari })
+    plain.learn(hints([("x", "Meeting"), ("bas", "Bus")]))
+    assert plain.whole("यह मीटिंग बस") == "यह मीटिंग बस"
+}
+
+test "only the newest words are favoured, and never more spellings than the library reads" {
+    for (settings, most) in [(Settings {}, 64u64), (Settings { pack: .Hindi }, 63)] {
+        let writer = Writer.new(settings)
+        writer.learn(hints([("heard$i", "Neeto${["b", "k", "l", "m"][i % 4]}${["a", "i", "o", "u"][i / 4 % 4]}${["b", "k", "l", "m"][i / 16 % 4]}${["a", "i", "o", "u"][i / 64 % 4]}") for i in 0..200]))
+        assert writer.favoured().len() == most
+        assert writer.favoured()[0] == "Neetomibu"
+    }
+}

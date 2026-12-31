@@ -49,9 +49,23 @@ test "a correction with a comma in it stays whole" {
 
 test "changing a word replaces its corrections and leaves the others" {
     let words = Words {}
-    for (heard, written) in [("pria", "Priya"), ("nita", "Neeto"), ("preeya", "Priya")] { let _ = words.correct(heard, written) }
-    words.respell(["pria", "preeya"], ["priyah"], "Priya")
+    for (heard, written) in [("pria", "Priya"), ("nita", "Neeto"), ("preeya", "Priya")] { let _ = words.correct(heard, written, true) }
+    words.respell(["pria", "preeya"], ["priyah"], "Priya", false)
     assert ["${c.heard}>${c.written}" for c in words.corrections] == ["nita>Neeto", "priyah>Priya"]
-    words.respell(["priyah"], [], "")
+    words.respell(["priyah"], [], "", false)
     assert ["${c.heard}>${c.written}" for c in words.corrections] == ["nita>Neeto"]
+}
+
+test "a word can be always changed for one spelling and favoured for another" {
+    let words = Words {}
+    assert words.correct("pria", "Priya", false) && words.correct("preeya", "Priya", true) && words.correct("priyah", "Priya", false)
+    assert ["${s.heard_text()} ${s.always}" for s in words.spellings()] == ["pria, priyah false", "preeya true"]
+}
+
+test "choosing Always change is worth saving" {
+    let form = WordForm.of(Spelling { written: "OK", heard: ["okay"], always: true })
+    assert form.always && !form.ready()
+    form.always = false
+    assert form.ready()
+    assert !WordForm.new().always
 }

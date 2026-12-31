@@ -6,7 +6,7 @@ priv const UNDO_MS: i64 = 6000
 pub enum DeskMsg { Go { page: Page }, Home { act: HomeAct }, Lex { act: LexAct }, Uncopy { id: u64 }, Erase { id: u64, turn: u64 }, Opened, Closed }
 
 @derive(Eq, Show)
-pub enum Change { Erase { id: u64 }, Fix { id: u64, heard: str, written: str }, Words, Respell { old: Vec<str>, heard: Vec<str>, written: str } }
+pub enum Change { Erase { id: u64 }, Fix { id: u64, heard: str, written: str, always: bool }, Words, Respell { old: Vec<str>, heard: Vec<str>, written: str, always: bool } }
 
 @derive(Copy)
 priv struct Binned { id: u64, turn: u64 }
@@ -157,8 +157,9 @@ pub fn Desk.on<Msg>(mut desk: Desk, move msg: DeskMsg, mut cmds: ui.Cmds<Msg>, w
                 if desk.journal.mend is .Some(mend) && !mend.heard().is_empty() { cmds.focus(right_field(mend.id)) }
             }
             .Write { text } => desk.change_mend({ mut mend => mend.write(text) })
+            .Always => desk.change_mend({ mut mend => mend.always = !mend.always })
             .SaveFix => if desk.journal.mend is .Some(mend) && mend.ready() && !desk.saving {
-                desk.changes.push(.Fix { id: mend.id, heard: mend.heard(), written: mend.written.trim() })
+                desk.changes.push(.Fix { id: mend.id, heard: mend.heard(), written: mend.written.trim(), always: mend.always })
                 desk.saving = true
                 desk.journal.trouble = ""
             }
