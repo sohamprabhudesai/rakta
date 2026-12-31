@@ -459,3 +459,23 @@ test "Put the line back returns it to the usual place and shows it there" {
     play(mut motion, 240, 0.0)
     assert motion.alpha == 0.0
 }
+
+test "the pointer's actions move the line, and letting go counts the last step" {
+    let motion = resting()
+    motion.follow(.Over, ROOM)
+    play(mut motion, 600, 0.0)
+    assert motion.alpha == 1.0
+    motion.follow(.Grab, ROOM)
+    motion.follow(.Drag { dx: -50.0, dy: -50.0 }, ROOM)
+    motion.follow(.Drop { dx: -100.0, dy: -200.0 }, ROOM)
+    let at = rest_place(motion.home(), ROOM)
+    assert near(at.x, 620.0, 0.1) && near(at.y, 632.0, 0.1) && motion.take_placed()
+    motion.follow(.Over, ROOM)
+    motion.follow(.Away, ROOM)
+    play(mut motion, 240, 0.0)
+    assert motion.alpha == 0.0
+}
+
+test "a line that has not been drawn cannot be taken hold of" {
+    assert Motion.new(3).grip(ROOM) is .None
+}

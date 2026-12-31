@@ -5,6 +5,7 @@
 
 static const CGFloat ICON_PT = 18;
 static int32_t picked[RK_MENU_GROUPS] = {-1, -1};
+static int32_t acted = -1;
 
 static NSString *string_of(const uint8_t *text, size_t len) {
     NSString *string = [[NSString alloc] initWithBytes:text length:len encoding:NSUTF8StringEncoding];
@@ -54,6 +55,7 @@ static void alert(NSString *title, NSString *text) {
 @property(nonatomic) NSMenuItem *login;
 @property(nonatomic) NSMenuItem *tail;
 @property(nonatomic) NSMutableArray<NSMenu *> *groups;
+@property(nonatomic) NSMutableArray<NSMenuItem *> *actions;
 @property(nonatomic) uint32_t pane;
 @end
 
@@ -82,6 +84,10 @@ static void alert(NSString *title, NSString *text) {
 - (void)pick:(NSMenuItem *)sender {
     NSUInteger group = [self.groups indexOfObject:sender.menu];
     if (group < RK_MENU_GROUPS) picked[group] = (int32_t)[sender.menu indexOfItem:sender];
+}
+
+- (void)act:(NSMenuItem *)sender {
+    acted = (int32_t)[self.actions indexOfObject:sender];
 }
 
 - (void)toggleLogin:(id)sender {
@@ -132,6 +138,7 @@ bool rk_menu_open(const uint8_t *icon, size_t icon_len, bool can_open_at_login) 
         owner.settings.hidden = YES;
         [menu addItem:NSMenuItem.separatorItem];
         owner.groups = [NSMutableArray array];
+        owner.actions = [NSMutableArray array];
         owner.tail = NSMenuItem.separatorItem;
         [menu addItem:owner.tail];
         if (can_open_at_login) {
@@ -195,6 +202,25 @@ int32_t rk_menu_chosen(uint32_t group) {
     int32_t choice = picked[group];
     picked[group] = -1;
     return choice;
+}
+
+void rk_menu_action(const uint8_t *name, size_t len) {
+    @autoreleasepool {
+        if (!shown) return;
+        NSMenu *menu = shown.item.menu;
+        NSMenuItem *item = [menu insertItemWithTitle:string_of(name, len)
+                                              action:@selector(act:)
+                                       keyEquivalent:@""
+                                             atIndex:[menu indexOfItem:shown.tail]];
+        item.target = shown;
+        [shown.actions addObject:item];
+    }
+}
+
+int32_t rk_menu_acted(void) {
+    int32_t action = acted;
+    acted = -1;
+    return action;
 }
 
 void rk_menu_alert(const uint8_t *title, size_t title_len, const uint8_t *text, size_t text_len, bool wait) {

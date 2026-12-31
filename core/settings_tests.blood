@@ -70,3 +70,7 @@ test "the letters matter only with the Hindi pack" {
     assert !hindi.writes_like(english)
     assert hindi.writes_like(hindi)
 }
+
+test "a field this Rakta does not know is passed over" {
+    assert Settings.decode("{\"version\":1,\"pack\":\"hi-mr-ur\",\"script\":\"latin\",\"later\":{\"x\":0.5}}")? == Settings { pack: .Hindi }
+}

@@ -23,6 +23,9 @@ pub struct Area { pub x: f32, pub y: f32, pub w: f32, pub h: f32 }
 
 priv const NOWHERE: Area = Area { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
 
+@derive(Copy, Eq, Show)
+pub enum Hold { Over, Away, Grab, Drag { dx: f32, dy: f32 }, Drop { dx: f32, dy: f32 } }
+
 pub struct Motion {
     pub stage: Stage
     pub spots: Vec<Spot>
@@ -54,6 +57,19 @@ pub fn Motion.new(seed: u32) -> Motion {
 pub fn Motion.home(motion: Motion) -> Option<Home> { motion.line.home }
 
 pub fn Motion.put(mut motion: Motion, home: Option<Home>) { motion.line.put(home) }
+
+pub fn Motion.follow(mut motion: Motion, hold: Hold, room: Place) {
+    match hold {
+        .Over => motion.point(true)
+        .Away => motion.point(false)
+        .Grab => motion.grab(room)
+        .Drag { dx, dy } => motion.drag(dx, dy, room)
+        .Drop { dx, dy } => {
+            motion.drag(dx, dy, room)
+            motion.drop()
+        }
+    }
+}
 
 pub fn Motion.point(mut motion: Motion, over: bool) { motion.over = over }
 
@@ -178,7 +194,7 @@ priv fn Motion.show_words(mut motion: Motion, seconds: f32, room: Place) {
     motion.words_alpha = std.num.min(motion.panel_alpha, std.num.clamp(goal, motion.words_alpha - change, motion.words_alpha + change))
 }
 
-priv fn Motion.resting(motion: Motion) -> bool { motion.stage == .Rest && motion.line.settled() && motion.alpha > 0.0 }
+priv fn Motion.resting(motion: Motion) -> bool { motion.stage == .Rest && motion.line.settled() && motion.alpha > 0.0 && !motion.spots.is_empty() }
 
 pub fn Motion.grip(motion: Motion, room: Place) -> Option<Area> {
     if motion.grabbed is .None && !motion.resting() { return .None }

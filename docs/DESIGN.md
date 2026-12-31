@@ -28,10 +28,12 @@ All dictations, names and counts in them are samples.
 - **The voice is the shape.** Each new level enters at the left and travels right, so the line shows the last two seconds of speech. Louder speech releases more cells.
 - **At rest it is a sliver of artery.** The line in miniature: dark inside, a thin red wall and four still cells.
 - **Then it gets out of the way.** After three seconds at rest it fades out. It is back the moment Fn goes down or something goes wrong. The menu bar icon shows that Rakta is running.
+- **It goes where you put it.** Drag the resting line anywhere on the screen. The open line, its box and the Undo chip appear there too, moved in from the edges as far as they need. It stays while the pointer is over it or dragging it. In the menu, "Move the line" shows it until it has been placed, and "Put the line back" returns it to the usual place.
 - **Let go, and it closes.** The line shrinks back to rest where it is. Nothing travels to the cursor: the words appearing are the answer.
-- **Never cover the text being written.** The line and its box open above the cursor when they would meet it.
+- **Never cover the text being written.** The line and its box open above the cursor when they would meet it, or below it near the top of the screen.
 - **Words hang below the line.** Settled words are white, words that may still change are dimmed. The box shows the newest two rows. A settled word keeps its place, and rows only move up.
-- **Undo is a chip of its own.** It takes the place of the resting line for four seconds, never covers the text cursor, and only appears where Undo can work. It is the only part of the overlay that answers clicks.
+- **Undo is a chip of its own.** It takes the place of the resting line for four seconds, never covers the text cursor, and only appears where Undo can work.
+- **Only two things answer the mouse:** the small resting line and the Undo chip. Clicks beside them, and clicks while the line is hidden or listening, reach the app underneath. Neither takes the keyboard from the app in front.
 - **Cells obey the line.** They tumble where it is wide and pass in single file where it is thin.
 - **Motion never holds up the text.** Insert the text as soon as it is ready, even while the line is still moving.
 - **The skin keeps the line visible** over any background.

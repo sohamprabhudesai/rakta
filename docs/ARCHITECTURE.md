@@ -54,6 +54,7 @@ Ear builds the microphone engine before it is needed, because building it takes 
 - **One copy.** Rakta holds a lock on `running.lock` in its folder while it runs. A second copy says so and closes.
 - **Problems** show in the menu bar: a `!` beside the icon, the reason at the top of the menu, and a shortcut to System Settings when a permission is missing. If Rakta cannot start, an alert says why.
 - **Speech pack and letters** are chosen in the menu. A change is saved at once. The threads stop and start again with it as soon as no dictation is in progress, so nothing said is lost. If the pack is missing, Rakta stays open so another can be chosen.
+- **The line's place** is changed by dragging it, or from the menu. A small window over the resting line takes the mouse and stays still during a drag. The window that draws the line ignores the mouse. `core/place.blood` holds the placement rules.
 - **Open at Login** is off until it is chosen in the menu. macOS keeps the setting.
 
 ## Dictation states
@@ -170,6 +171,7 @@ In `~/Library/Application Support/Rakta/`: `settings.json`, `words.json` (dictio
 
 - **Speech pack:** chosen in the menu bar menu. From a terminal, `scripts/run-mac.sh hindi` or `scripts/run-mac.sh english` starts Rakta with that pack and remembers it. English is used before any choice. The Hindi pack is downloaded the first time it is chosen.
 - **Letters for Hindi:** chosen in the same menu, or with `scripts/run-mac.sh devanagari` or `scripts/run-mac.sh latin`, alone or after the pack. English letters (`latin`) are the default. This changes nothing with the English pack.
+- **The line's place:** saved as `line`, with `x` and `y` as shares of the screen's width and height, so it suits displays of any size. It is left out while the line is in its usual place.
 - **Unreadable files:** Rakta says so and uses the defaults. A damaged file is replaced at the next choice. A file from a newer version is never overwritten.
 
 ### History
