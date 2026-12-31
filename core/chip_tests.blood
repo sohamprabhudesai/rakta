@@ -37,3 +37,18 @@ test "one word is not words" {
     assert chip_text(1) == "1 word added"
     assert chip_text(14) == "14 words added"
 }
+
+test "the line does not come back once Undo has gone" {
+    let room = Place { x: 1440.0, y: 860.0 }
+    let motion = Motion.new(3)
+    let chip = Chip.new()
+    motion.press(false)
+    motion.release()
+    chip.show(3, 200.0, .None, room)
+    for i in 0..480 {
+        if i == 240 { chip.hide() }
+        if overlay_busy(motion, chip) { step_overlay(mut motion, mut chip, 1.0 / 60.0, 0.0, room) }
+        if i > 30 { assert motion.alpha == 0.0 }
+    }
+    assert !overlay_busy(motion, chip)
+}

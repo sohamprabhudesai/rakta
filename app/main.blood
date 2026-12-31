@@ -279,13 +279,11 @@ priv fn run(mut r: ui.app.Runner<Win, Msg>, mut s: State, root: str, events: std
         show_chip(mut r, mut s)
 
         let now = std.perf.now_ns()
-        let moving = s.motion.moving() || s.chip.moving()
+        let moving = rakta.core.overlay_busy(s.motion, s.chip)
         if s.screen is .Some(screen) && (moving || was_moving) {
             let seconds = (now - last).to_f32() / 1000000000.0
             s.live.step(seconds, s.motion.calm)
-            s.motion.step(seconds, std.f32.from_bits(level.load(.Relaxed)), room_of(screen))
-            s.chip.step(seconds, s.motion.calm)
-            s.motion.alpha *= 1.0 - s.chip.alpha
+            rakta.core.step_overlay(mut s.motion, mut s.chip, seconds, std.f32.from_bits(level.load(.Relaxed)), room_of(screen))
             r.invalidate(.Chip)
             r.invalidate(.Line)
             was_moving = moving
