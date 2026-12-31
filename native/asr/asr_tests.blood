@@ -1,0 +1,49 @@
+// These need `scripts/build-tinyasr.sh` and `scripts/get-models.sh` first.
+namespace rakta.asr
+
+/// The samples of a 16-bit, 16 kHz mono WAV file.
+priv fn wav_samples(bytes: [u8]) -> Vec<f32> {
+    let at: u64 = 12
+    while bytes[at..at + 4] != std.bytes.of_str("data") {
+        at += 8 + std.bytes.load_u32_le(bytes, at + 4).to_u64()
+    }
+    let count = std.bytes.load_u32_le(bytes, at + 4).to_u64() / 2
+    let first = at + 8
+    [std.bytes.load_i16_le(bytes, first + i * 2).to_f32() / 32768.0 for i in 0..count]
+}
+
+priv fn message(err: [u8]) -> str {
+    let end: u64 = 0
+    while end < err.len() && err[end] != 0 { end += 1 }
+    std.text.from_utf8_slice(err[0..end]) ?? "unreadable error"
+}
+
+test "a known clip is transcribed" {
+    provide { std.sys.Host, std.mem.Arena, AsrLib } {
+        let samples = wav_samples(std.sys.Fs.read("tests/fixtures/jfk.wav")?)
+        let err: Vec<u8> = Vec.filled(512, 0)
+        let loaded = AsrLib.load(c"models/en-ru-uk.tzf", c"models/silero_vad.onnx", mut err)
+        assert message(err) == ""
+        let .Some(asr) = loaded else { return }
+        assert AsrLib.start(asr, c"en", c"", mut err) == 0
+
+        let t = Transcript {}
+        let at: u64 = 0
+        while at < samples.len() {
+            let end = std.num.min(at + 1600, samples.len())
+            if AsrLib.push(asr, samples[at..end]) is .Some(events) { t.apply(events.to_str()?)? }
+            at = end
+        }
+        if AsrLib.finish(asr) is .Some(events) { t.apply(events.to_str()?)? }
+        AsrLib.unload(asr)
+        assert text_of(t.settled) == "And so my fellow Americans. Ask not what your country can do for you. Ask what you can do for your country."
+    }
+}
+
+test "a missing model gives a reason" {
+    provide { AsrLib } {
+        let err: Vec<u8> = Vec.filled(512, 0)
+        assert AsrLib.load(c"models/none.tzf", c"models/silero_vad.onnx", mut err).is_none()
+        assert message(err) != ""
+    }
+}

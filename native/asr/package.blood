@@ -1,0 +1,16 @@
+Package {
+    name: "rakta.asr"
+    version: "0.0.0"
+    caps: []
+    test_caps: [.Fs]
+    ffi: Ffi {
+        symbols: ["rk_asr_*"]
+        macos: Link {
+            c_sources: ["rk_asr.c"]
+            include_dirs: ["build"]
+            c_flags: ["-std=c17", "-Wall", "-Wextra", "-Werror", "-O2"]
+            libs: ["tinyasr"]
+            lib_dirs: ["build"]
+        }
+    }
+}
