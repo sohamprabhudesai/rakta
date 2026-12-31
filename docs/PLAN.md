@@ -68,6 +68,8 @@ The full window, so it can replace your current tool.
   - Done when: A new user dictates a sentence without help.
 - [ ] **2.7** Menu bar icon and the folding-artery launch animation.
   - Done when: The icon is legible on light and dark menu bars.
+- [ ] **2.8** Marathi and Telugu: choose either, with Telugu's pack downloaded on demand.
+  - Done when: A Marathi speaker and a Telugu speaker have each dictated for a day and are happy with it.
 
 **Gate:** You use Rakta as your only dictation tool for a week.
 

@@ -30,14 +30,17 @@ quit_often() {
         kill -9 "$pid"
         wait "$pid" 2>/dev/null || true
         asked=$((asked + $(grep -c inserting "$lane/out" || true)))
-        "$tmp/saver" read "$lane/Rakta" > "$lane/read" || return 1
+        "$tmp/saver" read "$lane/Rakta" > "$lane/read" || {
+            echo "error: the saved transcripts could not be read after a forced quit" >&2
+            return 1
+        }
         kept=$(grep -c . "$lane/read" || true)
         if [[ "$kept" -lt "$asked" ]]; then
             echo "error: $asked transcripts reached insertion but only $kept are on disk" >&2
             return 1
         fi
     done
-    cut_off=$(grep -l '"fate":"waiting"' "$lane/Rakta/history/"*.json | wc -l)
+    cut_off=$( (grep -l '"fate":"waiting"' "$lane/Rakta/history/"*.json || true) | wc -l)
     echo "$asked $cut_off" > "$lane/result"
 }
 

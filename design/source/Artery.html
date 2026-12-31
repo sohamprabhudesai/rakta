@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Rakta: the artery look</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Devanagari:wght@400..800&family=Anek+Latin:wght@400..800&family=Anek+Odia:wght@400..700&family=Anek+Bangla:wght@400..700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Devanagari:wght@400..800&family=Anek+Latin:wght@400..800&family=Anek+Odia:wght@400..700&family=Anek+Bangla:wght@400..700&family=Anek+Telugu:wght@400..700&display=swap">
 <style>
 :root{--bg:#080506;--panel:#120D0E;--raised:#1D1517;--line:#33272A;--text:#F8F2F2;--muted:#AE9DA0;--red:#CB1530;--red-border:#E4354C;--soft:#FF6B78;--selected:#4A0A15;--selected-line:#8A1A2B;--overlay:#150D0F;--overlay-line:#54343A;--out:cubic-bezier(.23,1,.32,1)}
 *{box-sizing:border-box;margin:0}
 html,body{height:100%;overflow:hidden}
-body{font:400 16px/1.45 "Anek Latin","Anek Devanagari","Anek Odia","Anek Bangla",sans-serif;background:var(--bg);color:var(--text);display:grid;grid-template-rows:60px 1fr 68px}
+body{font:400 16px/1.45 "Anek Latin","Anek Devanagari","Anek Odia","Anek Bangla","Anek Telugu",sans-serif;background:var(--bg);color:var(--text);display:grid;grid-template-rows:60px 1fr 68px}
 body.shot{grid-template-rows:1fr}
 body.shot .bar{display:none}
 button,input{font:inherit;color:inherit;background:none;border:0}
@@ -163,7 +163,12 @@ const SAY = {
   en: 'Can we move the review to Monday? I want one more day with the prototype.',
   hi: 'क्या हम मीटिंग सोमवार को रख सकते हैं? मुझे एक दिन और चाहिए।'
 }
-const LOG = [
+const LOG = location.hash === '#languages' ? [
+  ['Slack', '4:12 pm', 'Can we move the review to Monday?', 6],
+  ['Messages', '2:40 pm', 'दस मिनट में पहुँचते हैं, आप लोग शुरू कर दो।', 4],
+  ['WhatsApp', '11:20 am', 'आज घरी जेवायला काय आहे?', 7],
+  ['Notes', '9:05 am', 'రేపు ఉదయం తొమ్మిది గంటలకు కలుద్దాం.', 5]
+] : [
   ['Slack', '4:12 pm', SAY.hinglish, 6],
   ['Notes', '2:40 pm', 'Three things for the launch page: a shorter headline, a real demo, and fewer words.', 7],
   ['Messages', '9:05 am', 'मैं दस मिनट में पहुँच रहा हूँ, आप लोग शुरू कर दो।', 4],

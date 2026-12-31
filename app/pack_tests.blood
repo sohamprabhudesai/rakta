@@ -1,0 +1,16 @@
+namespace rakta
+
+test "a choice made at the start is used, remembered and changes nothing else" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("rakta-choice")?
+        defer tmp.close() ?? ()
+        let root = tmp.path()
+        assert settings_to_use(root, []) == .Some(rakta.core.Settings {})
+        assert settings_to_use(root, ["hindi"]) == .Some(rakta.core.Settings { pack: .Hindi, script: .Latin })
+        assert settings_to_use(root, ["devanagari"]) == .Some(rakta.core.Settings { pack: .Hindi, script: .Devanagari })
+        assert settings_to_use(root, ["-psn_0_1"]) == .Some(rakta.core.Settings { pack: .Hindi, script: .Devanagari })
+        assert settings_to_use(root, ["hindi", "none"]) == .None
+        assert settings_to_use(root, ["latin"]) == .Some(rakta.core.Settings { pack: .Hindi, script: .Latin })
+        assert remembered(root) == rakta.core.Settings { pack: .Hindi, script: .Latin }
+    }
+}

@@ -1,0 +1,60 @@
+namespace rakta.store
+
+priv fn loaded(root: str) -> str needs { std.sys.Fs } {
+    try { load_settings(root)?.pack.name() } catch {
+        std.sys.IoError { .. } => "unreadable"
+        rakta.core.BadEntry.Damaged => "damaged"
+        rakta.core.BadEntry.Newer => "newer"
+    }
+}
+
+test "a chosen pack is remembered, privately, beside the history" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("rakta-settings")?
+        defer tmp.close() ?? ()
+        let root = "${tmp.path()}/Rakta"
+        assert loaded(root) == "English"
+        save_settings(root, rakta.core.Settings { pack: .Hindi })?
+        assert loaded(root) == "Hindi"
+        save_settings(root, rakta.core.Settings { pack: .English })?
+        assert loaded(root) == "English"
+        assert mode("$root/settings.json")? == 384
+        assert mode(root)? == 448
+        assert std.sys.Fs.list(root)?.len() == 1
+    }
+}
+
+test "a cut-off save does not stop the next one" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("rakta-settings")?
+        defer tmp.close() ?? ()
+        put("${tmp.path()}/settings.tmp", "{\"ver")?
+        assert loaded(tmp.path()) == "English"
+        save_settings(tmp.path(), rakta.core.Settings { pack: .Hindi })?
+        assert loaded(tmp.path()) == "Hindi"
+    }
+}
+
+test "a damaged settings file is reported and can be replaced" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("rakta-settings")?
+        defer tmp.close() ?? ()
+        put("${tmp.path()}/settings.json", "{\"version\":1")?
+        assert loaded(tmp.path()) == "damaged"
+        save_settings(tmp.path(), rakta.core.Settings { pack: .Hindi })?
+        assert loaded(tmp.path()) == "Hindi"
+    }
+}
+
+test "settings from a newer Rakta are left alone" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("rakta-settings")?
+        defer tmp.close() ?? ()
+        let path = "${tmp.path()}/settings.json"
+        put(path, "{\"version\":2,\"pack\":\"later\"}")?
+        assert loaded(tmp.path()) == "newer"
+        let saved: Option<()> = try save_settings(tmp.path(), rakta.core.Settings { pack: .Hindi })
+        assert saved is .None
+        assert std.sys.Fs.read_text(path)? == "{\"version\":2,\"pack\":\"later\"}"
+    }
+}
