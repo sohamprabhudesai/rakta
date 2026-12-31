@@ -1,0 +1,110 @@
+// The path from the audio callback to the reader, without a microphone.
+namespace rakta.mic
+
+@repr(transparent)
+@derive(Copy)
+priv struct PipeHandle { priv raw: u64 }
+
+priv extern service PipeLib {
+    fn new(rate: f64) -> Option<rakta.mic.PipeHandle> = "rk_pipe_new"
+    fn write(pipe: rakta.mic.PipeHandle, samples: [f32], channels: u32) -> () = "rk_pipe_write"
+    fn end(pipe: rakta.mic.PipeHandle) -> () = "rk_pipe_end"
+    fn read(pipe: rakta.mic.PipeHandle, mut out: [f32]) -> u64 = "rk_pipe_read"
+    fn lost(pipe: rakta.mic.PipeHandle) -> u64 = "rk_pipe_lost"
+    fn free(pipe: rakta.mic.PipeHandle) -> () = "rk_pipe_free"
+}
+
+/// One second of a sine wave at half of full scale.
+priv fn tone(hz: f64, rate: u64) -> Vec<f32> {
+    [(0.5 * std.f64.sin(6.283185307179586 * hz * i.to_f64() / rate.to_f64())).to_f32() for i in 0..rate]
+}
+
+/// Reads everything available, 700 samples at a time.
+priv fn drain(pipe: PipeHandle, mut into: Vec<f32>) needs { PipeLib } {
+    let out: Vec<f32> = Vec.filled(700, 0.0)
+    while true {
+        let n = PipeLib.read(pipe, mut out)
+        if n == 0 { return }
+        for i in 0..n { into.push(out[i]) }
+    }
+}
+
+/// Sends samples through in callback-sized pieces, reading after each one.
+priv fn resample(samples: [f32], rate: u64) -> Vec<f32> needs { PipeLib } {
+    let got: Vec<f32> = []
+    let .Some(pipe) = PipeLib.new(rate.to_f64()) else { return got }
+    let at: u64 = 0
+    while at < samples.len() {
+        let end = std.num.min(at + 512, samples.len())
+        PipeLib.write(pipe, samples[at..end], 1)
+        drain(pipe, mut got)
+        at = end
+    }
+    PipeLib.end(pipe)
+    drain(pipe, mut got)
+    assert PipeLib.lost(pipe) == 0
+    PipeLib.free(pipe)
+    got
+}
+
+/// The largest difference from `want`, ignoring 200 samples at each end.
+priv fn worst(got: [f32], want: [f32]) -> f32 {
+    let most: f32 = 0.0
+    for i in 200..want.len() - 200 {
+        most = std.f32.max(most, std.f32.abs(got[i] - want[i]))
+    }
+    most
+}
+
+test "speech pitches keep their length, timing and loudness at 16 kHz" {
+    provide { PipeLib } {
+        let want = tone(440.0, 16000)
+        for rate in [16000u64, 24000u64, 44100u64, 48000u64, 96000u64] {
+            let got = resample(tone(440.0, rate), rate)
+            assert got.len() >= 15999 && got.len() <= 16001
+            assert worst(got, want) < 0.01
+        }
+    }
+}
+
+test "sounds too high for 16 kHz are removed, not folded into speech" {
+    provide { PipeLib } {
+        let got = resample(tone(11000.0, 48000), 48000)
+        assert got.len() >= 15999
+        for i in 200..15800 { assert std.f32.abs(got[i]) < 0.005 }
+    }
+}
+
+test "channels are averaged into one" {
+    provide { PipeLib } {
+        let .Some(pipe) = PipeLib.new(16000.0) else { assert false; return }
+        let both: Vec<f32> = Vec.filled(200, 0.0)
+        for i in 0..100 { both[i] = 0.5; both[i + 100] = 0.25 }
+        PipeLib.write(pipe, both, 2)
+        PipeLib.end(pipe)
+        let got: Vec<f32> = []
+        drain(pipe, mut got)
+        PipeLib.free(pipe)
+        assert got.len() == 100
+        assert got[50] == 0.375
+    }
+}
+
+test "audio nobody reads is counted as lost, and the rest is kept" {
+    provide { PipeLib } {
+        let .Some(pipe) = PipeLib.new(16000.0) else { assert false; return }
+        let second: Vec<f32> = Vec.filled(16000, 0.1)
+        for _ in 0..20 { PipeLib.write(pipe, second, 1) }
+        PipeLib.end(pipe)
+        let got: Vec<f32> = []
+        drain(pipe, mut got)
+        let lost = PipeLib.lost(pipe)
+        PipeLib.free(pipe)
+        assert lost > 0
+        assert got.len() + lost == 320000
+    }
+}
+
+test "a rate of zero is refused" {
+    provide { PipeLib } { assert PipeLib.new(0.0).is_none() }
+}
