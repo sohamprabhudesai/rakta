@@ -22,6 +22,7 @@ pub enum Reply { Answered, NoAnswer }
 pub service Desktop {
     fn focus() -> Focus
     fn release(field: Field) -> ()
+    fn owner(field: Field) -> i64
     fn writable(field: Field) -> bool
     fn read(field: Field) -> Option<Reading>
     fn has_text(field: Field, start: i64, text: str) -> bool
@@ -33,7 +34,7 @@ pub service Desktop {
 }
 
 @derive(Copy, Eq, Show)
-pub enum Step { Done, Nothing, Unclear, Refused, NotAllowed }
+pub enum Step { Done, Nothing, Ignored, Unclear, Refused, NotAllowed }
 
 @derive(Copy, Eq, Show)
 pub enum Method { Accessibility, Paste }
@@ -46,24 +47,63 @@ pub enum Outcome {
     Failed { clipboard_kept: bool }
 }
 
-pub fn insert(text: str) -> Outcome needs { Desktop } {
-    if text.is_empty() { return .Failed { clipboard_kept: true } }
-    match write(text) {
-        .Done => .Inserted { by: .Accessibility, confirmed: true, clipboard_kept: true }
-        .Unclear => .Inserted { by: .Accessibility, confirmed: false, clipboard_kept: true }
-        .Refused => .Refused
-        .NotAllowed => .NotAllowed
-        .Nothing => {
-            let kept = true
-            match paste(text, mut kept) {
-                .Done => .Inserted { by: .Paste, confirmed: true, clipboard_kept: kept }
-                .Unclear => .Inserted { by: .Paste, confirmed: false, clipboard_kept: kept }
-                .Refused => .Refused
-                .NotAllowed => .NotAllowed
-                .Nothing => .Failed { clipboard_kept: kept }
+pub struct Paste {
+    priv loan: Loan
+    priv field: Option<Field>
+    priv before: Option<Reading>
+    priv text: str
+}
+
+pub enum Delivery { Ended { outcome: Outcome }, Pasted { paste: Paste } }
+
+pub struct Inserter { priv paste_only: Vec<i64> }
+
+pub fn Inserter.new() -> Inserter { Inserter { paste_only: [] } }
+
+pub fn Inserter.insert(mut inserter: Inserter, text: str) -> Delivery needs { Desktop } {
+    if text.is_empty() { return .Ended { outcome: .Failed { clipboard_kept: true } } }
+    match Desktop.focus() {
+        .NotAllowed => .Ended { outcome: .NotAllowed }
+        .Secure => .Ended { outcome: .Refused }
+        .Unknown => paste_into(.None, text)
+        .On { field } => {
+            let owner = Desktop.owner(field)
+            if inserter.pastes_only(owner) { return paste_into(.Some(field), text) }
+            let step = write_in(field, text)
+            if step == .Ignored { inserter.paste_only.push(owner) }
+            Desktop.release(field)
+            match step {
+                .Done => .Ended { outcome: .Inserted { by: .Accessibility, confirmed: true, clipboard_kept: true } }
+                .Unclear => .Ended { outcome: .Inserted { by: .Accessibility, confirmed: false, clipboard_kept: true } }
+                .Nothing | .Ignored => paste_after_write(text)
+                .Refused => .Ended { outcome: .Refused }
+                .NotAllowed => .Ended { outcome: .NotAllowed }
             }
         }
     }
+}
+
+pub fn Paste.check(paste: Paste, waited_ms: u64) -> Option<Outcome> needs { Desktop } {
+    let landed = false
+    if paste.field is .Some(field) && paste.before is .Some(before) { landed = arrived(field, before, paste.text) }
+    if !landed && waited_ms < PASTE_WAIT_MS { return .None }
+    let kept = close(paste.loan, paste.field)
+    .Some(.Inserted { by: .Paste, confirmed: landed, clipboard_kept: kept })
+}
+
+pub fn Paste.finish(paste: Paste, waited_ms: u64) -> Outcome needs { Desktop } {
+    let waited = waited_ms
+    while true {
+        if paste.check(waited) is .Some(outcome) { return outcome }
+        Desktop.wait(CHECK_EVERY_MS)
+        waited += CHECK_EVERY_MS
+    }
+    .Failed { clipboard_kept: false }
+}
+
+priv fn Inserter.pastes_only(inserter: Inserter, owner: i64) -> bool {
+    for known in inserter.paste_only { if known == owner { return true } }
+    false
 }
 
 pub fn write_in(field: Field, text: str) -> Step needs { Desktop } {
@@ -72,50 +112,36 @@ pub fn write_in(field: Field, text: str) -> Step needs { Desktop } {
     let reply = Desktop.replace_selection(field, text)
     if arrives(field, before, text, WRITE_WAIT_MS) { return .Done }
     if reply == .NoAnswer { return .Unclear }
-    if Desktop.read(field) == .Some(before) { .Nothing } else { .Unclear }
+    if Desktop.read(field) == .Some(before) { .Ignored } else { .Unclear }
 }
 
-priv fn write(text: str) -> Step needs { Desktop } {
+priv fn paste_after_write(text: str) -> Delivery needs { Desktop } {
     match Desktop.focus() {
-        .NotAllowed => .NotAllowed
-        .Secure => .Refused
-        .Unknown => .Nothing
-        .On { field } => {
-            let step = write_in(field, text)
-            Desktop.release(field)
-            step
-        }
+        .NotAllowed => .Ended { outcome: .NotAllowed }
+        .Secure => .Ended { outcome: .Refused }
+        .Unknown => paste_into(.None, text)
+        .On { field } => paste_into(.Some(field), text)
     }
 }
 
-priv fn paste(text: str, mut kept: bool) -> Step needs { Desktop } {
-    match Desktop.focus() {
-        .NotAllowed => .NotAllowed
-        .Secure => .Refused
-        .Unknown => paste_into(.None, text, mut kept)
-        .On { field } => {
-            let step = paste_into(.Some(field), text, mut kept)
-            Desktop.release(field)
-            step
-        }
-    }
-}
-
-priv fn paste_into(field: Option<Field>, text: str, mut kept: bool) -> Step needs { Desktop } {
+priv fn paste_into(field: Option<Field>, text: str) -> Delivery needs { Desktop } {
     let before: Option<Reading> = .None
     if field is .Some(f) { before = Desktop.read(f) }
     let lent = false
     let loan = Desktop.lend_clipboard(text, mut lent)
     let step = if lent { press() } else { Step.Nothing }
-    if step == .Unclear {
-        if field is .Some(f) && before is .Some(b) {
-            if arrives(f, b, text, PASTE_WAIT_MS) { step = .Done }
-        } else {
-            Desktop.wait(PASTE_WAIT_MS)
-        }
+    if step == .Unclear { return .Pasted { paste: Paste { loan, field, before, text: text.clone() } } }
+    let kept = close(loan, field)
+    match step {
+        .Refused => .Ended { outcome: .Refused }
+        .NotAllowed => .Ended { outcome: .NotAllowed }
+        _ => .Ended { outcome: .Failed { clipboard_kept: kept } }
     }
-    kept = Desktop.return_clipboard(loan)
-    step
+}
+
+priv fn close(loan: Loan, field: Option<Field>) -> bool needs { Desktop } {
+    if field is .Some(f) { Desktop.release(f) }
+    Desktop.return_clipboard(loan)
 }
 
 priv fn press() -> Step needs { Desktop } {
@@ -128,11 +154,16 @@ priv fn press() -> Step needs { Desktop } {
     if Desktop.press_paste() { .Unclear } else { .Nothing }
 }
 
-priv fn arrives(field: Field, before: Reading, text: str, within_ms: u64) -> bool needs { Desktop } {
+priv fn arrived(field: Field, before: Reading, text: str) -> bool needs { Desktop } {
     let count = before.count - before.selected + utf16_len(text)
+    let .Some(now) = Desktop.read(field) else { return false }
+    now.count == count && Desktop.has_text(field, before.start, text)
+}
+
+priv fn arrives(field: Field, before: Reading, text: str, within_ms: u64) -> bool needs { Desktop } {
     let waited: u64 = 0
     while true {
-        if Desktop.read(field) is .Some(now) && now.count == count && Desktop.has_text(field, before.start, text) { return true }
+        if arrived(field, before, text) { return true }
         if waited >= within_ms { return false }
         Desktop.wait(CHECK_EVERY_MS)
         waited += CHECK_EVERY_MS
