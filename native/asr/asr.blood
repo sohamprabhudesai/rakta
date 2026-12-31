@@ -1,0 +1,14 @@
+/// Speech recognition through TinyASR. See `native/asr/rk_asr.h`.
+namespace rakta.asr
+
+@repr(transparent)
+@derive(Copy)
+pub struct AsrHandle { priv raw: u64 }
+
+pub extern service AsrLib {
+    fn load(model: std.ffi.CStr, vad: std.ffi.CStr, mut err: [u8]) -> Option<rakta.asr.AsrHandle> = "rk_asr_load"
+    fn start(asr: rakta.asr.AsrHandle, lang: std.ffi.CStr, vocabulary: std.ffi.CStr, mut err: [u8]) -> i32 = "rk_asr_start"
+    fn push(asr: rakta.asr.AsrHandle, samples: [f32]) -> Option<std.ffi.CStr> = "rk_asr_push"
+    fn finish(asr: rakta.asr.AsrHandle) -> Option<std.ffi.CStr> = "rk_asr_finish"
+    fn unload(asr: rakta.asr.AsrHandle) -> () = "rk_asr_unload"
+}

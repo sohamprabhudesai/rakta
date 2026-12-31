@@ -1,0 +1,12 @@
+# Third-party work
+
+Rakta builds on the projects below. Each keeps its own licence.
+
+| What | Used for | Licence |
+| --- | --- | --- |
+| [Blood](https://github.com/anomalyco/blood) | Language, standard library and UI | MIT |
+| [TinyASR](https://github.com/dkaraush/tinyasr) | Speech recognition library, built from source | Apache 2.0 |
+| [TinyASR models](https://huggingface.co/TelegramMessenger/TinyASR) | Speech models, downloaded and not stored here | Apache 2.0 |
+| [Silero VAD](https://github.com/snakers4/silero-vad) | Finding speech in audio, downloaded and not stored here | MIT |
+
+`tests/fixtures/jfk.wav` is from John F. Kennedy's 1961 inaugural address, a work of the United States government in the public domain. The file comes from [whisper.cpp](https://github.com/ggml-org/whisper.cpp).

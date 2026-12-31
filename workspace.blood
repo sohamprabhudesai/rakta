@@ -1,4 +1,4 @@
 Workspace {
-    members: ["app", "core"]
+    members: ["app", "core", "native/asr"]
     toolchain: "0.0.28"
 }

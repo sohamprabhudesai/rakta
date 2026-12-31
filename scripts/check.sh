@@ -11,6 +11,9 @@ if ! command -v blood >/dev/null 2>&1; then
     exit 1
 fi
 
+scripts/build-tinyasr.sh
+scripts/get-models.sh
+
 blood check
 blood lint
 blood test
