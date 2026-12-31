@@ -47,3 +47,17 @@ test "only the Hindi pack in English letters is converted" {
     assert !Settings { pack: .Hindi, script: .Devanagari }.converts()
     assert !Settings { pack: .English }.converts()
 }
+
+test "the place of the line is remembered, and older settings have none" {
+    let home = Home { x: 0.25, y: 0.5 }
+    let settings = Settings { pack: .Hindi, home: .Some(home) }
+    assert Settings.decode(settings.encode())? == settings
+    assert settings.choose(["english"]) == .Some(Settings { pack: .English, home: .Some(home) })
+    assert Settings.decode("{\"version\":1,\"pack\":\"hi-mr-ur\",\"script\":\"latin\"}")?.home is .None
+}
+
+test "a place that is not two numbers is damaged" {
+    for place in ["7", "{}", "{\"x\":0.5}", "{\"x\":\"a\",\"y\":0.5}"] {
+        assert read_settings("{\"version\":1,\"pack\":\"hi-mr-ur\",\"line\":$place}") == .Err(.Damaged)
+    }
+}

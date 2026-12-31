@@ -1,0 +1,48 @@
+namespace rakta.core
+
+priv fn rooms() -> Vec<Place> { [ROOM, Place { x: 600.0, y: 400.0 }, Place { x: 1024.0, y: 640.0 }, Place { x: 3440.0, y: 1400.0 }] }
+
+priv fn homes() -> Vec<Option<Home>> {
+    let all: Vec<Option<Home>> = [.None]
+    for x in [-3.0f32, 0.0, 0.1, 0.5, 0.93, 1.0, 9.0] { for y in [-3.0f32, 0.0, 0.03, 0.2, 0.5, 0.9, 1.0, 9.0] { all.push(.Some(Home { x, y })) } }
+    all
+}
+
+test "until it is moved, the line keeps its usual place" {
+    assert rest_place(.None, ROOM) == Place { x: 720.0, y: 832.0 }
+    assert open_place(.None, ROOM) == Place { x: 720.0, y: 776.0 }
+}
+
+test "a place is kept relative to the screen" {
+    let home = home_at(Place { x: 360.0, y: 430.0 }, ROOM)
+    let at = rest_place(.Some(home), Place { x: 2880.0, y: 1720.0 })
+    assert near(at.x, 720.0, 0.1) && near(at.y, 860.0, 0.1)
+}
+
+test "the resting line is always fully on the screen" {
+    for room in rooms() {
+        for home in homes() {
+            let at = rest_place(home, room)
+            assert at.x >= 26.0 && at.x <= room.x - 26.0
+            assert at.y >= 6.0 && at.y <= room.y - 6.0
+        }
+    }
+}
+
+test "the open line and its box fit on the screen from any place" {
+    for room in rooms() {
+        for home in homes() {
+            let at = open_place(home, room)
+            let half = open_length(room.x) / 2.0 + PANEL_OVERHANG
+            assert at.x - half >= 0.0 && at.x + half <= room.x
+            assert at.y >= 20.0 && at.y + PANEL_HEIGHT - PANEL_ABOVE <= room.y
+        }
+    }
+}
+
+test "a box moves above the text it would meet, or below when there is no room above" {
+    assert clear_of(300.0, 74.0, 200.0, 20.0) == 300.0
+    assert clear_of(300.0, 74.0, 500.0, 20.0) == 300.0
+    assert clear_of(300.0, 74.0, 320.0, 20.0) == 198.0
+    assert clear_of(30.0, 74.0, 60.0, 20.0) == 108.0
+}

@@ -15,11 +15,9 @@ pub const OPEN_SKIN: f32 = 2.4
 priv const OPEN_WIDTH: f32 = 8.0
 priv const VOICE_WIDTH: f32 = 21.0
 priv const OPEN_LENGTH: f32 = 448.0
-priv const REST_FROM_BOTTOM: f32 = 28.0
-priv const OPEN_FROM_BOTTOM: f32 = 84.0
 priv const DRIFT: f32 = 1.6
 priv const POINTS: u64 = 160
-priv const CLEAR_OF_TEXT: f32 = 48.0
+priv const OPENS_FROM_ABOVE: f32 = 40.0
 priv const LIFT_RATE: f32 = 16.0
 priv const SAMPLES: u64 = 110
 priv const SAMPLES_A_SECOND: f32 = 60.0
@@ -54,6 +52,7 @@ pub enum Pull { Open, Shut }
 pub struct Line {
     pub open: f32
     pub level: f32
+    pub home: Option<Home>
     priv speed: f32
     priv lift: f32
     priv lift_goal: f32
@@ -67,7 +66,13 @@ pub struct Line {
 }
 
 pub fn Line.new(seed: u32) -> Line {
-    Line { open: 0.0, level: 0.0, speed: 0.0, lift: OPEN_FROM_BOTTOM, lift_goal: OPEN_FROM_BOTTOM, time: 0.0, carry: 0.0, due: 0.0, newest: 0, past: Vec.filled(SAMPLES, 0.0), cells: [], seed: seed | 1 }
+    Line { open: 0.0, level: 0.0, home: .None, speed: 0.0, lift: 0.0, lift_goal: 0.0, time: 0.0, carry: 0.0, due: 0.0, newest: 0, past: Vec.filled(SAMPLES, 0.0), cells: [], seed: seed | 1 }
+}
+
+pub fn Line.put(mut line: Line, home: Option<Home>) {
+    line.home = home
+    line.lift = 0.0
+    line.lift_goal = 0.0
 }
 
 pub fn Line.clear(mut line: Line) {
@@ -96,21 +101,22 @@ pub fn Line.step(mut line: Line, seconds: f32, pull: Pull, voice: f32, calm: boo
 }
 
 pub fn Line.keep_clear(mut line: Line, caret: Option<Place>, room: Place) {
-    line.lift_goal = OPEN_FROM_BOTTOM
+    line.lift_goal = 0.0
     let .Some(at) = caret else { return }
-    if std.f32.abs(at.x - room.x / 2.0) > open_length(room.x) / 2.0 + PANEL_OVERHANG + CLEAR_OF_TEXT { return }
-    let up = room.y - at.y
-    if up < OPEN_FROM_BOTTOM + CLEAR_OF_TEXT { line.lift_goal = up + CLEAR_OF_TEXT + PANEL_HEIGHT - PANEL_ABOVE }
+    let open = open_place(line.home, room)
+    if std.f32.abs(at.x - open.x) > open_length(room.x) / 2.0 + PANEL_OVERHANG + CLEAR_OF_TEXT { return }
+    line.lift_goal = open.y - PANEL_ABOVE - clear_of(open.y - PANEL_ABOVE, PANEL_HEIGHT, at.y, OPEN_FROM_TOP - PANEL_ABOVE)
 }
 
 pub fn Line.panel(line: Line, room: Place, share: f32) -> Area {
     let width = mix(REST_LENGTH, open_length(room.x), std.num.clamp(line.open, 0.0, 1.1))
-    Area { x: (room.x - width) / 2.0 - PANEL_OVERHANG, y: line.height(room.y) - PANEL_ABOVE, w: width + PANEL_OVERHANG * 2.0, h: PANEL_HEIGHT * share }
+    Area { x: line.middle(room) - width / 2.0 - PANEL_OVERHANG, y: line.height(room) - PANEL_ABOVE, w: width + PANEL_OVERHANG * 2.0, h: PANEL_HEIGHT * share }
 }
 
-pub fn Line.panel_share(line: Line) -> f32 {
-    let below = line.lift_goal - mix(REST_FROM_BOTTOM, line.lift, line.open)
-    std.num.min(std.num.clamp(line.open * 1.6 - 0.5, 0.0, 1.0), std.num.clamp(1.0 - below / PANEL_HEIGHT, 0.0, 1.0))
+pub fn Line.panel_share(line: Line, room: Place) -> f32 {
+    let below = line.height(room) - open_height(open_place(line.home, room).y - line.lift_goal, room)
+    let away = if below < 0.0 { -below / OPENS_FROM_ABOVE } else { below / PANEL_HEIGHT }
+    std.num.min(std.num.clamp(line.open * 1.6 - 0.5, 0.0, 1.0), std.num.clamp(1.0 - away, 0.0, 1.0))
 }
 
 pub fn Line.skin(line: Line) -> f32 { mix(REST_SKIN, OPEN_SKIN, std.num.clamp(line.open, 0.0, 1.0)) }
@@ -125,8 +131,8 @@ pub fn Line.settled(line: Line) -> bool { line.open == 0.0 && line.speed == 0.0 
 pub fn Line.shape(line: Line, room: Place, calm: bool, mut spots: Vec<Spot>) {
     let open = std.num.clamp(line.open, 0.0, 1.1)
     let width = mix(REST_LENGTH, open_length(room.x), open)
-    let left = (room.x - width) / 2.0
-    let y = line.height(room.y)
+    let left = line.middle(room) - width / 2.0
+    let y = line.height(room)
     spots.clear()
     for i in 0..POINTS + 1 {
         let u = i.to_f32() / POINTS.to_f32()
@@ -155,17 +161,17 @@ pub fn Line.discs(line: Line, spots: [Spot], calm: bool, mut discs: Vec<Disc>) {
 
 pub fn Line.now(line: Line) -> f32 { line.time }
 
-pub fn blocked(room: Place, mut spots: Vec<Spot>, mut discs: Vec<Disc>) {
+pub fn blocked(home: Option<Home>, room: Place, mut spots: Vec<Spot>, mut discs: Vec<Disc>) {
     let width = open_length(room.x)
-    let left = (room.x - width) / 2.0
-    let y = room.y - OPEN_FROM_BOTTOM
+    let open = open_place(home, room)
+    let left = open.x - width / 2.0
     spots.clear()
     discs.clear()
     for i in 0..POINTS + 1 {
         let u = i.to_f32() / POINTS.to_f32()
         let gap = hill(u, BLOCK_AT, 0.018)
         let full = if u < BLOCK_AT { OPEN_WIDTH + 14.4 * hill(u, BLOCK_AT - 0.07, 0.06) } else { 5.6 }
-        spots.push(Spot { x: left + u * width, y, width: full * (1.0 - gap * 0.8) })
+        spots.push(Spot { x: left + u * width, y: open.y, width: full * (1.0 - gap * 0.8) })
     }
     for i in 0..22u64 {
         let k = i.to_f32()
@@ -241,7 +247,9 @@ priv fn Line.heard(line: Line, u: f32) -> f32 {
 
 priv fn Line.sample(line: Line, back: u64) -> f32 { line.past[(line.newest + back) % SAMPLES] }
 
-priv fn Line.height(line: Line, room_h: f32) -> f32 { room_h - mix(REST_FROM_BOTTOM, line.lift, line.open) }
+priv fn Line.height(line: Line, room: Place) -> f32 { mix(rest_place(line.home, room).y, open_height(open_place(line.home, room).y - line.lift, room), line.open) }
+
+priv fn Line.middle(line: Line, room: Place) -> f32 { mix(rest_place(line.home, room).x, open_place(line.home, room).x, std.num.clamp(line.open, 0.0, 1.0)) }
 
 priv fn Line.random(mut line: Line) -> f32 {
     line.seed = line.seed ^ (line.seed << 13)
