@@ -1,0 +1,220 @@
+namespace rakta.store
+
+priv fn notes() -> rakta.core.App { rakta.core.App { id: "com.apple.Notes", name: "Notes" } }
+
+priv fn texts(found: Found) -> Vec<str> { [entry.text.clone() for entry in found.entries] }
+
+priv fn put(path: str, text: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.write(path, std.bytes.of_str(text))?
+}
+
+priv fn mode(path: str) -> u16 needs { std.sys.Fs } fails { std.sys.IoError } { std.sys.Fs.stat(path)?.mode & 511 }
+
+priv fn file_count(store: Store) -> u64 needs { std.sys.Fs } fails { std.sys.IoError } { std.sys.Fs.list(store.dir)?.len() }
+
+test "a saved entry is on disk, waiting, and leaves no unfinished file" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("rakta-store")?
+        defer tmp.close() ?? ()
+        let store = Store.open(tmp.path())?
+        let saved = store.save("hello there", notes(), 1000)?
+        let found = Store.open(tmp.path())?.load()?
+        assert found.entries == [saved]
+        assert found.entries[0].fate == .Waiting
+        assert file_count(store)? == 1
+    }
+}
+
+test "entries come back newest first" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("rakta-store")?
+        defer tmp.close() ?? ()
+        let store = Store.open(tmp.path())?
+        for at in [20u64, 1767200000000, 3] { let _ = store.save("at $at", notes(), at)? }
+        assert texts(store.load()?) == ["at 1767200000000", "at 20", "at 3"]
+    }
+}
+
+test "entries saved in the same millisecond are all kept" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("rakta-store")?
+        defer tmp.close() ?? ()
+        let store = Store.open(tmp.path())?
+        for i in 0u64..4u64 { let _ = store.save("take $i", notes(), 500)? }
+        let found = store.load()?
+        assert texts(found) == ["take 3", "take 2", "take 1", "take 0"]
+        for entry in found.entries { assert entry.at_ms == 500 }
+    }
+}
+
+test "only the user can read the files" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("rakta-store")?
+        defer tmp.close() ?? ()
+        let root = tmp.join("Rakta")?
+        let store = Store.open(root)?
+        let entry = store.save("private", notes(), 1)?
+        assert mode(root)? == 448
+        assert mode(store.dir)? == 448
+        assert mode(saved_path(store, 1))? == 384
+        store.settle(mut entry, .NotAllowed, true)?
+        assert mode(saved_path(store, 1))? == 384
+    }
+}
+
+test "what happened to the words is kept" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("rakta-store")?
+        defer tmp.close() ?? ()
+        let store = Store.open(tmp.path())?
+        let entry = store.save("sent", notes(), 1)?
+        store.settle(mut entry, .Inserted { by: .Paste, confirmed: true, clipboard_kept: true }, true)?
+        assert entry.fate == .Inserted
+        assert store.load()?.entries == [entry]
+        assert file_count(store)? == 1
+    }
+}
+
+test "forgotten words leave the disk" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("rakta-store")?
+        defer tmp.close() ?? ()
+        let store = Store.open(tmp.path())?
+        let entry = store.save("refused", notes(), 1)?
+        store.settle(mut entry, .Refused, true)?
+        assert file_count(store)? == 0
+    }
+}
+
+test "a damaged file and a newer one do not hide the others or change" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("rakta-store")?
+        defer tmp.close() ?? ()
+        let store = Store.open(tmp.path())?
+        let _ = store.save("first", notes(), 1)?
+        let _ = store.save("last", notes(), 9)?
+        put(saved_path(store, 2), "{\"version\":1,\"te")?
+        put(saved_path(store, 3), "")?
+        std.sys.Fs.write(saved_path(store, 4), [255u8, 254u8])?
+        put(saved_path(store, 5), "{\"version\":7,\"other\":true}")?
+        put("${store.dir}/.DS_Store", "x")?
+        let found = Store.open(tmp.path())?.load()?
+        assert texts(found) == ["last", "first"]
+        assert found.damaged == 3
+        assert found.newer == 1
+        assert std.sys.Fs.read_text(saved_path(store, 5))? == "{\"version\":7,\"other\":true}"
+        assert file_count(store)? == 7
+    }
+}
+
+test "opening finishes a save that was cut off before its rename" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("rakta-store")?
+        defer tmp.close() ?? ()
+        let store = Store.open(tmp.path())?
+        let entry = store.save("almost lost", notes(), 5)?
+        std.sys.Fs.rename(saved_path(store, 5), unfinished_path(store, 5))?
+        assert store.load()?.entries.is_empty()
+        assert Store.open(tmp.path())?.load()?.entries == [entry]
+        assert file_count(store)? == 1
+    }
+}
+
+test "opening drops half a file and keeps the whole one beside it" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("rakta-store")?
+        defer tmp.close() ?? ()
+        let store = Store.open(tmp.path())?
+        let entry = store.save("whole", notes(), 5)?
+        put(unfinished_path(store, 5), "{\"version\":1,\"at")?
+        put(unfinished_path(store, 6), "{\"version\":2,\"new\":1}")?
+        assert Store.open(tmp.path())?.load()?.entries == [entry]
+        assert !std.sys.Fs.exists(unfinished_path(store, 5))?
+        assert std.sys.Fs.exists(unfinished_path(store, 6))?
+    }
+}
+
+test "one save that cannot be finished does not stop the rest from opening" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("rakta-store")?
+        defer tmp.close() ?? ()
+        let store = Store.open(tmp.path())?
+        let _ = store.save("stuck", notes(), 5)?
+        let _ = store.save("fine", notes(), 6)?
+        std.sys.Fs.rename(saved_path(store, 5), unfinished_path(store, 5))?
+        std.sys.Fs.make_dir_all(saved_path(store, 5))?
+        assert texts(Store.open(tmp.path())?.load()?) == ["fine"]
+        assert std.sys.Fs.exists(unfinished_path(store, 5))?
+    }
+}
+
+test "an unfinished file in the way does not stop a save" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("rakta-store")?
+        defer tmp.close() ?? ()
+        let store = Store.open(tmp.path())?
+        put(unfinished_path(store, 5), "left behind")?
+        let entry = store.save("new words", notes(), 5)?
+        assert store.load()?.entries == [entry.clone()]
+        store.settle(mut entry, .NotAllowed, true)?
+        assert store.load()?.entries == [entry]
+    }
+}
+
+test "saving works after the folder is deleted" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("rakta-store")?
+        defer tmp.close() ?? ()
+        let store = Store.open(tmp.join("Rakta")?)?
+        std.sys.Fs.remove_tree(tmp.join("Rakta")?)?
+        assert store.load()?.entries.is_empty()
+        let entry = store.save("still here", notes(), 5)?
+        assert store.load()?.entries == [entry]
+    }
+}
+
+test "a failed save says so" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("rakta-store")?
+        defer tmp.close() ?? ()
+        let store = Store.open(tmp.path())?
+        std.sys.Fs.remove_tree(store.dir)?
+        put(store.dir, "a file where the folder was")?
+        assert (try store.save("words", notes(), 1)).is_err()
+    }
+}
+
+test "removing one entry keeps the rest, and removing it twice is fine" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("rakta-store")?
+        defer tmp.close() ?? ()
+        let store = Store.open(tmp.path())?
+        let _ = store.save("keep", notes(), 1)?
+        let _ = store.save("drop", notes(), 2)?
+        put(unfinished_path(store, 2), "half")?
+        store.remove(2)?
+        store.remove(2)?
+        assert texts(store.load()?) == ["keep"]
+        assert file_count(store)? == 1
+    }
+}
+
+test "clearing removes every entry but nothing else" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("rakta-store")?
+        defer tmp.close() ?? ()
+        let store = Store.open(tmp.path())?
+        let _ = store.save("one", notes(), 1)?
+        put(saved_path(store, 2), "damaged")?
+        put(saved_path(store, 3), "{\"version\":9}")?
+        put(unfinished_path(store, 4), "half")?
+        put("${store.dir}/notes.txt", "not ours")?
+        store.clear()?
+        assert file_count(store)? == 1
+        assert std.sys.Fs.exists("${store.dir}/notes.txt")?
+    }
+}
+
+test "the usual folder is in the user's Application Support" {
+    assert usual_root("/Users/someone") == "/Users/someone/Library/Application Support/Rakta"
+}

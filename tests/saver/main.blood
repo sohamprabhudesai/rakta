@@ -1,0 +1,90 @@
+namespace rakta.saver
+
+priv const USAGE: str = "usage: saver save|read|fill|measure FOLDER [COUNT]\n"
+
+pub fn main() -> u8 fails { std.sys.IoError } {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        if args.len() < 2 {
+            std.sys.Stdio.write_out(USAGE)?
+            return 2
+        }
+        let store = rakta.store.Store.open(args[1])?
+        let count = if args.len() > 2 { std.num.parse_u64(args[2]) ?? 0 } else { 0 }
+        if args[0] == "save" { return save_forever(store)? }
+        if args[0] == "read" { return read(store)? }
+        if args[0] == "fill" { return fill(store)? }
+        if args[0] == "measure" { return measure(store, count)? }
+        std.sys.Stdio.write_out(USAGE)?
+        2
+    }
+}
+
+priv fn app() -> rakta.core.App { rakta.core.App { id: "test.app", name: "Test" } }
+
+priv fn now_ms() -> u64 needs { std.sys.Clock } { (std.sys.Clock.wall().ns / 1000000).to_u64() }
+
+priv fn long_text(name: str, words: u64) -> str {
+    let text = name.clone()
+    for _ in 0..words { text.push(" spoken") }
+    text
+}
+
+priv fn save_forever(store: rakta.store.Store) -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Stdio } fails { std.sys.IoError } {
+    let started = std.sys.Clock.wall().ns
+    let turn: u64 = 0
+    while true {
+        let name = "$started-$turn"
+        let entry = store.save(long_text(name, turn % 5 * 4000), app(), now_ms())?
+        std.sys.Stdio.write_out("$name\n")?
+        store.settle(mut entry, .Inserted { by: .Paste, confirmed: true, clipboard_kept: true }, true)?
+        turn += 1
+    }
+    0
+}
+
+priv fn read(store: rakta.store.Store) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let found = store.load()?
+    for entry in found.entries { std.sys.Stdio.write_out("${entry.text.split(" ")[0]}\n")? }
+    if found.damaged + found.newer > 0 {
+        std.sys.Stdio.write_out("unreadable ${found.damaged + found.newer}\n")?
+        return 1
+    }
+    0
+}
+
+priv fn fill(store: rakta.store.Store) -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Stdio } fails { std.sys.IoError } {
+    let turn: u64 = 0
+    while turn < 100000 {
+        let name = "fill-$turn"
+        try { let _ = store.save(long_text(name, 4000), app(), now_ms())? } catch {
+            std.sys.IoError { kind, .. } => return if kind is .Other { code: 28 } { 0u8 } else { 1u8 }
+        }
+        std.sys.Stdio.write_out("$name\n")?
+        turn += 1
+    }
+    1
+}
+
+priv fn measure(store: rakta.store.Store, count: u64) -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Stdio } fails { std.sys.IoError } {
+    let took: Vec<u64> = []
+    for i in 0..count {
+        let text = long_text("entry $i about", 30)
+        let start = std.perf.now_ns()
+        let _ = store.save(text, app(), now_ms())?
+        took.push((std.perf.now_ns() - start) / 1000)
+    }
+    took.sort()
+    if count > 0 {
+        std.sys.Stdio.write_out("save: median ${took[count / 2]} us, 95% ${took[count * 95 / 100]} us, slowest ${took[count - 1]} us\n")?
+    }
+    let start = std.perf.now_ns()
+    let found = store.load()?
+    std.sys.Stdio.write_out("load: ${found.entries.len()} entries in ${(std.perf.now_ns() - start) / 1000} us\n")?
+    for words in ["entry 7 ABOUT", "not in there", "é"] {
+        let begin = std.perf.now_ns()
+        let hits = rakta.core.search(found.entries, words).len()
+        std.sys.Stdio.write_out("search: $hits hits in ${(std.perf.now_ns() - begin) / 1000} us\n")?
+    }
+    0
+}

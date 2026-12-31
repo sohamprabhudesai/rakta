@@ -1,0 +1,10 @@
+Package {
+    name: "rakta.saver"
+    version: "0.0.0"
+    entry: "rakta.saver.main"
+    caps: [.Fs, .Env, .Stdio, .Clock]
+    deps: [
+        Dep { name: "rakta.core", caps: [] },
+        Dep { name: "rakta.store", caps: [.Fs] },
+    ]
+}

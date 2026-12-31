@@ -1,0 +1,120 @@
+namespace rakta.core
+
+priv const VERSION: u64 = 1
+priv const DIGITS: u64 = 16
+
+@derive(Eq, Show)
+pub struct App { pub id: str, pub name: str }
+
+@derive(Copy, Eq, Show)
+pub enum Fate { Waiting, Inserted, Unconfirmed, NotInserted }
+
+@derive(Eq, Show)
+pub struct Entry { pub id: u64, pub at_ms: u64, pub text: str, pub app: App, pub fate: Fate }
+
+@derive(Copy, Eq, Show)
+pub enum BadEntry { Damaged, Newer }
+
+@derive(Copy, Eq, Show)
+pub enum FileKind { Saved { id: u64 }, Unfinished { id: u64 }, Other }
+
+@derive(Copy, Eq, Show)
+pub enum Next { Keep { fate: Fate }, Forget }
+
+@derive(std.Json)
+priv struct Page { version: u64, at_ms: u64, text: str, app_id: str, app_name: str, fate: str }
+
+pub fn Entry.encode(entry: Entry) -> str {
+    std.json.encode(Page {
+        version: VERSION,
+        at_ms: entry.at_ms,
+        text: entry.text.clone(),
+        app_id: entry.app.id.clone(),
+        app_name: entry.app.name.clone(),
+        fate: fate_name(entry.fate).clone(),
+    })
+}
+
+pub fn Entry.decode(id: u64, text: str) -> Entry fails { BadEntry } {
+    let version = try { std.json.Cursor.new(std.bytes.of_str(text)).field("version")?.as_u64()? } catch {
+        std.json.Bad { .. } => fail .Damaged
+    }
+    if version > VERSION { fail .Newer }
+    if version < VERSION { fail .Damaged }
+    let page = try { std.json.decode<Page>(text)? } catch {
+        std.json.Bad { .. } => fail .Damaged
+    }
+    let .Some(fate) = fate_of(page.fate) else { fail .Damaged }
+    Entry { id, at_ms: page.at_ms, text: page.text.clone(), app: App { id: page.app_id.clone(), name: page.app_name.clone() }, fate }
+}
+
+pub fn Entry.unsent(entry: Entry) -> bool { entry.fate is .Waiting | .NotInserted }
+
+pub fn saved_name(id: u64) -> str { "${padded(id)}.json" }
+
+pub fn unfinished_name(id: u64) -> str { "${padded(id)}.tmp" }
+
+pub fn file_kind(name: str) -> FileKind {
+    if name.len() <= DIGITS || !name.is_char_boundary(DIGITS) { return .Other }
+    for i in 0..DIGITS { if name.byte(i) < 48 || name.byte(i) > 57 { return .Other } }
+    let id = try { std.num.parse_u64(name[0..DIGITS])? } catch {
+        std.Malformed { .. } | std.Overflow { .. } => return .Other
+    }
+    let ending: view str = name[DIGITS..name.len()]
+    if ending == ".json" { return .Saved { id } }
+    if ending == ".tmp" { return .Unfinished { id } }
+    .Other
+}
+
+pub fn may_save(focus: Focus) -> bool { !(focus is .Secure) }
+
+pub fn after_insert(outcome: Outcome, keep_history: bool) -> Next {
+    match outcome {
+        .Refused => .Forget
+        .Failed { .. } | .NotAllowed => .Keep { fate: .NotInserted }
+        .Inserted { confirmed, .. } => {
+            if !keep_history { return .Forget }
+            .Keep { fate: if confirmed { .Inserted } else { .Unconfirmed } }
+        }
+    }
+}
+
+pub fn search(entries: [Entry], words: str) -> Vec<u64> {
+    let wanted = std.text.lower(words.trim())
+    let plain = is_ascii(wanted)
+    [i for i in 0..entries.len() if holds(entries[i].text, wanted, plain)]
+}
+
+priv fn holds(text: str, wanted: str, plain: bool) -> bool {
+    if plain { return (try std.text.find_fold_from(text, wanted, 0)).is_ok() }
+    std.text.lower(text).contains(wanted)
+}
+
+priv fn is_ascii(text: str) -> bool {
+    for byte in std.bytes.of_str(text) { if byte >= 128 { return false } }
+    true
+}
+
+priv fn padded(id: u64) -> str {
+    let digits = "$id"
+    let out = ""
+    for _ in digits.len()..DIGITS { out.push("0") }
+    out.push(digits)
+    out
+}
+
+priv fn fate_name(fate: Fate) -> str {
+    match fate {
+        .Waiting => "waiting"
+        .Inserted => "inserted"
+        .Unconfirmed => "unconfirmed"
+        .NotInserted => "not_inserted"
+    }
+}
+
+priv fn fate_of(name: str) -> Option<Fate> {
+    for fate in [Fate.Waiting, Fate.Inserted, Fate.Unconfirmed, Fate.NotInserted] {
+        if fate_name(fate) == name { return .Some(fate) }
+    }
+    .None
+}

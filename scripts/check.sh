@@ -17,3 +17,4 @@ blood check
 blood lint
 blood test
 scripts/test-get-models.sh
+scripts/test-store.sh
