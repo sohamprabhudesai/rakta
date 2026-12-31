@@ -27,6 +27,8 @@ priv layer Screen(pasted: Pasted, place: Place, root: str): rakta.core.Desktop n
         let selected = if pasted.selected.load(.SeqCst) { count } else { 0 }
         .Some(rakta.core.Reading { count, start: count - selected, selected })
     }
+    fn text_in(_field: rakta.core.Field, _start: i64, _length: i64) -> Option<str> { .None }
+    fn starts_line(_field: rakta.core.Field) -> bool { false }
     fn has_text(_field: rakta.core.Field, _start: i64, _text: str) -> bool { pasted.written.load(.SeqCst) }
     fn replace_selection(_field: rakta.core.Field, text: str) -> rakta.core.Reply {
         pasted.written.store(!text.is_empty(), .SeqCst)

@@ -107,6 +107,23 @@ Four ways to add a model: a TinyASR pack, a supported model file (stage 5), a se
 3. If that fails, save the clipboard, paste, and restore the clipboard.
 4. If that fails, keep the text and show Copy.
 
+### The space in front
+
+`core/spacing.blood` holds the rule. Before the words go in, Rakta reads up to two UTF-16 units before the cursor, the size of one emoji or two letters, and puts one space in front of the words unless:
+
+| Case | Why |
+| --- | --- |
+| The cursor is at the start of the field or a line, or follows a space | Nothing to part |
+| It follows an opening bracket or quote | A straight quote opens if it stands at the start or after a space, bracket or opening quote |
+| It follows `/ \ @ # _ -` or a currency sign | These join on to the next word |
+| The words start with a space or with punctuation such as `, . ? ) । ؟` | These follow the word before directly |
+| Either side is Chinese, Japanese, Thai, Lao, Khmer, Burmese or Tibetan | Words are not parted by spaces. Hindi, Korean and emoji are spaced as English is |
+| The text before the cursor cannot be read | Rakta does not guess |
+
+The character before the cursor is not enough in Chromium. At the start of a new paragraph it reports the end of the one before, and in some empty fields the end of the hint. So where a space seems needed, Rakta also asks how long the text is between the start of the paragraph and the cursor. If that is 0, no space is added. Only the length is read. Apps that cannot answer this are judged by the character alone.
+
+The space is part of what Rakta inserted, so Undo removes it with the words. History keeps the words without it. The text around the cursor is never logged or stored, and nothing is read in a password field.
+
 ### Undo
 
 `core/undo.blood` holds the rules. Undo removes exactly the words Rakta inserted, or nothing.
