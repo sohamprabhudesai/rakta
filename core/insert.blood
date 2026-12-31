@@ -28,6 +28,8 @@ pub shareable service Desktop {
     fn writable(field: Field) -> bool
     fn editable(field: Field) -> bool
     fn read(field: Field) -> Option<Reading>
+    fn text_in(field: Field, start: i64, length: i64) -> Option<str>
+    fn starts_line(field: Field) -> bool
     fn has_text(field: Field, start: i64, text: str) -> bool
     fn select(field: Field, start: i64, length: i64) -> ()
     fn replace_selection(field: Field, text: str) -> Reply
@@ -63,6 +65,8 @@ pub enum Delivery { Ended { outcome: Outcome, landing: Option<Landing> = .None }
 
 pub struct Settled { pub outcome: Outcome, pub landing: Option<Landing> }
 
+pub struct Written { pub step: Step, pub before: Option<Reading>, pub words: str }
+
 pub struct Inserter { priv paste_only: Vec<i64> }
 
 pub fn Inserter.new() -> Inserter { Inserter { paste_only: [] } }
@@ -76,11 +80,11 @@ pub fn Inserter.insert(mut inserter: Inserter, text: str) -> Delivery needs { De
         .On { field } => {
             let owner = Desktop.owner(field)
             if inserter.pastes_only(owner) { return paste_into(.Some(field), text) }
-            let before: Option<Reading> = .None
-            let step = write_in(field, text, mut before)
+            let written = write_in(field, text)
+            let step = written.step
             if step == .Ignored { inserter.paste_only.push(owner) }
             if step == .Done {
-                return .Ended { outcome: .Inserted { by: .Accessibility, confirmed: true, clipboard_kept: true }, landing: land(field, before, text, .Accessibility) }
+                return .Ended { outcome: .Inserted { by: .Accessibility, confirmed: true, clipboard_kept: true }, landing: land(field, written.before, written.words, .Accessibility) }
             }
             Desktop.release(field)
             match step {
@@ -121,12 +125,16 @@ priv fn Inserter.pastes_only(inserter: Inserter, owner: i64) -> bool {
     false
 }
 
-pub fn write_in(field: Field, text: str, mut read: Option<Reading>) -> Step needs { Desktop } {
-    if !Desktop.writable(field) { return .Nothing }
-    read = Desktop.read(field)
-    let .Some(before) = read else { return .Nothing }
-    let reply = Desktop.replace_selection(field, text)
-    if arrives(field, before, text, WRITE_WAIT_MS) { return .Done }
+pub fn write_in(field: Field, text: str) -> Written needs { Desktop } {
+    let before = if Desktop.writable(field) { Desktop.read(field) } else { Option<Reading>.None }
+    let words = spaced(field, before, text)
+    let step = if before is .Some(b) { write_over(field, b, words) } else { Step.Nothing }
+    Written { step, before, words }
+}
+
+priv fn write_over(field: Field, before: Reading, words: str) -> Step needs { Desktop } {
+    let reply = Desktop.replace_selection(field, words)
+    if arrives(field, before, words, WRITE_WAIT_MS) { return .Done }
     if reply == .NoAnswer { return .Unclear }
     if Desktop.read(field) == .Some(before) { .Ignored } else { .Unclear }
 }
@@ -142,11 +150,15 @@ priv fn paste_after_write(text: str) -> Delivery needs { Desktop } {
 
 priv fn paste_into(field: Option<Field>, text: str) -> Delivery needs { Desktop } {
     let before: Option<Reading> = .None
-    if field is .Some(f) { before = Desktop.read(f) }
+    let words = text.clone()
+    if field is .Some(f) {
+        before = Desktop.read(f)
+        words = spaced(f, before, text)
+    }
     let lent = false
-    let loan = Desktop.lend_clipboard(text, mut lent)
+    let loan = Desktop.lend_clipboard(words, mut lent)
     let step = if lent { press() } else { Step.Nothing }
-    if step == .Unclear { return .Pasted { paste: Paste { loan, field, before, text: text.clone() } } }
+    if step == .Unclear { return .Pasted { paste: Paste { loan, field, before, text: words } } }
     let kept = close(loan, field)
     match step {
         .Refused => .Ended { outcome: .Refused }

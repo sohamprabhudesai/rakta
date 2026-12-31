@@ -33,6 +33,8 @@ priv layer Fake(world: World, first: Focus, writes: Writes, pastes: Pastes, kept
         if writes == .Unreadable { return .None }
         .Some(Reading { count: utf16_len(world.text()), start: 1, selected: 0 })
     }
+    fn text_in(_field: Field, _start: i64, _length: i64) -> Option<str> { .None }
+    fn starts_line(_field: Field) -> bool { false }
     fn has_text(_field: Field, start: i64, text: str) -> bool { start == 1 && world.text() == "a${text}b" }
     fn replace_selection(_field: Field, _text: str) -> Reply {
         let _ = world.writes.fetch_add(1, .SeqCst)

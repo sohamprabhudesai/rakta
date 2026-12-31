@@ -23,7 +23,7 @@ rakta/
   dictate/         the threads that carry out a dictation, from Fn to saved and inserted text
   kit/             theme from design/tokens.json, controls, artery line, logo
   engine/          the speech process and its message format
-  store/           reads and writes the history files
+  store/           reads and writes the history and settings files
   native/asr/      Blood bindings to tinyasr.h and tinylid.h
   native/mac/      Objective-C: keys, microphone, insertion, screen settings, downloads
   android/         Kotlin shell and Gradle project
@@ -41,6 +41,8 @@ rakta/
 | Scribe | Runs TinyASR, saves the text, inserts it and records what happened |
 
 They talk through channels. While you speak, Scribe sends Main the words that settled and the ones that may still change, numbered by dictation so late words never show in the next one. Words are never printed or logged. The text is saved and goes in as soon as it is ready, without waiting for a frame: Rules is a thread of its own for this reason. Scribe keeps the audio until it has the words, so if TinyASR fails during a recording, the whole recording is recognised once more. Task 1.2 moves TinyASR to its own process.
+
+With the Hindi pack, Scribe turns Devanagari into English letters (`core/writer.blood`) as soon as TinyASR returns it. History, insertion, Undo and the live words all get the same converted text. The word lists are loaded once, before Rakta says it is ready. See [hinglish.md](hinglish.md).
 
 Ear builds the microphone engine before it is needed, because building it takes about as long as starting it. The microphone itself stays off until Fn goes down. If the default microphone has changed since, Ear builds a new engine.
 
@@ -95,7 +97,7 @@ Four ways to add a model: a TinyASR pack, a supported model file (stage 5), a se
 
 - Functions are in `include/tinyasr.h`. A live session is `tinyasr_session_new`, `_push`, `_finish`, `_free`.
 - Results are JSON events: `commit` (final words), `partial` (not final), `replace` (full-context text at the end) and `eou` (end of turn).
-- A session takes exactly one language. English is in `en-ru-uk` and `en-es-it-pt`; Hindi in `hi-mr-ur`; Odia in `gu-bn-pa-si-or-as`.
+- A session takes exactly one language. English is in `en-ru-uk` and `en-es-it-pt`; Hindi in `hi-mr-ur`, always with the language set to `hi` (see [speech-test.md](speech-test.md)); Odia in `gu-bn-pa-si-or-as`.
 - `tinyasr_session_set_context` favours vocabulary found in raw text. The Rust library also has `set_context_phrases` for exact phrases, which the C header does not expose. A small patch could add it.
 - TinyASR can lose a sentence that begins on the first sample, so `native/asr` feeds every session half a second of silence first and takes it off the word times.
 - Licence: Apache 2.0 since 29 December 2026. Do not use older copies.
@@ -106,6 +108,23 @@ Four ways to add a model: a TinyASR pack, a supported model file (stage 5), a se
 2. Set the selected text through Accessibility, then read it back to confirm.
 3. If that fails, save the clipboard, paste, and restore the clipboard.
 4. If that fails, keep the text and show Copy.
+
+### The space in front
+
+`core/spacing.blood` holds the rule. Before the words go in, Rakta reads up to two UTF-16 units before the cursor, the size of one emoji or two letters, and puts one space in front of the words unless:
+
+| Case | Why |
+| --- | --- |
+| The cursor is at the start of the field or a line, or follows a space | Nothing to part |
+| It follows an opening bracket or quote | A straight quote opens if it stands at the start or after a space, bracket or opening quote |
+| It follows `/ \ @ # _ -` or a currency sign | These join on to the next word |
+| The words start with a space or with punctuation such as `, . ? ) । ؟` | These follow the word before directly |
+| Either side is Chinese, Japanese, Thai, Lao, Khmer, Burmese or Tibetan | Words are not parted by spaces. Hindi, Korean and emoji are spaced as English is |
+| The text before the cursor cannot be read | Rakta does not guess |
+
+The character before the cursor is not enough in Chromium. At the start of a new paragraph it reports the end of the one before, and in some empty fields the end of the hint. So where a space seems needed, Rakta also asks how long the text is between the start of the paragraph and the cursor. If that is 0, no space is added. Only the length is read. Apps that cannot answer this are judged by the character alone.
+
+The space is part of what Rakta inserted, so Undo removes it with the words. History keeps the words without it. The text around the cursor is never logged or stored, and nothing is read in a password field.
 
 ### Undo
 
@@ -134,6 +153,14 @@ System-wide typing does not fit the Mac App Store sandbox, so ship a signed, not
 ## Data on the device
 
 In `~/Library/Application Support/Rakta/`: `settings.json`, `words.json` (dictionary and snippets), `history/` and `models/`. Write to a temporary file and rename it. Keep a version number in each file. History can be turned off and cleared. Audio is kept only while a dictation is unfinished.
+
+### Settings
+
+`core/settings.blood` decides the format and lists the speech packs; `store/settings.blood` reads and writes the file. The Models and Settings screens should use the same functions.
+
+- **Speech pack:** `scripts/run-mac.sh hindi` or `scripts/run-mac.sh english` starts Rakta with that pack and remembers it. English is used before any choice. The Hindi pack is downloaded the first time it is chosen.
+- **Letters for Hindi:** `scripts/run-mac.sh devanagari` or `scripts/run-mac.sh latin`, alone or after the pack. English letters (`latin`) are the default. This changes nothing with the English pack.
+- **Unreadable files:** Rakta says so and uses the defaults. A damaged file is replaced at the next choice. A file from a newer version is never overwritten.
 
 ### History
 

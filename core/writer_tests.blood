@@ -1,0 +1,50 @@
+namespace rakta.core
+
+priv const SPOKEN: str = "कल की मीटिंग Monday को है. फिर call करना, ठीक है? हाँ, २ बजे।"
+
+priv fn hinglish() -> Writer { Writer.new(Settings { pack: .Hindi }) }
+
+test "the live words and the whole text have the same spelling, wherever they settle" {
+    let writer = hinglish()
+    let words = SPOKEN.split(" ")
+    for settled in 0..words.len() + 1 {
+        writer.begin()
+        let shown = [writer.settle(words[i]) for i in 0..settled]
+        shown.append_move(move writer.guess(words[settled..words.len()]))
+        assert std.text.join(shown, " ") == writer.whole(SPOKEN)
+    }
+    assert writer.whole(SPOKEN) == "Kal ki meeting Monday ko hai. Phir call karna, theek hai? Haan, 2 baje."
+}
+
+test "words already shown do not change as more are heard" {
+    let writer = hinglish()
+    let words = SPOKEN.split(" ")
+    let before: Vec<str> = []
+    for heard in 1..words.len() + 1 {
+        let now = writer.guess(words[0..heard])
+        for i in 0..before.len() { assert now[i] == before[i] }
+        before = now
+    }
+}
+
+test "guessing leaves the settled words where they were" {
+    let writer = hinglish()
+    let _ = writer.settle("है.")
+    assert writer.guess(["कल"]) == ["Kal"]
+    assert writer.guess(["कल", "है"]) == ["Kal", "hai"]
+    assert writer.settle("फिर") == "Phir"
+    assert writer.settle("फिर") == "phir"
+    writer.begin()
+    assert writer.settle("फिर") == "Phir"
+}
+
+test "the English pack and Devanagari are left exactly as heard" {
+    for settings in [Settings {}, Settings { pack: .English, script: .Devanagari }, Settings { pack: .Hindi, script: .Devanagari }] {
+        let writer = Writer.new(settings)
+        for text in [SPOKEN, "hello. it is 5।", ""] {
+            assert writer.whole(text) == text
+            assert writer.settle(text) == text
+            assert writer.guess([text.clone()]) == [text.clone()]
+        }
+    }
+}

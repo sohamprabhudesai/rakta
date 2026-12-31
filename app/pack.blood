@@ -1,0 +1,40 @@
+namespace rakta
+
+priv const USAGE: str = "Choose a speech pack, english or hindi, and letters for Hindi, latin or devanagari. For example: scripts/run-mac.sh hindi devanagari"
+
+priv fn remembered(root: str) -> rakta.core.Settings needs { std.sys.Fs, std.sys.Stdio } {
+    rakta.store.load_settings(root) catch {
+        rakta.core.BadEntry.Newer => {
+            std.sys.Stdio.eprintln("The settings were saved by a newer Rakta, so the usual ones are used.")
+            rakta.core.Settings {}
+        }
+        _ => {
+            std.sys.Stdio.eprintln("The settings could not be read, so the usual ones are used.")
+            rakta.core.Settings {}
+        }
+    }
+}
+
+priv fn chosen(root: str, args: [str]) -> Option<rakta.core.Settings> needs { std.sys.Fs, std.sys.Stdio } {
+    let settings = remembered(root).choose(named(args))
+    if settings is .None { std.sys.Stdio.eprintln(USAGE) }
+    settings
+}
+
+priv fn named(args: [str]) -> Vec<str> { [arg.clone() for arg in args if !arg.starts_with("-")] }
+
+priv fn print_pack_file(root: str, names: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let .Some(settings) = chosen(root, names) else { return 1 }
+    say(settings.pack.file())?
+    0
+}
+
+priv fn settings_to_use(root: str, args: [str]) -> Option<rakta.core.Settings> needs { std.sys.Fs, std.sys.Stdio } {
+    let settings = chosen(root, args)
+    if settings is .Some(s) && !named(args).is_empty() {
+        rakta.store.save_settings(root, s) catch {
+            _ => std.sys.Stdio.eprintln("The choice could not be saved, so it lasts until Rakta stops.")
+        }
+    }
+    settings
+}
