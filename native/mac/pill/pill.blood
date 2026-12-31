@@ -1,0 +1,51 @@
+/// The overlay as a plain, still red pill. The real blob is task 1.4.
+namespace rakta.pill
+
+// The "listening" shape and skin in design/blob.json, in points.
+priv const BODY_W: f32 = 224.0
+priv const BODY_H: f32 = 84.0
+priv const SKIN: f32 = 9.0
+priv const LINE_W: f32 = 1.5
+/// The gap below the pill: the largest space in design/tokens.json.
+priv const GAP: f32 = 40.0
+
+/// The window's size: the body with its skin all round.
+pub fn size() -> ui.Size {
+    ui.Size.new(BODY_W + SKIN * 2.0, BODY_H + SKIN * 2.0)
+}
+
+/// The window's bottom-left corner when it sits at the bottom centre of `area`.
+/// Mac screens measure up from the bottom, so `area.y` is the bottom edge.
+pub fn origin_in(area: ui.Rect) -> ui.app.Point {
+    ui.app.Point.new(area.x + (area.w - size().w) / 2.0, area.y + GAP)
+}
+
+/// A window that never takes focus and lets clicks through to the app below.
+pub fn spec(origin: Option<ui.app.Point>, visible: bool) -> ui.app.WindowSpec {
+    ui.app.WindowSpec {
+        kind: .OverlayHud { size: size(), origin, ignores_mouse: true, visible }
+        motion: .Instant
+    }
+}
+
+/// Draws the pill: `gradient.blob` in design/tokens.json over the skin in design/blob.json.
+pub fn draw<Msg>(mut v: ui.View<Msg>) {
+    let skin = v.style(ui.Style {
+        radius: size().h / 2.0
+        bg: .Some(ui.Color.from_rgb(0x150D0F, 1.0))
+        border: .Some(ui.Color.from_rgb(0x6A3A43, 1.0))
+        border_w: LINE_W
+    })
+    let body = v.style(ui.Style {
+        radius: BODY_H / 2.0
+        bg: .Some(ui.Color.from_rgb(0xF02E49, 1.0))
+        gradient: .Some(ui.Gradient {
+            from: ui.Color.from_rgb(0xF02E49, 1.0)
+            to: ui.Color.from_rgb(0xA30D25, 1.0)
+            vertical: true
+        })
+    })
+    v.col("skin", ui.Box { style: skin, w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
+        v.rect("body", ui.Box { style: body, w: .Fixed { pt: BODY_W }, h: .Fixed { pt: BODY_H } })
+    }
+}
