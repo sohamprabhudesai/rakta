@@ -1,0 +1,135 @@
+namespace rakta.speechtest
+
+@derive(Copy, Eq, Show)
+pub enum Pack { English, Hindi }
+
+@derive(Copy)
+pub struct Result {
+    pub language: Language
+    pub room: Room
+    pub pack: Pack
+    pub words: u64
+    pub any: u64
+    pub as_written: u64
+}
+
+pub struct Heard { pub sentence: u64, pub text: str, pub result: Result }
+
+priv const VAD: str = "models/silero_vad.onnx"
+
+@derive(Eq, Show)
+pub struct BadScore { pub reason: str }
+
+pub fn pack_name(pack: Pack) -> str { match pack { .English => "English", .Hindi => "Hindi" } }
+
+pub fn uses(pack: Pack, language: Language) -> bool {
+    match language { .English => true, .Hindi => pack == .Hindi, .Mixed => true }
+}
+
+pub fn result_of(sentence: Sentence, pack: Pack, text: str) -> Result {
+    let heard = words_of(text)
+    Result {
+        language: sentence.language
+        room: sentence.room
+        pack
+        words: spoken_words(sentence.slots)
+        any: errors(sentence.slots, heard, .Any)
+        as_written: errors(sentence.slots, heard, .AsWritten)
+    }
+}
+
+pub fn rate(wrong: u64, words: u64) -> str {
+    if words == 0 { return "not measured" }
+    let tenths = (wrong * 2000 + words) / (words * 2)
+    "${tenths / 10}.${tenths % 10}%"
+}
+
+pub fn table(results: [Result]) -> str {
+    let out = "| Speech | Pack | Clips | Quiet | Noisy | All | All, letters as written |\n| --- | --- | --- | --- | --- | --- | --- |\n"
+    let rows: [(Language, Pack); 5] = [(.English, .English), (.English, .Hindi), (.Hindi, .Hindi), (.Mixed, .English), (.Mixed, .Hindi)]
+    for row in rows {
+        let mine = [r for r in results if r.language == row.0 && r.pack == row.1]
+        let quiet = [r for r in mine if r.room == .Quiet]
+        let noisy = [r for r in mine if r.room == .Noisy]
+        out.push("| ${language_name(row.0)} | ${pack_name(row.1)} | ${mine.len()} | ${share(quiet)} | ${share(noisy)} | ${share(mine)} | ${share_as_written(mine)} |\n")
+    }
+    out
+}
+
+priv fn share(results: [Result]) -> str {
+    let wrong: u64 = 0
+    let words: u64 = 0
+    for r in results { wrong += r.any; words += r.words }
+    rate(wrong, words)
+}
+
+priv fn share_as_written(results: [Result]) -> str {
+    let wrong: u64 = 0
+    let words: u64 = 0
+    for r in results { wrong += r.as_written; words += r.words }
+    rate(wrong, words)
+}
+
+pub fn transcribe(mut asr: rakta.asr.Asr, language: str, samples: [f32]) -> str needs { rakta.asr.TinyAsr } fails { rakta.asr.Failure } {
+    asr.start(language, "")?
+    let at: u64 = 0
+    while at < samples.len() {
+        let end = std.num.min(at + 1600, samples.len())
+        asr.push(samples[at..end])?
+        at = end
+    }
+    asr.finish()?
+}
+
+pub fn score(sentences: [Sentence], folder: str) -> Vec<Heard> needs { rakta.asr.TinyAsr, std.sys.Fs, std.sys.Stdio } fails { BadScore } {
+    let all = score_or_reason(.English, sentences, folder)?
+    all.append_move(move score_or_reason(.Hindi, sentences, folder)?)
+    all
+}
+
+priv fn score_or_reason(pack: Pack, sentences: [Sentence], folder: str) -> Vec<Heard> needs { rakta.asr.TinyAsr, std.sys.Fs, std.sys.Stdio } fails { BadScore } {
+    try { score_with(pack, sentences, folder)? } catch {
+        std.sys.IoError { path, .. } => fail BadScore { reason: "$path could not be read" }
+        rakta.asr.Failure { reason } => fail BadScore { reason: "speech recognition: $reason" }
+    }
+}
+
+priv fn score_with(pack: Pack, sentences: [Sentence], folder: str) -> Vec<Heard> needs { rakta.asr.TinyAsr, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, rakta.asr.Failure } {
+    let all: Vec<Heard> = []
+    let (model, language) = match pack { .English => ("models/en-ru-uk.tzf", "en"), .Hindi => ("models/hi-mr-ur.tzf", "hi") }
+    std.sys.Stdio.eprintln("Listening with the ${pack_name(pack)} pack.")
+    let asr = rakta.asr.Asr.load(model, VAD)?
+    defer asr.unload()
+    for i in 0..sentences.len() {
+        let sentence = sentences[i]
+        let path = clip_path(folder, sentence.id)
+        if !uses(pack, sentence.language) || !std.sys.Fs.exists(path)? { continue }
+        let samples = samples_in(std.sys.Fs.read(path)?) catch {
+            BadClip { reason } => {
+                std.sys.Stdio.eprintln("$path was left out: $reason.")
+                continue
+            }
+            _ => ?
+        }
+        let text = transcribe(mut asr, language, samples)?
+        all.push(Heard { sentence: i, result: result_of(sentence, pack, text), text })
+    }
+    all
+}
+
+pub fn report(sentences: [Sentence], heard: [Heard], title: str) -> str {
+    let recorded: Set<u64> = Set.new()
+    for h in heard { let _ = recorded.insert(h.sentence) }
+    let out = "$title\n${recorded.len()} of ${sentences.len()} clips.\n\n"
+    out.push(table([h.result for h in heard]))
+    out
+}
+
+pub fn details(sentences: [Sentence], heard: [Heard]) -> str {
+    let out = "\n| Clip | Pack | Wrong words | Read | Heard |\n| --- | --- | --- | --- | --- |\n"
+    for h in heard {
+        let sentence = sentences[h.sentence]
+        out.push("| ${sentence.id} | ${pack_name(h.result.pack)} | ${h.result.any} of ${h.result.words} | ${sentence.text} | ${h.text} |\n")
+    }
+    out
+}

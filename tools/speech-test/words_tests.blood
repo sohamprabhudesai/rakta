@@ -1,0 +1,27 @@
+namespace rakta.speechtest
+
+test "capitals and punctuation do not count" {
+    assert words_of("Hello, World! It's 9 a.m. - twenty-five...") == ["hello", "world", "its", "9", "am", "twenty", "five"]
+    assert words_of("खाना खा लिया? हाँ।") == words_of("खाना खा लिया हाँ")
+    assert words_of("  ").is_empty()
+}
+
+test "numbers keep their value" {
+    assert words_of("₹12,800 at 6:45, 3.5% off") == ["₹", "12800", "at", "6", "45", "3.5", "%", "off"]
+    assert words_of("५० रुपये") == words_of("50 रुपए")
+}
+
+test "Hindi spellings that mean the same word are joined" {
+    assert words_of("फ़ोन ज़रा पढ़ी") == words_of("फोन जरा पढी")
+    assert words_of("\u{95B}रा") == words_of("ज़रा")
+    assert words_of("पाँच गाँव") == words_of("पांच गांव")
+    assert words_of("पन्द्रह सम्बन्ध हिन्दी") == words_of("पंद्रह संबंध हिंदी")
+    assert words_of("गयी लिये रुपये आयेगा") == words_of("गई लिए रुपए आएगा")
+}
+
+test "Hindi words that differ stay apart" {
+    assert words_of("है") != words_of("हैं")
+    assert words_of("ये") != words_of("ए")
+    assert words_of("उन्हें") == ["उन्हें"]
+    assert words_of("कम") != words_of("काम")
+}

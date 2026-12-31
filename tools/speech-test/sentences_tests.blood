@@ -1,0 +1,53 @@
+namespace rakta.speechtest
+
+priv fn refused(file: str) -> bool { (try { sentences_in(file)? }).is_err() }
+
+priv fn how_many(all: [Sentence], language: Language, room: Room) -> u64 {
+    let count: u64 = 0
+    for s in all { if s.language == language && s.room == room { count += 1 } }
+    count
+}
+
+test "there are 100 sentences, split evenly between quiet and noisy" {
+    provide { std.sys.Host } {
+        let all = sentences_in(std.sys.Fs.read_text(SENTENCES)?)?
+        assert all.len() == 100
+        for room in [Room.Quiet, Room.Noisy] {
+            assert how_many(all, .English, room) == 17
+            assert how_many(all, .Hindi, room) == 16
+            assert how_many(all, .Mixed, room) == 17
+        }
+        for i in 1..all.len() { assert !(all[i - 1].room == .Noisy && all[i].room == .Quiet) }
+    }
+}
+
+test "every sentence scores 0 errors against its own text in each script" {
+    provide { std.sys.Host } {
+        for s in sentences_in(std.sys.Fs.read_text(SENTENCES)?)? {
+            assert errors(s.slots, words_of(s.text), .AsWritten) == 0
+            if s.language != .English { assert errors(s.slots, words_of(s.latin), .Any) == 0 }
+        }
+    }
+}
+
+test "the first choice is shown, with its punctuation" {
+    let s = sentences_in("x english quiet\nTwo_people/2_people need chillies/chilies, gate four/4.")?[0]
+    assert s.text == "Two people need chillies, gate four."
+}
+
+test "Indian names in English sentences are right in Devanagari too" {
+    let s = sentences_in("x english quiet\nCall Kavya today.\nKavya=काव्या")?[0]
+    assert errors(s.slots, words_of("Call काव्या today"), .Any) == 0
+    assert errors(s.slots, words_of("Call काव्या today"), .AsWritten) == 1
+}
+
+test "mistakes in the file are refused" {
+    assert refused("x english\nHello")
+    assert refused("x french quiet\nHello")
+    assert refused("x english loud\nHello")
+    assert refused("x hindi quiet\nएक दो")
+    assert refused("x hindi quiet\nएक दो\nek")
+    assert refused("x english quiet\nHello there/")
+    assert refused("x english quiet\nHello there\nKavya=काव्या")
+    assert refused("x english quiet\nHello\n\nx english quiet\nBye")
+}
