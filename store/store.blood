@@ -71,6 +71,13 @@ pub fn Store.load(store: Store) -> Found needs { std.sys.Fs } fails { std.sys.Io
     found
 }
 
+pub fn Store.fix_entry(store: Store, id: u64, heard: str, written: str) -> Option<rakta.core.Entry> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let .Entry { entry } = store.read(id, saved_path(store, id)) else { return .None }
+    let fixed = entry.fix(heard, written)
+    if fixed is .Some(e) { store.write(e, .Truncate)? }
+    fixed
+}
+
 pub fn Store.remove(store: Store, id: u64) needs { std.sys.Fs } fails { std.sys.IoError } {
     remove_file(unfinished_path(store, id))?
     remove_file(saved_path(store, id))?

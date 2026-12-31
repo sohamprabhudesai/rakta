@@ -122,6 +122,8 @@ pub fn write_down(root: str, folders: [str], settings: rakta.core.Settings, jobs
         }
     }
     let writer = rakta.core.Writer.new(settings)
+    let warned = false
+    learn(root, mut writer, mut warned, news)
     let _ = news.send(.Ready)
     let recording = no_recording()
     while true {
@@ -130,6 +132,7 @@ pub fn write_down(root: str, folders: [str], settings: rakta.core.Settings, jobs
             .Err(.Timeout) => keeper.save_again(events)
             .Err(.Closed) => { break }
             .Ok(.Start { id }) => {
+                learn(root, mut writer, mut warned, news)
                 writer.begin()
                 recording = Recording { id: .Some(id), samples: [], whole: (try asr.start(pack.language(), "")).is_ok() }
             }
@@ -175,6 +178,19 @@ pub fn write_down(root: str, folders: [str], settings: rakta.core.Settings, jobs
     asr.unload()
 }
 
+priv fn learn(root: str, mut writer: rakta.core.Writer, mut warned: bool, news: std.sync.Channel<News>) needs { std.sys.Fs } {
+    let trouble = try {
+        writer.learn(rakta.store.load_words(root)?)
+        warned = false
+        return
+    } catch {
+        rakta.core.BadEntry.Newer => "Your corrected words were saved by a newer Rakta, so changes to them are not used."
+        rakta.core.BadEntry.Damaged | std.sys.IoError { .. } => "Your corrected words could not be read, so changes to them are not used."
+    }
+    if !warned { let _ = news.send(.Failed { reason: trouble }) }
+    warned = true
+}
+
 priv fn file_in(folders: [str], name: str) -> Option<str> needs { std.sys.Fs } {
     for folder in folders {
         let path = "$folder/$name"
@@ -188,14 +204,13 @@ priv fn keep_spelled(mut keeper: Keeper, writer: rakta.core.Writer, id: u64, tex
 }
 
 priv fn spelled(mut writer: rakta.core.Writer, update: rakta.asr.Update) -> rakta.asr.Update {
-    let fresh = [respelled(word, writer.settle(word.text)) for word in update.fresh]
-    let guesses = writer.guess([word.text.clone() for word in update.changing])
-    rakta.asr.Update { fresh, changing: [respelled(update.changing[i], guesses[i]) for i in 0..guesses.len()] }
+    let shown = writer.show(parts_of(update.fresh), parts_of(update.changing))
+    rakta.asr.Update { fresh: words_from(shown.fresh), changing: words_from(shown.changing) }
 }
 
-priv fn respelled(word: rakta.asr.Word, text: str) -> rakta.asr.Word {
-    rakta.asr.Word { text: text.clone(), start: word.start, end: word.end, join: word.join }
-}
+priv fn parts_of(words: [rakta.asr.Word]) -> Vec<rakta.core.Part> { [rakta.core.Part { text: w.text.clone(), start: w.start, end: w.end, join: w.join } for w in words] }
+
+priv fn words_from(parts: [rakta.core.Part]) -> Vec<rakta.asr.Word> { [rakta.asr.Word { text: p.text.clone(), start: p.start, end: p.end, join: p.join } for p in parts] }
 
 priv fn no_recording() -> Recording { Recording { id: .None, samples: [], whole: false } }
 

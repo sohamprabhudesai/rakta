@@ -183,3 +183,30 @@ In `~/Library/Application Support/Rakta/`: `settings.json`, `words.json` (dictio
 - **Password fields:** nothing is saved while a password field has focus. If a password field refuses the words, their entry is deleted.
 - **History off:** an entry is deleted once its words are inserted. Words that never arrived stay until they are dealt with.
 - **Access:** folders are created `0700` and files `0600`.
+
+### Corrected words
+
+`words.json` holds what Rakta wrote and what it should have written. `core/words.blood` decides the format, `core/corrector.blood` applies it, and `store/words.blood` reads and writes the file. Android and import and export use the same format:
+
+```json
+{"version": 1, "corrections": [{"heard": "blocars", "written": "blockers"}]}
+```
+
+Snippets will be a second list beside `corrections`. Adding them raises the version, so that a Rakta that does not know them never drops them.
+
+- **Order:** Hindi is converted to English letters first, then words are corrected. History, insertion, Undo and the live words all get the corrected text.
+- **Matching:** whole words only, whatever the capitals. "Nita's" follows "nita", but "basic" does not follow "bas". The words of a longer correction may have spaces or hyphens between them, not other punctuation. The longest correction wins.
+- **Capitals:** a correction is written as the user typed it. At the start of a sentence, a correction with no capitals of its own gets one if the word had one.
+- **No chains:** what a correction wrote is never corrected again. If the user corrects such a word, the older correction is changed too.
+- **Live words:** a settled word that may be the start of a longer correction stays dimmed until the next words decide it.
+- **Picking up changes:** Scribe reads the file at the start of each dictation, so a new correction applies to the next one.
+- **Damaged or newer files** are handled as `settings.json` is: a message is shown once, the next change replaces a damaged file, and a newer file is never overwritten. Until the file can be read, Rakta uses the corrections it last read, or none.
+- **Damaged files are kept:** before one is replaced, it is renamed to `words-damaged-1.json`, or the next free number, so no earlier copy is overwritten.
+- **Fixing an old dictation** changes the word everywhere in that entry, and nothing else in it.
+
+| For the screens | Does |
+| --- | --- |
+| `load_words(root)` | Lists the corrections |
+| `correct_word(root, heard, written)` | Adds or changes one. False if there is no word to correct or nothing to write |
+| `forget_word(root, heard)` | Removes one |
+| `Store.fix_word(id, heard, written)` | Fixes a word in a history entry and remembers it. Returns the changed entry |

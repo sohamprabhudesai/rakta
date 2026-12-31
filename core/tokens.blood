@@ -1,0 +1,116 @@
+namespace rakta.core
+
+priv struct Token { start: u64, end: u64, word: str }
+
+priv const SEPARATORS: [(u32, u32); 26] = [
+    (0x00, 0x2f)
+    (0x3a, 0x40)
+    (0x5b, 0x5e)
+    (0x60, 0x60)
+    (0x7b, 0xa9)
+    (0xab, 0xb4)
+    (0xb6, 0xb9)
+    (0xbb, 0xbf)
+    (0xd7, 0xd7)
+    (0xf7, 0xf7)
+    (0x60c, 0x60c)
+    (0x61b, 0x61f)
+    (0x66a, 0x66d)
+    (0x6d4, 0x6d4)
+    (0x964, 0x965)
+    (0x970, 0x970)
+    (0x2000, 0x200b)
+    (0x200e, 0x2bff)
+    (0x2e00, 0x2e7f)
+    (0x3000, 0x3004)
+    (0x3008, 0x3020)
+    (0xfe00, 0xfe6f)
+    (0xfeff, 0xfeff)
+    (0xff00, 0xff0f)
+    (0xff1a, 0xff20)
+    (0x1f000, 0x1ffff)
+]
+
+priv const APOSTROPHE: u32 = 39
+priv const CURLED: u32 = 0x2019
+
+priv fn tokens_of(text: str) -> Vec<Token> {
+    let tokens: Vec<Token> = []
+    let start: Option<u64> = .None
+    let end: u64 = 0
+    let last: u32 = 0
+    let between: u32 = 0
+    let closed = false
+    let at: u64 = 0
+    while at < text.len() {
+        let c = scalar_at(text, at)
+        let next = at + width_of(c)
+        if in_word(c) {
+            if start is .Some(s) && (closed || !holds_together(last, between, c)) {
+                tokens.push(token(text, s, end))
+                start = .None
+            }
+            if start is .None { start = .Some(at) }
+            closed = false
+            between = 0
+            last = c
+            end = next
+        } else if start is .Some(s) {
+            if between == 0 && (c == 35 || c == 43) {
+                closed = true
+                end = next
+            } else if between == 0 && !closed {
+                between = c
+            } else {
+                tokens.push(token(text, s, end))
+                start = .None
+                between = 0
+            }
+        }
+        at = next
+    }
+    if start is .Some(s) { tokens.push(token(text, s, end)) }
+    tokens
+}
+
+priv fn scalar_at(text: str, at: u64) -> u32 {
+    let c: u32 = std.text.decode_char(text, at).c
+    c
+}
+
+priv fn width_of(c: u32) -> u64 { if c < 0x80 { 1 } else if c < 0x800 { 2 } else if c < 0x10000 { 3 } else { 4 } }
+
+priv fn in_word(c: u32) -> bool {
+    for (first, last) in SEPARATORS { if c >= first && c <= last { return false } }
+    true
+}
+
+priv fn holds_together(last: u32, between: u32, next: u32) -> bool {
+    if between == 0 || between == APOSTROPHE || between == CURLED { return true }
+    (between == 44 || between == 46 || between == 58) && is_digit(last) && is_digit(next)
+}
+
+priv fn is_digit(c: u32) -> bool { c >= 48 && c <= 57 }
+
+priv fn token(text: str, start: u64, end: u64) -> Token { Token { start, end, word: plain(text[start..end]) } }
+
+priv fn plain(text: str) -> str { std.text.lower(text).replace("’", "'") }
+
+priv fn gap(text: str, start: u64, end: u64) -> str {
+    let between = plain(text[start..end])
+    if between.is_empty() { return between }
+    for char in between.chars() {
+        let c: u32 = char
+        if !(c == 32 || c == 9 || c == 10 || c == 13 || c == 0xa0 || c == 45 || c == 0x2010 || c == 0x2011) { return between }
+    }
+    " "
+}
+
+priv fn phrase(text: str, tokens: [Token]) -> str {
+    let out = ""
+    for i in 0..tokens.len() {
+        if i > 0 { out.push(gap(text, tokens[i - 1].end, tokens[i].start)) }
+        out.push(tokens[i].word)
+    }
+    out
+}

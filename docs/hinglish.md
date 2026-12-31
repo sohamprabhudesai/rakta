@@ -53,7 +53,7 @@ On an M4 Mac, four sentences take about 0.012 ms. Loading the lists takes about 
 ## Known limits
 
 - Words that mean two things get one spelling: बस is always “bas”, never “bus”, and पे is “pe”, never “pay”.
-- English words not in the list are spelled by sound: ब्लॉकर्स becomes “blocars”.
+- English words not in the list are spelled by sound: ब्लॉकर्स becomes “blocars”. A corrected word fixes it for good; see `docs/ARCHITECTURE.md`.
 - Names that are also ordinary words stay lowercase, such as कविता. So do names with a Marathi ending, such as पुण्याला.
 - Words the pack hears wrongly stay wrong.
 - Marathi is readable, but follows Hindi spelling habits.

@@ -48,3 +48,29 @@ test "the English pack and Devanagari are left exactly as heard" {
         }
     }
 }
+
+test "corrections apply after the letters, the same in live words and the whole text" {
+    let writer = hinglish()
+    let said = parts("ब्लॉकर्स की मीटिंग ओह auth nita को है. ब्लॉकर्स")
+    assert writer.whole("ब्लॉकर्स") == "Blocars"
+    writer.learn(learned([("blocars", "blockers"), ("oh auth", "OAuth"), ("nita", "Neeto"), ("ko", "KO")]))
+    let wanted = writer.whole(joined(said))
+    assert wanted == "Blockers ki meeting OAuth Neeto KO hai. Blockers"
+    for settled in 0..said.len() + 1 {
+        writer.begin()
+        let first = writer.show(said[0..settled], [])
+        let second = writer.show([], said[settled..said.len()])
+        let seen = move first.fresh
+        seen.append_move(move second.fresh)
+        seen.append_move(move second.changing)
+        assert joined(seen) == wanted
+    }
+}
+
+test "a new dictation starts without the words held from the last one" {
+    let writer = Writer.new(Settings {})
+    writer.learn(learned([("oh auth", "OAuth")]))
+    assert writer.show(parts("oh"), []).fresh.is_empty()
+    writer.begin()
+    assert joined(writer.show(parts("auth now"), []).fresh) == "auth now"
+}

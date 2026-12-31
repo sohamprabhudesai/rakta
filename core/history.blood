@@ -50,6 +50,14 @@ pub fn Entry.decode(id: u64, text: str) -> Entry fails { BadEntry } {
 
 pub fn Entry.unsent(entry: Entry) -> bool { entry.fate is .Waiting | .NotInserted }
 
+pub fn Entry.fix(entry: Entry, heard: str, written: str) -> Option<Entry> {
+    let words = Words {}
+    if !words.correct(heard, written) { return .None }
+    let text = Corrector.new(words).fix(entry.text)
+    if text == entry.text { return .None }
+    .Some(Entry { text, app: entry.app.clone(), ..entry })
+}
+
 pub fn saved_name(id: u64) -> str { "${padded(id)}.json" }
 
 pub fn unfinished_name(id: u64) -> str { "${padded(id)}.tmp" }
