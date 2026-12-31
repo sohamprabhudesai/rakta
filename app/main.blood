@@ -72,7 +72,7 @@ priv fn draw(s: State, mut v: ui.View<Msg>) {
     let .Some(screen) = s.screen else { return }
     let box = s.motion.box(room_of(screen))
     v.stack("line", ui.Box { w: .Fill, h: .Fill }) { mut v =>
-        rakta.kit.draw_artery(mut v, s.motion.spots, s.motion.discs, s.motion.inside, s.motion.alpha, rakta.core.Place { x: box.x, y: box.y })
+        rakta.kit.draw_artery(mut v, s.motion, rakta.core.Place { x: box.x, y: box.y })
     }
 }
 
@@ -172,7 +172,8 @@ priv fn run(orders: std.sync.Channel<Order>, news: std.sync.Channel<News>, level
                     s.motion.fail()
                 }
                 .Aim { at } => {
-                    if s.screen is .Some(screen) && at is .Some(caret) { s.motion.point(on_screen(caret, screen)) } else { s.motion.point(.None) }
+                    let screen = s.screen ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+                    s.motion.point(if at is .Some(caret) { on_screen(caret, screen) } else { .None }, room_of(screen))
                 }
                 .Silent => {
                     say("No speech found.")?

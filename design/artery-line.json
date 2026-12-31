@@ -20,7 +20,8 @@
     "rest_from_bottom": 34,
     "open_from_bottom": 104,
     "drift": 2,
-    "points": 160
+    "points": 160,
+    "keep_clear_of_text": 48
   },
   "capsule": {
     "height": 92,
@@ -33,7 +34,7 @@
     "damping": 36
   },
   "voice": {
-    "level": "0 to 1, from -52 dBFS to -6 dBFS",
+    "level": "0 to 1, from just above the room's background noise to the recent loudest speech, so quiet microphones swell the line too",
     "smoothing_per_second": 30,
     "samples": 110,
     "samples_per_second": 60,
@@ -53,12 +54,12 @@
     "narrow": "Where the line is thin, cells turn along it, stretch by 1.4 and pass in single file."
   },
   "release": {
-    "flight_ms": 200,
-    "tail_starts_at": 0.35,
-    "capsule_fade_ms": 90,
-    "cells": 17,
-    "bulge_width": 15,
-    "rule": "Start on release. Insert the text the moment it is ready, never later. If the text is late, keep the line joined to the cursor and stream cells until it lands.",
+    "head_ms": 220,
+    "tail_ms": 240,
+    "flying_width": 9,
+    "rule": "The line itself is pulled into the cursor, starting from the shape the voice left. The cells travel with it. Insert the text the moment it is ready, never later. If the text is late, the line stays joined to the cursor and cells keep flowing until it lands.",
+    "cursor_to_one_side": "The nearer end leads and the rest follows.",
+    "cursor_above_or_below_the_line": "Both halves drain towards the cursor and join into one stem.",
     "no_cursor_position": "Aim at the middle of the text field. If that is unknown too, fade the line where it is."
   },
   "problem": {

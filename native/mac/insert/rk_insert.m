@@ -1,6 +1,7 @@
 #import "rk_insert_parts.h"
 
 static const float ANSWER_SECONDS = 0.5f;
+static const CGFloat NEAR_POINTS = 40;
 
 @interface RkClipboardLoan : NSObject
 @property(strong) NSPasteboard *board;
@@ -119,7 +120,11 @@ bool rk_insert_caret(AXUIElementRef field, double *x, double *y) {
                 known = true;
             }
         }
-        if (known && framed && !CGRectContainsPoint(CGRectInset(frame, -4, -4), at)) known = false;
+        if (known && framed) {
+            known = CGRectContainsPoint(CGRectInset(frame, -NEAR_POINTS, -NEAR_POINTS), at);
+            at.x = MIN(MAX(at.x, CGRectGetMinX(frame)), CGRectGetMaxX(frame));
+            at.y = MIN(MAX(at.y, CGRectGetMinY(frame)), CGRectGetMaxY(frame));
+        }
         if (!known) {
             if (!framed) return false;
             at = CGPointMake(CGRectGetMidX(frame), CGRectGetMidY(frame));

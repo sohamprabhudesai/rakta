@@ -5,7 +5,7 @@ priv fn shown(motion: rakta.core.Motion) -> u64 {
     let sh = ui.FakeShell {}
     let corner = rakta.core.Place { x: 0.0, y: 0.0 }
     let _ = w.step_with(motion, mut sh, ui.OutlineText {}) { s, mut v =>
-        v.stack("line", ui.Box { w: .Fill, h: .Fill }) { mut v => draw_artery(mut v, s.spots, s.discs, s.inside, s.alpha, corner) }
+        v.stack("line", ui.Box { w: .Fill, h: .Fill }) { mut v => draw_artery(mut v, s, corner) }
     }
     assert sh.presented == 1
     w.slab.shown.tris.len()

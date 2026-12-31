@@ -26,6 +26,8 @@ All dictations, names and counts in them are samples.
 `design/artery-line.json` has every size, spring and time.
 
 - **The voice is the shape.** Each new level enters at the left and travels right, so the line shows the last two seconds of speech. Louder speech releases more cells.
+- **One line, one motion.** On release the line itself is pulled into the cursor. It never disappears and comes back as another shape.
+- **Never cover the text being written.** The line opens above or below the cursor when they would meet.
 - **Cells obey the line.** They tumble where it is wide and pass in single file where it is thin.
 - **Motion never holds up the text.** Insert the text as soon as it is ready, even while the line is still moving.
 - **The skin keeps the line visible** over any background.

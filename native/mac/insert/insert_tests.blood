@@ -57,7 +57,7 @@ test "the cursor is found inside its field and moves with the text" {
         assert start.x > -9001.0 && end.x < -8700.0
         assert end.x > start.x + 20.0
         assert start.y == end.y
-        assert start.y > -8830.0 && start.y < -8800.0
+        assert start.y > -8830.0 && start.y <= -8800.0
     }
 }
 

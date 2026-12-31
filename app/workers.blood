@@ -32,8 +32,9 @@ priv fn reason(err: [u8]) -> str {
 pub fn listen(orders: std.sync.Channel<Order>, jobs: std.sync.Channel<Job>, news: std.sync.Channel<News>, level: std.sync.Atomic<u32>) needs { rakta.mic.MicLib, rakta.insert.InsertLib } {
     let mic: Option<rakta.mic.MicHandle> = .None
     let err: Vec<u8> = Vec.filled(512, 0)
+    let meter = rakta.mic.Meter.new()
     while true {
-        if mic is .Some(m) { hear(m, jobs, level) }
+        if mic is .Some(m) { hear(m, mut meter, jobs, level) }
         let wait = if mic is .Some(_) { POLL_NS } else { 1000000000 }
         match orders.recv_timeout(wait) {
             .Err(.Timeout) => {}
@@ -57,7 +58,7 @@ pub fn listen(orders: std.sync.Channel<Order>, jobs: std.sync.Channel<Job>, news
             .Ok(.Finish { released }) => {
                 let .Some(m) = mic else { continue }
                 rakta.mic.MicLib.stop(m)
-                hear(m, jobs, level)
+                hear(m, mut meter, jobs, level)
                 rakta.mic.MicLib.free(m)
                 mic = .None
                 level.store(0, .Relaxed)
@@ -70,13 +71,13 @@ pub fn listen(orders: std.sync.Channel<Order>, jobs: std.sync.Channel<Job>, news
     jobs.close()
 }
 
-priv fn hear(mic: rakta.mic.MicHandle, jobs: std.sync.Channel<Job>, level: std.sync.Atomic<u32>) needs { rakta.mic.MicLib } {
+priv fn hear(mic: rakta.mic.MicHandle, mut meter: rakta.mic.Meter, jobs: std.sync.Channel<Job>, level: std.sync.Atomic<u32>) needs { rakta.mic.MicLib } {
     while true {
         let block: Vec<f32> = Vec.filled(1600, 0.0)
         let n = rakta.mic.MicLib.read(mic, mut block)
         if n == 0 { return }
         block.truncate(n)
-        level.store(std.f32.to_bits(rakta.mic.level(block)), .Relaxed)
+        level.store(std.f32.to_bits(meter.hear(block)), .Relaxed)
         let _ = jobs.send(.Audio { samples: block })
     }
 }

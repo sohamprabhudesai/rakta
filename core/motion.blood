@@ -4,7 +4,7 @@ priv const FADE_OUT_S: f32 = 0.09
 priv const FADE_IN_S: f32 = 0.18
 priv const BLOCKED_S: f32 = 2.5
 priv const LINE_ROOM: f32 = 600.0
-priv const LINE_HEIGHT: f32 = 140.0
+priv const LINE_HEIGHT: f32 = 190.0
 priv const AIM_ROOM: f32 = 24.0
 
 @derive(Copy, Eq, Show)
@@ -16,13 +16,16 @@ pub enum Answer { Landed, Silent, Failed }
 @derive(Copy, Eq, Show)
 pub struct Area { pub x: f32, pub y: f32, pub w: f32, pub h: f32 }
 
+pub struct Strand { pub spots: Vec<Spot>, pub discs: Vec<Disc> }
+
 pub struct Motion {
     pub stage: Stage
-    pub spots: Vec<Spot>
-    pub discs: Vec<Disc>
+    pub main: Strand
+    pub twin: Strand
     pub inside: f32
     pub alpha: f32
     priv line: Line
+    priv body: Vec<Spot>
     priv since: f32
     priv ready_at: Option<f32>
     priv waiting: u32
@@ -31,7 +34,7 @@ pub struct Motion {
 }
 
 pub fn Motion.new(seed: u32) -> Motion {
-    Motion { stage: .Rest, spots: [], discs: [], inside: 0.0, alpha: 1.0, line: Line.new(seed), since: 0.0, ready_at: .None, waiting: 0, aim: .None, calm: false }
+    Motion { stage: .Rest, main: Strand { spots: [], discs: [] }, twin: Strand { spots: [], discs: [] }, inside: 0.0, alpha: 1.0, line: Line.new(seed), body: [], since: 0.0, ready_at: .None, waiting: 0, aim: .None, calm: false }
 }
 
 pub fn Motion.press(mut motion: Motion, calm: bool) {
@@ -48,10 +51,14 @@ pub fn Motion.release(mut motion: Motion) {
     if motion.stage != .Listening { return }
     motion.waiting += 1
     motion.ready_at = .None
+    motion.body = motion.main.spots.clone()
     motion.enter(.Sending)
 }
 
-pub fn Motion.point(mut motion: Motion, aim: Option<Place>) { motion.aim = aim }
+pub fn Motion.point(mut motion: Motion, aim: Option<Place>, room: Place) {
+    motion.aim = aim
+    if motion.stage == .Listening { motion.line.keep_clear(aim, room) }
+}
 
 pub fn Motion.answered(mut motion: Motion, answer: Answer) {
     if motion.waiting > 0 { motion.waiting -= 1 }
@@ -73,6 +80,8 @@ pub fn Motion.moving(motion: Motion) -> bool { motion.stage != .Rest || !motion.
 pub fn Motion.step(mut motion: Motion, seconds: f32, voice: f32, room: Place) {
     motion.line.step(seconds, if motion.stage == .Listening { .Open } else { .Shut }, voice, motion.calm)
     motion.alpha = 1.0
+    motion.twin.spots.clear()
+    motion.twin.discs.clear()
     motion.inside = 1.0
     match motion.stage {
         .Rest | .Listening => motion.draw_line(room)
@@ -82,13 +91,21 @@ pub fn Motion.step(mut motion: Motion, seconds: f32, voice: f32, room: Place) {
             if motion.alpha >= 1.0 { motion.enter(.Rest) }
         }
         .Blocked => {
-            blocked(room, mut motion.spots, mut motion.discs)
+            blocked(room, mut motion.main.spots, mut motion.main.discs)
             if motion.age() > BLOCKED_S { motion.back() }
         }
         .Sending => {
-            if !motion.calm && motion.aim is .Some(to) {
-                let from = motion.line.middle(room)
-                if !reach(from, to, motion.age(), motion.ready_at, motion.line.now(), mut motion.spots, mut motion.discs) { motion.back() }
+            if !motion.calm && motion.body.len() > 1 && motion.aim is .Some(to) {
+                let drain = drain_of(motion.body, to)
+                motion.line.keep_flowing(seconds, drain)
+                let length = motion.drain_into(to, drain)
+                if length <= 0.0 {
+                    motion.back()
+                    motion.draw_line(room)
+                    motion.alpha = 0.0
+                    return
+                }
+                motion.inside = std.num.clamp(length / 160.0, 0.0, 1.0)
             } else {
                 motion.draw_line(room)
                 motion.alpha = if motion.calm { 0.0 } else { 1.0 - std.num.clamp(motion.age() / FADE_OUT_S, 0.0, 1.0) }
@@ -105,15 +122,33 @@ pub fn Motion.box(motion: Motion, room: Place) -> Area {
     let area = Area { x: left, y: top, w, h: LINE_HEIGHT }
     if motion.calm || motion.stage == .Rest { return area }
     let .Some(aim) = motion.aim else { return area }
-    let x0 = std.f32.floor(std.num.min(left, aim.x - AIM_ROOM))
+    let x0 = std.f32.floor(std.num.max(0.0, std.num.min(left - BEND, aim.x - AIM_ROOM)))
     let y0 = std.f32.floor(std.num.min(top, aim.y - AIM_ROOM))
-    let x1 = std.f32.ceil(std.num.max(left + w, aim.x + AIM_ROOM))
+    let x1 = std.f32.ceil(std.num.min(room.x, std.num.max(left + w + BEND, aim.x + AIM_ROOM)))
     Area { x: x0, y: y0, w: x1 - x0, h: room.y - y0 }
 }
 
+priv fn Motion.drain_into(mut motion: Motion, to: Place, drain: f32) -> f32 {
+    let age = motion.age()
+    let length: f32 = 0.0
+    if drain > 0.0 {
+        length = pull(motion.body, .Left, drain, to, age, motion.ready_at, mut motion.main.spots)
+        if length > 0.0 { motion.line.discs_between(motion.main.spots, 0.0, drain, mut motion.main.discs) }
+    } else {
+        motion.main.spots.clear()
+        motion.main.discs.clear()
+    }
+    if drain < 1.0 {
+        let other = pull(motion.body, .Right, drain, to, age, motion.ready_at, mut motion.twin.spots)
+        if other > 0.0 { motion.line.discs_between(motion.twin.spots, drain, 1.0, mut motion.twin.discs) }
+        length = std.num.max(length, other)
+    }
+    length
+}
+
 priv fn Motion.draw_line(mut motion: Motion, room: Place) {
-    motion.line.shape(room, motion.calm, mut motion.spots)
-    motion.line.discs(motion.spots, motion.calm, mut motion.discs)
+    motion.line.shape(room, motion.calm, mut motion.main.spots)
+    motion.line.discs(motion.main.spots, motion.calm, mut motion.main.discs)
     motion.inside = std.num.clamp(motion.line.open * 1.6 - 0.5, 0.0, 1.0)
 }
 
