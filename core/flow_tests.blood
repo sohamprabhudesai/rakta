@@ -1,0 +1,129 @@
+namespace rakta.core
+
+priv fn part(text: str) -> Part {
+    if text.starts_with("+") { return Part { text: text[1..text.len()].clone(), start: 1.0, end: 2.0, join: true } }
+    Part { text: text.clone(), start: 1.0, end: 2.0, join: false }
+}
+
+priv fn parts(text: str) -> Vec<Part> { [part(word) for word in text.split(" ") if !word.is_empty()] }
+
+priv fn joined(parts: [Part]) -> str {
+    let out = ""
+    for p in parts {
+        if !out.is_empty() && !p.join { out.push(" ") }
+        out.push(p.text)
+    }
+    out
+}
+
+test "live words end up as the finished text, however they arrive" {
+    let corrector = fixes([("oh", "O"), ("oh auth", "OAuth"), ("auth two", "wrong"), ("blocars", "blockers"), ("bas", "bus"), ("followup", "follow up"), ("nita", "Neeto"), ("a b", "x"), ("b c d", "y")])
+    let said = "Blocars use oh auth two, bas +ic bas . Blo +cars , followup with nita +'s oh , auth oh auth a b c d b c d b c"
+    let words = parts(said)
+    let wanted = corrector.fix(joined(words))
+    assert wanted == "Blockers use OAuth two, basic bus . Blockers , follow up with Neeto's O , auth OAuth x c d y b c"
+    for step in 1..6 {
+        for lead in 0..5 {
+            let flow = Flow {}
+            let settled: Vec<Part> = []
+            let told: u64 = 0
+            while told < words.len() {
+                let next = std.num.min(told + step, words.len())
+                let ahead = std.num.min(next + lead, words.len())
+                let shown = show_fixed(corrector, mut flow, words[told..next], words[next..ahead])
+                settled.append_move(move shown.fresh)
+                told = next
+                let seen = [p.clone() for p in settled]
+                seen.append_move(move shown.changing)
+                assert joined(seen) == corrector.fix(joined(words[0..ahead]))
+            }
+        }
+    }
+}
+
+test "a settled word waits only while it may be part of a correction" {
+    let corrector = fixes([("oh auth", "OAuth")])
+    let flow = Flow {}
+    let first = show_fixed(corrector, mut flow, parts("use oh"), parts("au"))
+    assert joined(first.fresh) == "use"
+    assert joined(first.changing) == "oh au"
+    let second = show_fixed(corrector, mut flow, parts("auth"), [])
+    assert joined(second.fresh) == ""
+    assert joined(second.changing) == "OAuth"
+    let third = show_fixed(corrector, mut flow, parts("now"), parts("oh"))
+    assert joined(third.fresh) == "OAuth now"
+    assert joined(third.changing) == "oh"
+}
+
+test "corrected live words keep when they were said" {
+    let corrector = fixes([("oh auth", "OAuth"), ("followup", "follow up")])
+    let flow = Flow {}
+    let said = [Part { text: "oh", start: 0.5, end: 0.75, join: false }, Part { text: "auth", start: 0.75, end: 1.5, join: false }, Part { text: "followup,", start: 1.5, end: 2.0, join: false }]
+    let shown = show_fixed(corrector, mut flow, said, [])
+    assert shown.fresh == [Part { text: "OAuth", start: 0.5, end: 1.5, join: false }, Part { text: "follow", start: 1.5, end: 2.0, join: false }, Part { text: "up,", start: 1.5, end: 2.0, join: false }]
+}
+
+test "without corrections live words pass straight through" {
+    let corrector = Corrector.new(Words {})
+    let flow = Flow {}
+    let shown = show_fixed(corrector, mut flow, parts("oh +auth"), parts("now"))
+    assert shown.fresh == parts("oh +auth")
+    assert shown.changing == parts("now")
+}
+
+test "a thousand corrections add no delay you could notice" {
+    let words = Words {}
+    for i in 0..1000 { words.corrections.push(Correction { heard: "word$i again", written: "Word$i" }) }
+    let corrector = Corrector.new(words)
+    let said = std.text.repeat("so word7 again and word900 is here, ", 40)
+    let start = std.perf.now_ns()
+    let text = corrector.fix(said)
+    let fixed = (std.perf.now_ns() - start) / 1000
+    assert text.starts_with("so Word7 and word900 is here, so Word7")
+    let flow = Flow {}
+    let more = parts("so word7 again and word900")
+    let begin = std.perf.now_ns()
+    let _ = show_fixed(corrector, mut flow, more, parts("is here"))
+    let shown = (std.perf.now_ns() - begin) / 1000
+    dbg("280 words $fixed us, live words $shown us")
+    assert fixed < 20000 && shown < 20000
+}
+
+priv fn pick(mut state: u64, below: u64) -> u64 {
+    state = (state * 48271) % 2147483647
+    state / 7 % below
+}
+
+test "random words settle as the finished text whatever the corrections" (seed: u64) {
+    let state = seed + 1
+    let pieces = ["a", "b", "c", "+b", "+,", "a.", "A", "b's", "+'s", "-", "+-", "\"a"]
+    for _ in 0..300 {
+        let words = Words {}
+        for _ in 0..4 { let _ = words.correct(joined([part(pieces[pick(mut state, 3)]) for _ in 0..pick(mut state, 3) + 1]), ["x", "y z", "b", "A"][pick(mut state, 4)]) }
+        let corrector = Corrector.new(words)
+        let said = [part(pieces[pick(mut state, pieces.len())]) for _ in 0..12]
+        let flow = Flow {}
+        let settled: Vec<Part> = []
+        let told: u64 = 0
+        while told < said.len() {
+            let next = std.num.min(told + pick(mut state, 3), said.len())
+            let ahead = std.num.min(next + pick(mut state, 4), said.len())
+            let shown = show_fixed(corrector, mut flow, said[told..next], said[next..ahead])
+            settled.append_move(move shown.fresh)
+            told = next
+            let seen = [p.clone() for p in settled]
+            seen.append_move(move shown.changing)
+            assert joined(seen) == corrector.fix(joined(said[0..ahead]))
+        }
+    }
+}
+
+test "a settled word waits while more letters could still join it" {
+    for (heard, first, rest, wanted) in [("nita", "nita's", "+b", "nita'sb"), ("nita", "nita'", "+sb", "nita'sb"), ("3", "3.", "+5", "3.5")] {
+        let corrector = fixes([(heard.clone(), "X")])
+        let flow = Flow {}
+        let shown = show_fixed(corrector, mut flow, parts(first), [])
+        assert shown.fresh.is_empty()
+        assert joined(show_fixed(corrector, mut flow, parts(rest), parts("end")).fresh) == wanted
+    }
+}
