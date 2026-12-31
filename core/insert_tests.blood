@@ -6,7 +6,7 @@ priv enum Writes { Works, Ignored, Changed, Silent, Locked, Unreadable }
 @derive(Copy, Eq)
 priv enum Pastes { Works, Ignored, NotPressed, NotLent, Secure }
 
-priv struct World { content: std.sync.Atomic<u32>, fields: std.sync.Atomic<i64>, loans: std.sync.Atomic<i64> }
+priv struct World { content: std.sync.Atomic<u32>, fields: std.sync.Atomic<i64>, loans: std.sync.Atomic<i64>, writes: std.sync.Atomic<i64>, waits: std.sync.Atomic<i64> }
 
 priv const RIGHT: u32 = 1
 priv const CHANGED: u32 = 2
@@ -23,6 +23,7 @@ priv layer Fake(world: World, first: Focus, writes: Writes, pastes: Pastes, kept
         first
     }
     fn release(_field: Field) -> () { let _ = world.fields.fetch_add(-1, .SeqCst) }
+    fn owner(field: Field) -> i64 { field.id.to_i64() }
     fn writable(_field: Field) -> bool { writes != .Locked }
     fn read(_field: Field) -> Option<Reading> {
         if writes == .Unreadable { return .None }
@@ -30,6 +31,7 @@ priv layer Fake(world: World, first: Focus, writes: Writes, pastes: Pastes, kept
     }
     fn has_text(_field: Field, start: i64, text: str) -> bool { start == 1 && world.text() == "a${text}b" }
     fn replace_selection(_field: Field, _text: str) -> Reply {
+        let _ = world.writes.fetch_add(1, .SeqCst)
         if writes == .Works { world.content.store(RIGHT, .SeqCst) }
         if writes == .Changed { world.content.store(CHANGED, .SeqCst) }
         if writes == .Silent { .NoAnswer } else { .Answered }
@@ -47,21 +49,105 @@ priv layer Fake(world: World, first: Focus, writes: Writes, pastes: Pastes, kept
         if pastes == .Works { world.content.store(RIGHT, .SeqCst) }
         pastes != .NotPressed
     }
-    fn wait(_ms: u64) -> () {}
+    fn wait(_ms: u64) -> () { let _ = world.waits.fetch_add(1, .SeqCst) }
 }
 
 priv const FIELD: Focus = .On { field: Field { id: 7 } }
 
+priv fn World.new() -> World {
+    World {
+        content: std.sync.Atomic.new(0)
+        fields: std.sync.Atomic.new(0)
+        loans: std.sync.Atomic.new(0)
+        writes: std.sync.Atomic.new(0)
+        waits: std.sync.Atomic.new(0)
+    }
+}
+
+priv fn settled(move delivery: Delivery) -> Outcome needs { Desktop } {
+    match delivery {
+        .Ended { outcome } => outcome
+        .Pasted { paste } => paste.finish(0)
+    }
+}
+
 priv fn insert_in(world: World, focus: Focus, writes: Writes, pastes: Pastes, kept: bool) -> Outcome {
-    provide { Fake(world, focus, writes, pastes, kept) } { insert("🙏 दो") }
+    let inserter = Inserter.new()
+    provide { Fake(world, focus, writes, pastes, kept) } { settled(inserter.insert("🙏 दो")) }
 }
 
 priv fn run(focus: Focus, writes: Writes, pastes: Pastes, kept: bool) -> Outcome {
-    let world = World { content: std.sync.Atomic.new(0), fields: std.sync.Atomic.new(0), loans: std.sync.Atomic.new(0) }
+    let world = World.new()
     let done = insert_in(world, focus, writes, pastes, kept)
     assert world.fields.load(.SeqCst) == 0
     assert world.loans.load(.SeqCst) == 0
     done
+}
+
+priv fn send(world: World, writes: Writes, pastes: Pastes, mut inserter: Inserter) -> Delivery {
+    provide { Fake(world, FIELD, writes, pastes, true) } { inserter.insert("🙏 दो") }
+}
+
+priv fn send_first(world: World, writes: Writes, mut inserter: Inserter) -> () {
+    provide { Fake(world, FIELD, writes, .Works, true) } { let _ = settled(inserter.insert("🙏 दो")) }
+    world.content.store(0, .SeqCst)
+    world.writes.store(0, .SeqCst)
+    world.waits.store(0, .SeqCst)
+}
+
+priv fn checked(world: World, paste: Paste, pastes: Pastes, waited_ms: u64) -> Option<Outcome> {
+    provide { Fake(world, FIELD, .Ignored, pastes, true) } { paste.check(waited_ms) }
+}
+
+test "an app that ignores direct writes gets a paste at once the next time" {
+    let world = World.new()
+    let inserter = Inserter.new()
+    send_first(world, .Ignored, mut inserter)
+    let second = send(world, .Ignored, .Works, mut inserter)
+    assert world.writes.load(.SeqCst) == 0
+    assert world.waits.load(.SeqCst) == 0
+    assert world.text() == "a🙏 दोb"
+    match second {
+        .Ended { .. } => { assert false }
+        .Pasted { paste } => {
+            assert world.loans.load(.SeqCst) == 1
+            assert checked(world, paste, .Works, 0) == .Some(.Inserted { by: .Paste, confirmed: true, clipboard_kept: true })
+        }
+    }
+    assert world.fields.load(.SeqCst) == 0
+    assert world.loans.load(.SeqCst) == 0
+}
+
+test "an app that takes direct writes keeps getting them" {
+    let world = World.new()
+    let inserter = Inserter.new()
+    send_first(world, .Works, mut inserter)
+    let _ = send(world, .Works, .Works, mut inserter)
+    assert world.writes.load(.SeqCst) == 1
+    assert world.loans.load(.SeqCst) == 0
+}
+
+test "a field without direct writes does not mark the whole app" {
+    let world = World.new()
+    let inserter = Inserter.new()
+    send_first(world, .Locked, mut inserter)
+    let _ = send(world, .Works, .Works, mut inserter)
+    assert world.writes.load(.SeqCst) == 1
+}
+
+test "the clipboard is held until the paste lands or time runs out" {
+    let world = World.new()
+    let inserter = Inserter.new()
+    let sent = send(world, .Ignored, .Ignored, mut inserter)
+    match sent {
+        .Ended { .. } => { assert false }
+        .Pasted { paste } => {
+            assert checked(world, paste, .Ignored, 599) == .None
+            assert world.loans.load(.SeqCst) == 1
+            assert checked(world, paste, .Ignored, 600) == .Some(.Inserted { by: .Paste, confirmed: false, clipboard_kept: true })
+            assert world.loans.load(.SeqCst) == 0
+        }
+    }
 }
 
 priv fn outcome(focus: Focus, writes: Writes, pastes: Pastes) -> Outcome { run(focus, writes, pastes, true) }

@@ -30,6 +30,7 @@ pub extern service InsertLib {
     fn read(field: rakta.insert.Element, mut count: i64, mut start: i64, mut selected: i64) -> bool = "rk_insert_read"
     fn has_text(field: rakta.insert.Element, start: i64, text: [u8]) -> bool = "rk_insert_has_text"
     fn replace(field: rakta.insert.Element, text: [u8]) -> bool = "rk_insert_replace"
+    fn owner(field: rakta.insert.Element, mut pid: i32) -> i32 = "AXUIElementGetPid"
     fn release(field: rakta.insert.Element) -> () = "rk_insert_release"
     fn lend(text: [u8], mut lent: bool) -> rakta.insert.Lent = "rk_insert_lend"
     fn give_back(loan: rakta.insert.Lent) -> bool = "rk_insert_give_back"
@@ -53,6 +54,11 @@ pub layer Mac: rakta.core.Desktop needs { InsertLib, std.sys.Clock } {
         .On { field: rakta.core.Field { id: field.raw } }
     }
     fn release(field: rakta.core.Field) -> () { InsertLib.release(Element { raw: field.id }) }
+    fn owner(field: rakta.core.Field) -> i64 {
+        let pid: i32 = 0
+        if InsertLib.owner(Element { raw: field.id }, mut pid) != 0 { return 0 }
+        pid.to_i64()
+    }
     fn writable(field: rakta.core.Field) -> bool { InsertLib.writable(Element { raw: field.id }) }
     fn read(field: rakta.core.Field) -> Option<rakta.core.Reading> {
         let count: i64 = 0

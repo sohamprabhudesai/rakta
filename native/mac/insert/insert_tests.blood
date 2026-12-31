@@ -48,8 +48,8 @@ test "text goes in at the caret and over a selection" {
 
 test "a field that takes nothing is reported, so paste can follow" {
     provide { std.sys.Host, Fixture, InsertLib, Mac } {
-        assert write_over(.Ignores, "one", 3, 0, " two", "one") == .Nothing
-        assert write_over(.Locked, "one", 3, 0, " two", "one") == .Nothing
+        assert write_over(.Ignores, "one", 3, 0, " two", "one") == .Ignored
+        assert write_over(.Locked, "one", 3, 0, " two", "one") == .Ignored
     }
 }
 

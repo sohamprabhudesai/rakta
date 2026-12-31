@@ -58,6 +58,10 @@ priv fn outcome(o: rakta.core.Outcome) -> str {
     }
 }
 
+priv struct Sent { paste: rakta.core.Paste, at_ns: u64 }
+
+priv fn millis_since(at_ns: u64) -> u64 { (std.perf.now_ns() - at_ns) / 1000000 }
+
 pub fn main() -> u8 fails { std.sys.IoError, rakta.asr.Failure } {
     provide { std.sys.Host, ui.WindowHost, rakta.keys.KeysLib, rakta.mic.MicLib, rakta.asr.TinyAsr, rakta.insert.InsertLib, rakta.insert.Mac } {
         let err: Vec<u8> = Vec.filled(512, 0)
@@ -85,6 +89,8 @@ pub fn main() -> u8 fails { std.sys.IoError, rakta.asr.Failure } {
         let s = State {}
         let mic: Option<rakta.mic.MicHandle> = .None
         let hold = rakta.core.Hold.new()
+        let inserter = rakta.core.Inserter.new()
+        let sent: Option<Sent> = .None
         let running = true
         while running {
             running = r.next(
@@ -99,6 +105,10 @@ pub fn main() -> u8 fails { std.sys.IoError, rakta.asr.Failure } {
             if r.has_open_error(.Pill) { return 2 }
 
             if mic is .Some(m) { hear(m, mut asr)? }
+            if sent is .Some(waiting) && waiting.paste.check(millis_since(waiting.at_ns)) is .Some(done) {
+                say("${outcome(done)}.")?
+                sent = .None
+            }
             let .Some(event) = rakta.keys.next_event(keys, 0) else { continue }
             match hold.on(hold_event(event.kind), event.at_ns) {
                 .Nothing => {}
@@ -140,12 +150,21 @@ pub fn main() -> u8 fails { std.sys.IoError, rakta.asr.Failure } {
                         continue
                     }
                     let recognised = std.perf.now_ns()
-                    let done = rakta.core.insert(text)
+                    if sent is .Some(waiting) {
+                        say("${outcome(waiting.paste.finish(millis_since(waiting.at_ns)))}.")?
+                        sent = .None
+                    }
+                    let delivery = inserter.insert(text)
                     let ended = std.perf.now_ns()
-                    say("${outcome(done)}. Speech ${(recognised - released) / 1000000} ms, insertion ${(ended - recognised) / 1000000} ms.")?
+                    say("Release to text ${(ended - released) / 1000000} ms: speech ${(recognised - released) / 1000000} ms, insertion ${(ended - recognised) / 1000000} ms.")?
+                    match delivery {
+                        .Ended { outcome: done } => { say("${outcome(done)}.")? }
+                        .Pasted { paste } => { sent = .Some(Sent { paste, at_ns: ended }) }
+                    }
                 }
             }
         }
+        if sent is .Some(waiting) { say("${outcome(waiting.paste.finish(millis_since(waiting.at_ns)))}.")? }
         asr.unload()
         0
     }
