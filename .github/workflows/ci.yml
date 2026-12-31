@@ -37,6 +37,8 @@ jobs:
             native/asr/build
             models
           key: speech-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/build-tinyasr.sh', 'scripts/check.sh', 'scripts/models.txt') }}
+      - name: Show the processor
+        run: sysctl machdep.cpu.brand_string hw.physicalcpu hw.optional.arm.FEAT_I8MM hw.optional.arm.FEAT_DotProd
       - name: Check, lint and test
         run: scripts/check.sh
 

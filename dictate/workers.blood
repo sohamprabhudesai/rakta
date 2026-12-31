@@ -152,7 +152,7 @@ pub fn write_down(root: str, settings: rakta.core.Settings, jobs: std.sync.Chann
                     tell(events, .NoSpeech { id })
                     continue
                 }
-                keeper.hear(id, writer.whole(text), released, millis_since(released))
+                keep_spelled(mut keeper, writer, id, text, released)
                 tell(events, .TextReady { id })
             }
             .Ok(.Save { id }) => keeper.save(id, events)
@@ -169,6 +169,10 @@ pub fn write_down(root: str, settings: rakta.core.Settings, jobs: std.sync.Chann
     }
     keeper.close(news)
     asr.unload()
+}
+
+priv fn keep_spelled(mut keeper: Keeper, writer: rakta.core.Writer, id: u64, text: str, released: u64) {
+    keeper.hear(id, writer.whole(text), released, millis_since(released))
 }
 
 priv fn spelled(mut writer: rakta.core.Writer, update: rakta.asr.Update) -> rakta.asr.Update {
