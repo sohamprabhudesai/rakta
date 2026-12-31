@@ -1,4 +1,4 @@
 Workspace {
-    members: ["app", "core", "kit", "native/asr", "native/mac/*"]
+    members: ["app", "core", "kit", "native/asr", "native/mac/*", "store", "tests/saver"]
     toolchain: "0.0.28"
 }

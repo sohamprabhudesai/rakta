@@ -1,0 +1,100 @@
+namespace rakta.core
+
+priv fn sample(id: u64, text: str, fate: Fate) -> Entry {
+    Entry { id, at_ms: id, text: text.clone(), app: App { id: "com.apple.Notes", name: "Notes" }, fate }
+}
+
+priv fn why(text: str) -> BadEntry {
+    try {
+        let _ = Entry.decode(1, text)?
+        BadEntry.Damaged
+    } catch { e => e }
+}
+
+test "an entry reads back as it was written" {
+    for fate in [Fate.Waiting, Fate.Inserted, Fate.Unconfirmed, Fate.NotInserted] {
+        let entry = sample(1767200000123, "She said \"नमस्ते\"\nପରେ \\ done 🩸", fate)
+        assert Entry.decode(entry.id, entry.encode())? == entry
+    }
+}
+
+test "every file carries its version" {
+    let file = std.json.Cursor.new(std.bytes.of_str(sample(1, "hello", .Waiting).encode()))
+    assert file.field("version")?.as_u64()? == 1
+}
+
+test "a file cut short anywhere is damaged" {
+    let whole = sample(1, "one two three", .Waiting).encode()
+    for end in 0..whole.len() { assert why(whole[0..end]) == .Damaged }
+    assert (try Entry.decode(1, whole)).is_ok()
+}
+
+test "a file with a wrong or missing part is damaged" {
+    assert why("{}") == .Damaged
+    assert why("{\"version\":0,\"at_ms\":1,\"text\":\"a\",\"app_id\":\"\",\"app_name\":\"\",\"fate\":\"waiting\"}") == .Damaged
+    assert why("{\"version\":1,\"at_ms\":1,\"text\":\"a\",\"app_id\":\"\",\"app_name\":\"\",\"fate\":\"eaten\"}") == .Damaged
+    assert why("{\"version\":1,\"at_ms\":1,\"app_id\":\"\",\"app_name\":\"\",\"fate\":\"waiting\"}") == .Damaged
+}
+
+test "a newer version is told apart from damage" {
+    assert why("{\"version\":2,\"words\":[\"a\"]}") == .Newer
+}
+
+test "file names keep the order of time and lead back to the entry" {
+    assert saved_name(9) < saved_name(10)
+    assert saved_name(999999999999) < saved_name(1767200000123)
+    assert file_kind(saved_name(1767200000123)) == .Saved { id: 1767200000123 }
+    assert file_kind(unfinished_name(1767200000123)) == .Unfinished { id: 1767200000123 }
+    for name in [".DS_Store", "notes.json", "1.json", "", "00000000000000000.json", "+000000000000001.json", "0000000000000001.json.bak"] {
+        assert file_kind(name) == .Other
+    }
+}
+
+test "only words that never arrived are offered again" {
+    assert sample(1, "a", .Waiting).unsent()
+    assert sample(1, "a", .NotInserted).unsent()
+    assert !sample(1, "a", .Inserted).unsent()
+    assert !sample(1, "a", .Unconfirmed).unsent()
+}
+
+test "words spoken at a password field are never saved" {
+    assert !may_save(.Secure)
+    assert may_save(.Unknown)
+    assert may_save(.NotAllowed)
+    assert may_save(.On { field: Field { id: 1 } })
+}
+
+test "history on keeps what happened to the words" {
+    assert after_insert(.Inserted { by: .Paste, confirmed: true, clipboard_kept: true }, true) == .Keep { fate: .Inserted }
+    assert after_insert(.Inserted { by: .Paste, confirmed: false, clipboard_kept: true }, true) == .Keep { fate: .Unconfirmed }
+    assert after_insert(.Failed { clipboard_kept: true }, true) == .Keep { fate: .NotInserted }
+    assert after_insert(.NotAllowed, true) == .Keep { fate: .NotInserted }
+}
+
+test "history off keeps only words that never arrived" {
+    assert after_insert(.Inserted { by: .Paste, confirmed: true, clipboard_kept: true }, false) == .Forget
+    assert after_insert(.Inserted { by: .Paste, confirmed: false, clipboard_kept: true }, false) == .Forget
+    assert after_insert(.Failed { clipboard_kept: true }, false) == .Keep { fate: .NotInserted }
+    assert after_insert(.NotAllowed, false) == .Keep { fate: .NotInserted }
+}
+
+test "words a password field refused are forgotten" {
+    assert after_insert(.Refused, true) == .Forget
+    assert after_insert(.Refused, false) == .Forget
+}
+
+test "search ignores capitals and keeps the order given" {
+    let entries = [
+        sample(4, "Call Priya about the Café", .Inserted),
+        sample(3, "Привет, Анна", .Inserted),
+        sample(2, "नमस्ते दुनिया", .Inserted),
+        sample(1, "call me later", .Inserted),
+    ]
+    assert search(entries, "CALL") == [0u64, 3u64]
+    assert search(entries, "about the café") == [0u64]
+    assert search(entries, "CAFÉ") == [0u64]
+    assert search(entries, "привет") == [1u64]
+    assert search(entries, "दुनिया") == [2u64]
+    assert search(entries, "missing").is_empty()
+    assert search(entries, "  ") == [0u64, 1u64, 2u64, 3u64]
+}

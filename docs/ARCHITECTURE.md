@@ -22,6 +22,7 @@ rakta/
   app/             Mac windows, overlay line, menu bar
   kit/             theme from design/tokens.json, controls, artery line, logo
   engine/          the speech process and its message format
+  store/           reads and writes the history files
   native/asr/      Blood bindings to tinyasr.h and tinylid.h
   native/mac/      Objective-C: keys, microphone, insertion, screen settings, downloads
   android/         Kotlin shell and Gradle project
@@ -103,3 +104,15 @@ System-wide typing does not fit the Mac App Store sandbox, so ship a signed, not
 ## Data on the device
 
 In `~/Library/Application Support/Rakta/`: `settings.json`, `words.json` (dictionary and snippets), `history/` and `models/`. Write to a temporary file and rename it. Keep a version number in each file. History can be turned off and cleared. Audio is kept only while a dictation is unfinished.
+
+### History
+
+`history/` holds one JSON file for each dictation, named after the time it was saved. `core/history.blood` decides the format and the rules; `store/` touches the disk.
+
+- **Order:** save the words as `waiting`, insert them, then record what happened: `inserted`, `unconfirmed` or `not_inserted`. Entries still `waiting` or `not_inserted` can be offered again.
+- **Flushing:** each file is written under a temporary name, flushed in order (`F_BARRIERFSYNC`) and renamed. A forced quit loses nothing that was saved. A power cut can lose the last moments, but does not leave a broken file in place of a good one. A full flush would guard those moments too, at 5 to 10 ms instead of about 1 ms.
+- **Starting up:** a save that was cut off just before its rename is finished. Half a file is dropped.
+- **Unreadable files:** damaged files and files from a newer version are counted and left alone. Only deleting them or clearing history removes them.
+- **Password fields:** nothing is saved while a password field has focus. If a password field refuses the words, their entry is deleted.
+- **History off:** an entry is deleted once its words are inserted. Words that never arrived stay until they are dealt with.
+- **Access:** folders are created `0700` and files `0600`.

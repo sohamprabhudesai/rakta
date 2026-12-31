@@ -1,0 +1,150 @@
+namespace rakta.store
+
+priv const FOLDER_MODE: u32 = 448
+priv const FILE_MODE: u32 = 384
+
+pub struct Store { priv root: str, priv dir: str }
+
+pub struct Found { pub entries: Vec<rakta.core.Entry> = [], pub damaged: u64 = 0, pub newer: u64 = 0 }
+
+pub fn usual_root(home: str) -> str { "$home/Library/Application Support/Rakta" }
+
+pub fn Store.open(root: str) -> Store needs { std.sys.Fs } fails { std.sys.IoError } {
+    let store = Store { root: root.clone(), dir: "$root/history" }
+    store.make_folders()?
+    store.finish_saves()?
+    store
+}
+
+pub fn Store.save(store: Store, text: str, app: rakta.core.App, at_ms: u64) -> rakta.core.Entry needs { std.sys.Fs } fails { std.sys.IoError } {
+    let entry = rakta.core.Entry { id: at_ms, at_ms, text: text.clone(), app: app.clone(), fate: .Waiting }
+    let folders_made = false
+    while true {
+        try {
+            store.add(entry)?
+            return entry
+        } catch {
+            std.sys.IoError { kind, path } => {
+                if kind == .Exists {
+                    entry.id += 1
+                } else if kind == .NotFound && !folders_made {
+                    store.make_folders()?
+                    folders_made = true
+                } else {
+                    fail std.sys.IoError { kind, path }
+                }
+            }
+        }
+    }
+    entry
+}
+
+pub fn Store.settle(store: Store, mut entry: rakta.core.Entry, outcome: rakta.core.Outcome, keep_history: bool) needs { std.sys.Fs } fails { std.sys.IoError } {
+    match rakta.core.after_insert(outcome, keep_history) {
+        .Forget => store.remove(entry.id)?
+        .Keep { fate } => {
+            entry.fate = fate
+            store.write(entry, .Truncate)?
+        }
+    }
+}
+
+pub fn Store.load(store: Store) -> Found needs { std.sys.Fs } fails { std.sys.IoError } {
+    let found = Found {}
+    let files = store.files()?
+    let left = files.len()
+    while left > 0 {
+        left -= 1
+        let .Saved { id } = rakta.core.file_kind(files[left].name) else { continue }
+        match store.read(id, saved_path(store, id)) {
+            .Entry { entry } => found.entries.push(entry.clone())
+            .Damaged | .Unreadable => { found.damaged += 1 }
+            .Newer => { found.newer += 1 }
+            .Gone => {}
+        }
+    }
+    found
+}
+
+pub fn Store.remove(store: Store, id: u64) needs { std.sys.Fs } fails { std.sys.IoError } {
+    remove_file(unfinished_path(store, id))?
+    remove_file(saved_path(store, id))?
+}
+
+pub fn Store.clear(store: Store) needs { std.sys.Fs } fails { std.sys.IoError } {
+    for file in store.files()? {
+        if !(rakta.core.file_kind(file.name) is .Other) { remove_file("${store.dir}/${file.name}")? }
+    }
+}
+
+priv enum Reading { Entry { entry: rakta.core.Entry }, Damaged, Newer, Unreadable, Gone }
+
+priv fn saved_path(store: Store, id: u64) -> str { "${store.dir}/${rakta.core.saved_name(id)}" }
+
+priv fn unfinished_path(store: Store, id: u64) -> str { "${store.dir}/${rakta.core.unfinished_name(id)}" }
+
+priv fn Store.make_folders(store: Store) needs { std.sys.Fs } fails { std.sys.IoError } {
+    make_folder(store.root)?
+    make_folder(store.dir)?
+}
+
+priv fn Store.finish_saves(store: Store) needs { std.sys.Fs } fails { std.sys.IoError } {
+    for file in store.files()? {
+        let .Unfinished { id } = rakta.core.file_kind(file.name) else { continue }
+        let path = unfinished_path(store, id)
+        match store.read(id, path) {
+            .Entry { .. } => std.sys.Fs.rename(path, saved_path(store, id)) ?? ()
+            .Damaged => remove_file(path) ?? ()
+            .Newer | .Unreadable | .Gone => {}
+        }
+    }
+}
+
+priv fn Store.files(store: Store) -> Vec<std.sys.DirEntry> needs { std.sys.Fs } fails { std.sys.IoError } {
+    try { std.sys.Fs.list(store.dir)? } catch {
+        std.sys.IoError { kind, path } => {
+            if kind != .NotFound { fail std.sys.IoError { kind, path } }
+            []
+        }
+    }
+}
+
+priv fn Store.read(store: Store, id: u64, path: str) -> Reading needs { std.sys.Fs } {
+    let text = try { std.sys.Fs.read_text(path)? } catch {
+        std.sys.IoError { kind, .. } => return if kind == .NotFound { Reading.Gone } else { Reading.Unreadable }
+        std.Malformed { .. } => return .Damaged
+    }
+    try { .Entry { entry: rakta.core.Entry.decode(id, text)? } } catch {
+        rakta.core.BadEntry.Damaged => .Damaged
+        rakta.core.BadEntry.Newer => .Newer
+    }
+}
+
+priv fn Store.add(store: Store, entry: rakta.core.Entry) needs { std.sys.Fs } fails { std.sys.IoError } {
+    if std.sys.Fs.exists(saved_path(store, entry.id))? { fail std.sys.IoError { kind: .Exists, path: saved_path(store, entry.id) } }
+    store.write(entry, .CreateNew)?
+}
+
+priv fn Store.write(store: Store, entry: rakta.core.Entry, how: std.sys.OpenHow) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let path = unfinished_path(store, entry.id)
+    let fd = std.sys.Fs.open_mode_os(std.path.OsPath.from_str(path), how, FILE_MODE)?
+    errdefer std.sys.Fs.remove(path) ?? ()
+    {
+        defer std.sys.Fs.close_quiet(move fd)
+        std.sys.Fs.write_all(fd, std.bytes.of_str(entry.encode()))?
+        std.sys.Fs.sync(fd, .Ordered)?
+    }
+    std.sys.Fs.rename(path, saved_path(store, entry.id))?
+}
+
+priv fn make_folder(path: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    try { std.sys.Fs.create_dir_mode(path, FOLDER_MODE)? } catch {
+        std.sys.IoError { kind, path: failed } => { if kind != .Exists { fail std.sys.IoError { kind, path: failed } } }
+    }
+}
+
+priv fn remove_file(path: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    try { std.sys.Fs.remove(path)? } catch {
+        std.sys.IoError { kind, path: failed } => { if kind != .NotFound { fail std.sys.IoError { kind, path: failed } } }
+    }
+}

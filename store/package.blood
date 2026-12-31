@@ -1,0 +1,9 @@
+Package {
+    name: "rakta.store"
+    version: "0.0.0"
+    caps: [.Fs]
+    test_caps: [.Env]
+    deps: [
+        Dep { name: "rakta.core", caps: [] },
+    ]
+}
