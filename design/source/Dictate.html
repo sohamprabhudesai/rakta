@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Dictating into a document</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Devanagari:wght@400..800&family=Anek+Latin:wght@400..800&display=swap">
+<style>
+body{margin:0;background:#080506}
+a{color:#FF6B78}a:hover{color:#FFA0A8}
+button,input,select{font:inherit}button{cursor:pointer}
+input::placeholder{color:#AE9DA0}
+:focus-visible{outline:2px solid #FF6B78;outline-offset:2px}
+
+</style>
+</helmet>
+<div style="position: relative; width: 1280px; height: 800px; overflow: hidden; background: #080506; color: #F8F2F2; font-family: 'Anek Latin', 'Anek Devanagari', system-ui, sans-serif; font-size: 16px; line-height: 1.4">
+<svg aria-hidden="true" width="1280" height="800" viewBox="0 0 1280 800" preserveAspectRatio="xMidYMid slice" style="position: absolute; inset: 0"><defs><linearGradient id="wa" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#D91A37"></stop><stop offset="1" stop-color="#4C0612"></stop></linearGradient><linearGradient id="wb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7C0B1D"></stop><stop offset="1" stop-color="#160306"></stop></linearGradient></defs><rect width="1280" height="800" fill="#080506"></rect><path d="M420 0H640L240 800H20Z" fill="url(#wb)"></path><path d="M700 0H980L580 800H300Z" fill="url(#wa)"></path><path d="M1040 0H1170L770 800H640Z" fill="url(#wb)"></path><path d="M1230 0H1280V60L910 800H830Z" fill="url(#wa)"></path></svg>
+<div style="position: absolute; left: 250px; top: 48px; width: 780px; height: 460px; box-sizing: border-box; border-radius: 14px; background: #FFFFFF; color: #1B1214; box-shadow: 0 24px 60px rgba(0,0,0,.5); overflow: hidden">
+<div style="height: 46px; display: flex; align-items: center; justify-content: center; padding-top: 4px; box-sizing: border-box; border-bottom: 1px solid #E8E1E2; font-size: 15px; font-weight: 600; color: #5F5054">Notes</div>
+<div style="padding: 32px 54px; font-size: 20px; line-height: 1.5">
+<h1 style="margin: 0 0 14px; font-size: 34px; line-height: 1.15; font-weight: 700">Weekly plan</h1>
+<p style="margin: 0 0 16px">The prototype is nearly there. Two screens still need copy, and the empty state needs a decision.</p>
+<p style="margin: 0; min-height: 60px"><span style="background: {{mark}}; transition: background 700ms">{{placed}}</span><span aria-hidden="true" style="display: inline-block; width: 2px; height: 24px; margin-left: 2px; vertical-align: -4px; background: #CB1530"></span></p>
+</div></div>
+<sc-if value="{{listening}}" hint-placeholder-val="{{ true }}"><p aria-live="polite" style="position: absolute; left: 50%; bottom: 188px; transform: translateX(-50%); width: max-content; max-width: 520px; box-sizing: border-box; margin: 0; padding: 13px 20px 9px; border: 1px solid #54343A; border-radius: 18px; background: #150D0F; font-size: 18px; text-align: center; text-wrap: balance">{{settled}} <span style="color: #C3B1B4">{{tail}}</span></p></sc-if>
+<div style="position: absolute; left: 50%; bottom: 36px; width: 440px; height: 140px; margin-left: -220px">
+<svg ref="{{blobRef}}" width="440" height="160" viewBox="0 0 440 160" aria-hidden="true" style="position: absolute; left: 50%; top: 50%; margin: -80px 0 0 -220px; overflow: visible; pointer-events: none"><defs><linearGradient id="gblobRef" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F02E49"></stop><stop offset="1" stop-color="#A30D25"></stop></linearGradient></defs><path d="M350.2 73.1Q350.1 80.0 348.8 86.7Q347.5 93.4 344.9 97.9Q342.2 102.3 338.3 105.7Q334.4 109.1 329.4 111.6Q324.4 114.1 318.8 116.2Q313.2 118.3 307.2 120.4Q301.1 122.6 294.4 125.3Q287.6 128.0 279.6 131.1Q271.5 134.2 261.3 137.2Q251.0 140.2 235.5 142.2Q220.0 144.2 204.1 144.6Q188.2 144.9 177.0 143.6Q165.9 142.3 156.7 139.8Q147.6 137.3 140.1 134.2Q132.7 131.2 126.5 128.0Q120.2 124.8 115.0 121.6Q109.7 118.4 105.4 114.9Q101.1 111.4 98.0 107.3Q94.9 103.2 93.3 98.4Q91.7 93.6 91.6 86.8Q91.6 80.0 92.7 73.4Q93.9 66.8 95.9 62.3Q97.9 57.7 100.6 53.8Q103.4 49.8 107.0 46.0Q110.7 42.3 115.6 38.9Q120.5 35.5 127.1 32.8Q133.6 30.2 141.7 28.6Q149.8 27.0 159.2 26.5Q168.6 26.0 179.3 26.2Q190.0 26.4 205.0 26.5Q220.0 26.7 235.0 26.4Q250.0 26.2 260.9 25.6Q271.7 25.1 281.6 24.9Q291.4 24.6 300.3 25.4Q309.3 26.2 316.8 28.4Q324.4 30.6 330.2 34.0Q336.0 37.5 339.9 41.8Q343.8 46.2 346.0 50.9Q348.3 55.7 349.3 60.9Q350.3 66.1 350.2 73.1Z" fill="#150D0F" stroke="#6A3A43" stroke-width="1.500"></path><path d="M341.9 74.1Q342.7 80.0 341.7 85.8Q340.7 91.7 338.0 95.5Q335.3 99.3 331.3 102.0Q327.4 104.8 322.6 106.9Q317.9 109.0 312.9 110.9Q307.8 112.8 302.3 115.0Q296.8 117.2 290.4 119.7Q284.0 122.2 276.2 124.7Q268.4 127.2 258.7 129.2Q248.9 131.2 234.4 132.3Q220.0 133.3 205.4 133.3Q190.8 133.4 180.4 132.5Q170.1 131.7 161.3 130.3Q152.6 128.8 145.1 126.9Q137.5 125.0 131.3 122.5Q125.0 120.1 120.1 117.0Q115.2 114.0 112.0 110.4Q108.7 106.8 107.1 102.9Q105.5 99.0 105.2 94.9Q104.8 90.8 105.2 85.4Q105.7 80.0 106.3 74.8Q107.0 69.6 107.9 65.8Q108.9 62.1 110.4 58.5Q111.9 54.8 114.7 51.2Q117.4 47.6 121.8 44.4Q126.2 41.1 132.3 38.7Q138.4 36.2 146.0 34.7Q153.6 33.1 162.4 32.4Q171.2 31.6 181.3 31.2Q191.4 30.8 205.7 30.6Q220.0 30.4 234.3 30.3Q248.7 30.3 258.8 30.8Q269.0 31.2 277.6 32.4Q286.2 33.5 293.5 35.4Q300.8 37.3 306.7 39.8Q312.7 42.2 317.6 45.0Q322.4 47.7 326.4 50.7Q330.4 53.6 333.6 56.9Q336.8 60.2 339.0 64.2Q341.2 68.3 341.9 74.1Z" fill="url(#gblobRef)"></path><rect x="157.5" y="73.4" width="5" height="13.1" rx="2.500" fill="#FFFFFF" opacity="1"></rect><rect x="167.5" y="71.2" width="5" height="17.6" rx="2.500" fill="#FFFFFF" opacity="1"></rect><rect x="177.5" y="69.5" width="5" height="20.9" rx="2.500" fill="#FFFFFF" opacity="1"></rect><rect x="187.5" y="69.5" width="5" height="21.0" rx="2.500" fill="#FFFFFF" opacity="1"></rect><rect x="197.5" y="65.1" width="5" height="29.7" rx="2.500" fill="#FFFFFF" opacity="1"></rect><rect x="207.5" y="69.1" width="5" height="21.8" rx="2.500" fill="#FFFFFF" opacity="1"></rect><rect x="217.5" y="60.7" width="5" height="38.6" rx="2.500" fill="#FFFFFF" opacity="1"></rect><rect x="227.5" y="71.6" width="5" height="16.9" rx="2.500" fill="#FFFFFF" opacity="1"></rect><rect x="237.5" y="64.3" width="5" height="31.4" rx="2.500" fill="#FFFFFF" opacity="1"></rect><rect x="247.5" y="72.1" width="5" height="15.7" rx="2.500" fill="#FFFFFF" opacity="1"></rect><rect x="257.5" y="68.4" width="5" height="23.3" rx="2.500" fill="#FFFFFF" opacity="1"></rect><rect x="267.5" y="72.7" width="5" height="14.6" rx="2.500" fill="#FFFFFF" opacity="1"></rect><rect x="277.5" y="72.4" width="5" height="15.1" rx="2.500" fill="#FFFFFF" opacity="1"></rect></svg>
+<sc-if value="{{inserted}}" hint-placeholder-val="{{ false }}"><div role="status" style="position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: flex; align-items: center; white-space: nowrap; color: #FFFFFF; font-weight: 600; gap: 14px"><span style="display: flex; align-items: center; gap: 8px"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M3 9.5L7.2 13.5L15 5" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"></path></svg>{{count}}</span><button type="button" onClick="{{undo}}" style="min-height: 44px; padding: 3px 14px 0; border: 0; border-radius: 22px; background: #150D0F; color: #FFFFFF; font-weight: 600; font-size: 15px">Undo</button></div></sc-if>
+</div>
+<div style="position: absolute; right: 40px; bottom: 40px; display: flex; flex-direction: column; align-items: center; gap: 10px">
+<button type="button" aria-label="Fn key" onPointerDown="{{down}}" onPointerUp="{{up}}" onPointerLeave="{{up}}" onClick="{{keyed}}" style="width: 92px; height: 92px; box-sizing: border-box; padding: 0; border: 1px solid #54343A; border-radius: 18px; background: linear-gradient(180deg, #2B2022, #150D0F); color: #F8F2F2; font-size: 26px; font-weight: 600; touch-action: none; user-select: none; box-shadow: 0 10px 24px rgba(0,0,0,.5); transform: {{press}}; transition: transform 90ms">Fn</button>
+<span style="padding: 5px 12px 2px; border-radius: 12px; background: #150D0F; font-size: 15px">{{hint}}</span></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { p: 'listening', n: 14, done: 0, held: false }; }
+  
+  still = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  shape(a, b, wob, t, cx, cy) {
+    const N = 40, P = [];
+    for (let i = 0; i < N; i++) {
+      const q = i / N * Math.PI * 2, c = Math.cos(q), s = Math.sin(q), e = 0.78;
+      const w = wob * (0.55 * Math.sin(2 * q + t * 1.9) + 0.5 * Math.sin(3 * q - t * 2.6 + 1) + 0.28 * Math.sin(5 * q + t * 3.4));
+      P.push([cx + Math.sign(c) * Math.pow(Math.abs(c), e) * a + c * w, cy + Math.sign(s) * Math.pow(Math.abs(s), e) * b + s * w]);
+    }
+    const f = (v) => v.toFixed(1), m = (p, r) => f((p[0] + r[0]) / 2) + ' ' + f((p[1] + r[1]) / 2);
+    let d = 'M' + m(P[N - 1], P[0]);
+    for (let i = 0; i < N; i++) d += 'Q' + f(P[i][0]) + ' ' + f(P[i][1]) + ' ' + m(P[i], P[(i + 1) % N]);
+    return d + 'Z';
+  }
+  goal(p) { return { ready: [30, 11, 0.6, 0], listening: [112, 42, 5, 1], free: [140, 42, 5, 1], finishing: [30, 30, 2.6, 0], inserted: [128, 32, 1.4, 0], problem: [166, 34, 1.4, 0] }[p]; }
+  voice(t) { return Math.max(0, Math.sin(t * 1.3) * 0.5 + 0.62) * (0.45 + 0.55 * Math.abs(Math.sin(t * 6.3) * Math.sin(t * 3.7 + 1))); }
+  make(p) { const g = this.goal(p); return { p, a: g[0], b: g[1], w: g[2], A: g[0] + 9, B: g[1] + 9, va: 0, vb: 0, vA: 0, vB: 0, amt: g[3], lv: 0.6 }; }
+  step(o, dt, t) {
+    const g = this.goal(o.p), lv = g[3] ? this.voice(t) : 0; o.lv += (lv - o.lv) * Math.min(1, dt * 14);
+    const ga = g[0] + o.lv * 13, gb = g[1] + o.lv * 11, sp = (x, v, to, k, c) => { v += ((to - x) * k - v * c) * dt; return [x + v * dt, v]; };
+    [o.a, o.va] = sp(o.a, o.va, ga, 210, 15); [o.b, o.vb] = sp(o.b, o.vb, gb, 210, 13);
+    [o.A, o.vA] = sp(o.A, o.vA, o.a + 9, 120, 12); [o.B, o.vB] = sp(o.B, o.vB, o.b + 9, 120, 11);
+    o.w += (g[2] * (g[3] ? 0.5 + o.lv * 1.3 : 1) + Math.min(9, Math.abs(o.va) * 0.02) - o.w) * Math.min(1, dt * 10); o.amt += (g[3] - o.amt) * Math.min(1, dt * 16);
+  }
+  paint(el, o, t) {
+    if (!el) return; const k = el.querySelectorAll('path'), r = el.querySelectorAll('rect');
+    const x = 220 + (o.p === 'problem' && o.shake > 0 ? Math.sin(o.shake * 46) * 9 * o.shake : 0);
+    k[0].setAttribute('d', this.shape(Math.max(8, o.A), Math.max(6, o.B), o.w * 1.25, t - 0.35, x, 80)); k[1].setAttribute('d', this.shape(Math.max(6, o.a), Math.max(4, o.b), o.w, t, x, 80));
+    const g0 = this.goal(o.p)[3]; for (let i = 0; i < r.length; i++) { const e = 1 - Math.abs(i - 6) / 9, h = 6 + 50 * Math.max(0.28 * g0, o.lv) * e * (0.35 + 0.65 * Math.abs(Math.sin(t * 7 + i * 1.7) * Math.cos(t * 3.1 + i))); r[i].setAttribute('height', h.toFixed(1)); r[i].setAttribute('y', (80 - h / 2).toFixed(1)); r[i].setAttribute('opacity', o.amt.toFixed(2)); }
+  }
+
+  W = "Move the review to Monday, and ask Priya to bring the new onboarding screens.".split(' ');
+  t = []; o = this.make('listening');
+  blobRef = (el) => { this.el = el; };
+  clear() { this.t.forEach(clearTimeout); this.t = []; }
+  go(p) { this.o.p = p; if (this.still) { this.o = this.make(p); this.paint(this.el, this.o, 2.1); } this.setState({ p }); }
+  start() { this.clear(); this.go('listening'); this.setState({ n: 0, done: 0 }); for (let i = 1; i <= this.W.length; i++) this.t.push(setTimeout(() => this.setState({ n: i }), 180 + i * 210)); }
+  finish() { this.clear(); const n = this.state.n; if (!n) { this.go('ready'); return; } this.go('finishing'); this.t.push(setTimeout(() => { this.go('inserted'); this.setState({ done: n }); }, 620)); this.t.push(setTimeout(() => this.go('ready'), 4600)); }
+  down() { this.pressed = true; this.setState({ held: true }); if (this.state.p === 'listening') { this.ending = true; return; } this.ending = false; this.at = Date.now(); this.start(); }
+  up() { if (!this.pressed) return; this.pressed = false; this.setState({ held: false }); if (this.ending || Date.now() - this.at > 350) this.finish(); }
+  componentDidMount() { if (this.still) return; let last = 0; const loop = (ms) => { const dt = Math.min(0.03, (ms - last) / 1000 || 0.016); last = ms; this.step(this.o, dt, ms / 1000); this.paint(this.el, this.o, ms / 1000); this.raf = requestAnimationFrame(loop); }; this.raf = requestAnimationFrame(loop); }
+  componentWillUnmount() { this.clear(); cancelAnimationFrame(this.raf); }
+  renderVals() { 
+const p = this.state.p, W = this.W, n = this.state.n, d = this.state.done;
+return { listening: p === 'listening' && n > 0, inserted: p === 'inserted', count: d + (d === 1 ? ' word added' : ' words added'), settled: W.slice(0, Math.max(0, n - 3)).join(' '), tail: W.slice(Math.max(0, n - 3), n).join(' '), placed: W.slice(0, d).join(' '), mark: p === 'inserted' ? '#FFD3D8' : '#FFFFFF',
+hint: p === 'listening' ? (this.state.held ? 'Let go to insert' : 'Tap to insert') : 'Hold, or tap to lock', press: this.state.held ? 'translateY(4px) scale(.96)' : 'none', blobRef: this.blobRef,
+down: () => this.down(), up: () => this.up(), keyed: (e) => { if (e.detail === 0) { if (this.state.p === 'listening') this.finish(); else this.start(); } }, undo: () => { this.clear(); this.go('ready'); this.setState({ done: 0, n: 0 }); } }; }
+}
+</script>
+</body>
+</html>

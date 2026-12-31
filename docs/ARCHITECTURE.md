@@ -1,0 +1,87 @@
+# Architecture
+
+Decisions and screens live in Blood. Anything that talks to the operating system lives in a small native shell.
+
+## Layers
+
+| Layer | Mac | Android | Shared |
+| --- | --- | --- | --- |
+| Logic: states, dictionary, snippets, history | Blood | Blood | Yes |
+| Screens | `ui` and `ui.app` | `ui` inside `BloodView` | Controls and tokens; layouts differ |
+| Speech | TinyASR C library, own process | TinyASR C library | Yes |
+| Microphone | AVAudioEngine | AudioRecord | No |
+| Trigger | Fn through an event tap | Voice keyboard | No |
+| Insertion | Accessibility, paste, copy | InputConnection | No |
+| Downloads, secrets | URLSession, Keychain | System HTTPS, Keystore | No |
+
+## Folders
+
+```text
+rakta/
+  core/            pure Blood: states, words, history, text cleanup
+  app/             Mac windows, overlay blob, menu bar
+  kit/             theme from design/tokens.json, controls, blob, logo
+  engine/          the speech process and its message format
+  native/asr/      C wrapper around tinyasr.h and tinylid.h
+  native/mac/      Objective-C: keys, microphone, insertion, downloads
+  android/         Kotlin shell and Gradle project
+  scripts/  tests/  docs/  design/
+```
+
+## Dictation states
+
+| State | Event | Next |
+| --- | --- | --- |
+| Ready | Fn down | Listening |
+| Listening | Fn up after 350 ms or more | Finishing |
+| Listening | Fn up before 350 ms | Locked |
+| Listening | Another key pressed while Fn is held | Ready, discard the audio |
+| Listening, Locked | Escape | Ready, discard the audio |
+| Locked | Fn down, or Stop | Finishing |
+| Finishing | Text ready, field accepts it | Inserted |
+| Finishing | Text ready, field refuses it | Problem, with Copy |
+| Finishing | No speech found | Ready |
+| Finishing | 10 seconds pass | Problem, audio kept for Retry |
+| Inserted | Undo within 4 seconds | Ready, text removed |
+| Inserted | 4 seconds pass | Ready |
+| Any | Microphone or permission lost | Problem, with the fix |
+| Problem | Fixed, dismissed or Fn down | Ready or Listening |
+
+After a tap locks dictation, the matching Fn release must not end it.
+
+## Speech engine
+
+Every engine offers the same five actions, so models can be swapped:
+
+| Action | Input | Output |
+| --- | --- | --- |
+| load | model files, language | ready, or why not |
+| start | language, vocabulary | session |
+| audio | 16 kHz mono float samples | settled words, changing words |
+| finish | | final text with word times |
+| unload | | memory returned |
+
+It also declares its languages and whether it supports live words, vocabulary and word times. The interface hides what a model cannot do.
+
+Four ways to add a model: a TinyASR pack, a supported model file (stage 5), a server with `/v1/audio/transcriptions` (stage 3), and a program that speaks the engine's message format (stage 5).
+
+### TinyASR notes
+
+- Functions are in `include/tinyasr.h`. A live session is `tinyasr_session_new`, `_push`, `_finish`, `_free`.
+- Results are JSON events: `commit` (final words), `partial` (not final), `replace` (full-context text at the end) and `eou` (end of turn).
+- A session takes exactly one language. English is in `en-ru-uk` and `en-es-it-pt`; Hindi in `hi-mr-ur`; Odia in `gu-bn-pa-si-or-as`.
+- `tinyasr_session_set_context` favours vocabulary found in raw text. The Rust library also has `set_context_phrases` for exact phrases, which the C header does not expose. A small patch could add it.
+- Licence: Apache 2.0 since 29 December 2026. Do not use older copies.
+
+## Inserting text on Mac
+
+1. If secure input is on, or the field is a secure text field, refuse and show Problem.
+2. Set the selected text through Accessibility, then read it back to confirm.
+3. If that fails, save the clipboard, paste, and restore the clipboard.
+4. If that fails, keep the text and show Copy.
+
+System-wide typing does not fit the Mac App Store sandbox, so ship a signed, notarised download.
+
+## Data on the device
+
+In `~/Library/Application Support/Rakta/`: `settings.json`, `words.json` (dictionary and snippets), `history/` and `models/`. Write to a temporary file and rename it. Keep a version number in each file. History can be turned off and cleared. Audio is kept only while a dictation is unfinished.

@@ -1,0 +1,40 @@
+# Reference only: how the logo outline is built from artery.json points. Needs shapely.
+import math,json
+from shapely.geometry import Point,Polygon
+from shapely.ops import unary_union
+Q=16
+def sample(P,n=26):
+    q=[P[0]]+P+[P[-1]];o=[]
+    for i in range(1,len(q)-2):
+        a,b,c,d=q[i-1:i+3]
+        # centripetal-ish: scale tangents to the segment so tight folds stay round
+        L=math.dist(b[:2],c[:2]);T=lambda u,v,w:[(v_-u_) for u_,v_ in zip(u,w)]
+        def tan(u,v,w):
+            l=math.dist(u[:2],w[:2]) or 1;return [(w[j]-u[j])/l*L*.95 for j in(0,1)]
+        t1,t2=tan(a,b,c),tan(b,c,d)
+        for k in range(n):
+            t=k/n;h=(2*t**3-3*t*t+1,t**3-2*t*t+t,-2*t**3+3*t*t,t**3-t*t)
+            x,y=[h[0]*b[j]+h[1]*t1[j]+h[2]*c[j]+h[3]*t2[j] for j in(0,1)]
+            s=t*t*(3-2*t);o.append((x,y,b[2]+(c[2]-b[2])*s))
+    o.append(P[-1]);return o
+def body(S,g=0,k=1,dx=0,dy=0):
+    c=[Point(x+dx,y+dy).buffer(max(.3,w*k/2+g),Q) for x,y,w in S]
+    return unary_union([unary_union(c[i:i+2]).convex_hull for i in range(len(c)-1)])
+B,m=20,4.6
+P=[(-230,8,B),(-120,7,B),(0,8,B),(120,8,B),(224,8,B),
+ (252,2,13),(256,-14,7),(236,-23,6.4),(156,-22,6.4),(80,-23,6.4),
+ (57,-13,12),(54,8,B),(56,26,B),(44,42,B),(17,49,B),
+ (15,59,17),(32,64,B),(47,78,B),(63,95,B),
+ (76,110,m),(98,117,m),(119,109,6),
+ (127,92,B),(112,68,B),(108,54,B),(105,43,B),
+ (94,38,B),(108,36,B),(158,37,B),(196,31,B),(226,52,B),(219,79,B),(195,85,18),
+ (182,96,m),(173,112,m),(162,110,10),(159,96,B),(159,60,B),(159,20,B),(159,-6,B),
+ (163,-31,11),(186,-43,6.6),(246,-40,6.6),(306,-46,7.6),(400,-38,7.6)]
+S=sample(P)
+cut=lambda a,b:S[a*26:b*26+1]
+SEG=[cut(0,9),cut(9,14),cut(14,21),cut(21,33),cut(33,len(P)-1)]
+def shine(s):
+    r=[(x-.1*w,y-.18*w,w*.17) for x,y,w in s if w>7];return body(r) if len(r)>2 else Polygon()
+def gap(s,g=3.2):
+    # clear space either side, only where this fold crosses something, never across its own join
+    e=20;return body(s[e:-e] if len(s)>60 else s,g)
