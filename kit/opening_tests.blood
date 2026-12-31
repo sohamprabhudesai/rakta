@@ -1,0 +1,80 @@
+namespace rakta.kit
+
+priv struct Start { opening: rakta.core.Opening, page: Page = .Home, pressed: u64 = 0 }
+
+priv enum Heard { Go { page: Page }, Pressed }
+
+priv fn show_start(s: Start, mut v: ui.View<Heard>) {
+    v.stack("all", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+        draw_window(mut v, s.page, 0.0, { page => .Go { page } }) { mut v => main_button(mut v, "add", "Add word", .Pressed) }
+        draw_opening(mut v, s.opening)
+    }
+}
+
+priv fn hear(mut s: Start, move msg: Heard, move cmds: ui.Cmds<Heard>) -> ui.Cmds<Heard> {
+    match move msg {
+        .Go { page } => s.page = page
+        .Pressed => s.pressed += 1
+    }
+    move cmds
+}
+
+priv fn begin(calm: bool) -> Start {
+    let s = Start { opening: rakta.core.Opening.new() }
+    s.opening.opened(calm)
+    s
+}
+
+priv fn paint_start(mut w: ui.Scene<Heard>, s: Start) {
+    w.invalidate()
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, show_start)
+}
+
+test "the opening covers the whole window and then leaves" {
+    let s = begin(false)
+    let w = ui.Scene.open<Heard>(256, 1080.0, 700.0)
+    paint_start(mut w, s)
+    let cover = ui.key("all").child("opening")
+    assert w.rect_of(cover) == .Some(ui.Rect { x: 0.0, y: 0.0, w: 1080.0, h: 700.0 })
+    s.opening.skip()
+    paint_start(mut w, s)
+    assert w.rect_of(cover) is .None
+}
+
+test "Reduce Motion never shows the opening" {
+    let s = begin(true)
+    let w = ui.Scene.open<Heard>(256, 1080.0, 700.0)
+    paint_start(mut w, s)
+    assert w.rect_of(ui.key("all").child("opening")) is .None
+    assert w.rect_of(ui.key("all").child("window")) is .Some(_)
+}
+
+test "a click during the opening still reaches Home" {
+    let s = begin(false)
+    let w = ui.Scene.open<Heard>(256, 1080.0, 700.0)
+    paint_start(mut w, s)
+    let add = w.rect_of(ui.key("all").child("window").child("page").child("column").child("add")) ?? ui.Rect { x: -9.0, y: -9.0, w: 0.0, h: 0.0 }
+    let x = add.x + add.w / 2.0
+    let y = add.y + add.h / 2.0
+    w.input_with(mut s, .Down { x, y }, show_start, hear)
+    s.opening.skip()
+    paint_start(mut w, s)
+    w.input_with(mut s, .Up { x, y }, show_start, hear)
+    assert s.pressed == 1
+}
+
+test "any key ends the opening and a shortcut still works" {
+    for (key, cmd, page) in [(ui.KeyIn.Char { ch: '2' }, true, Page.Words), (ui.KeyIn.Escape, false, Page.Home), (ui.KeyIn.Space, false, Page.Home), (ui.KeyIn.Tab, false, Page.Home)] {
+        let s = begin(false)
+        let w = ui.Scene.open<Heard>(256, 1080.0, 700.0)
+        paint_start(mut w, s)
+        w.input_with(mut s, .Focus { id: ui.key("all").child(OPENING_KEYS) }, show_start, hear)
+        s.opening.step(0.01)
+        assert s.opening.playing()
+        w.input_with(mut s, .Key { key, mods: ui.Mods { cmd } }, show_start, hear)
+        s.opening.step(0.01)
+        assert !s.opening.playing()
+        assert s.page == page
+    }
+}

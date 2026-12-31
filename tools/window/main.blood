@@ -2,7 +2,7 @@ namespace rakta.window
 
 priv const FONTS: str = "kit/fonts"
 
-priv enum Msg { Go { page: rakta.kit.Page }, Home { act: rakta.kit.HomeAct }, Remove { list: List, name: str }, Nothing }
+priv enum Msg { Go { page: rakta.kit.Page }, Home { act: rakta.kit.HomeAct }, Remove { list: List, name: str }, Opened, Nothing }
 
 @derive(Copy, Eq)
 priv enum List { Words, Snippets }
@@ -16,11 +16,13 @@ priv struct State {
     words: Vec<Pair>
     snippets: Vec<Pair>
     lead: f32
+    opening: rakta.core.Opening
 }
 
 priv fn sample(lead: f32) -> State {
     State {
         lead
+        opening: rakta.core.Opening.new()
         journal: rakta.kit.Journal { title: "Today", note: "1,284 words", search: "", chosen: .Some(1), entries: entries("") }
         words: [Pair { name: name.clone(), about: about.clone() } for (name, about) in [
             ("Priya", "when it hears pria, preeya"), ("Bhubaneswar", "when it hears bhuvaneshwar"),
@@ -46,6 +48,13 @@ priv fn entries(search: str) -> Vec<rakta.kit.JournalEntry> {
 }
 
 priv fn draw(s: State, mut v: ui.View<Msg>) {
+    v.stack("all", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+        draw_pages(mut v, s)
+        rakta.kit.draw_opening(mut v, s.opening)
+    }
+}
+
+priv fn draw_pages(mut v: ui.View<Msg>, s: State) {
     rakta.kit.draw_window(mut v, s.page, s.lead, { page => .Go { page } }) { mut v =>
         match s.page {
             .Home => rakta.kit.draw_home(mut v, s.journal, { move act => .Home { act: move act } })
@@ -70,7 +79,7 @@ priv fn rows(mut v: ui.View<Msg>, pairs: [Pair], list: List) {
     for i in 0..pairs.len() { rakta.kit.list_row(mut v, i, pairs[i].name, pairs[i].about, .Remove { list, name: pairs[i].name.clone() }) }
 }
 
-priv fn on(mut s: State, move msg: Msg) {
+priv fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
     match move msg {
         .Go { page } => s.page = page
         .Remove { list, name } => match list {
@@ -86,6 +95,7 @@ priv fn on(mut s: State, move msg: Msg) {
             .Delete { id } => s.journal.entries.retain { entry => entry.id != id }
             .Copy { .. } | .Fix { .. } => {}
         }
+        .Opened => cmds.focus(ui.key("all").child(rakta.kit.OPENING_KEYS))
         .Nothing => {}
     }
 }
@@ -94,9 +104,9 @@ priv fn page_named(name: str) -> rakta.kit.Page {
     if name == "words" { .Words } else if name == "models" { .Models } else if name == "settings" { .Settings } else { .Home }
 }
 
-pub fn main() -> u8 { provide { std.sys.Host, ui.WindowHost } { start() catch { std.sys.IoError { .. } => 1 } } }
+pub fn main() -> u8 { provide { std.sys.Host, ui.WindowHost, rakta.screen.ScreenLib } { start() catch { std.sys.IoError { .. } => 1 } } }
 
-priv fn start() -> u8 needs { std.sys.Env, std.sys.Stdio, ui.WindowHost } fails { std.sys.IoError } {
+priv fn start() -> u8 needs { std.sys.Env, std.sys.Stdio, ui.WindowHost, rakta.screen.ScreenLib } fails { std.sys.IoError } {
     let picture = std.sys.Env.var("RAKTA_PICTURE")
     let s = sample(if picture is .Some(_) { 0.0 } else { rakta.kit.TRAFFIC_LIGHTS })
     if std.sys.Env.var("RAKTA_PAGE") is .Some(name) { s.page = page_named(name) }
@@ -105,7 +115,19 @@ priv fn start() -> u8 needs { std.sys.Env, std.sys.Stdio, ui.WindowHost } fails 
     let fonts = ui.app.FontSet.new()
     for face in rakta.kit.typefaces() { fonts.add(face.face, "$FONTS/${face.file}") }
     r.set_fonts(move fonts)
+    let calm = rakta.screen.ScreenLib.reduce_motion()
+    let held: Option<f32> = if std.sys.Env.var("RAKTA_OPENING_MS") is .Some(text) { .Some((std.num.parse_u64(text) catch { std.Malformed { .. } | std.Overflow { .. } => 0 }).to_f32() / 1000.0) } else { .None }
+    if picture is .None {
+        s.opening.opened(calm)
+    } else if held is .Some(seconds) {
+        s.opening.opened(false)
+        for _i in 0..(seconds * 100.0).to_u64() { s.opening.step(0.01) }
+    }
+    let timing = std.sys.Env.var("RAKTA_TIMING") is .Some(_)
+    let gaps: Vec<f32> = []
+    let last = std.perf.now_ns()
     let frames: u64 = 0
+    let motion = if calm { ui.MotionPref.Reduced } else { ui.MotionPref.Full }
     let kind = ui.app.WindowKind.Standard {
         initial_size: ui.Size.new(rakta.kit.WINDOW_WIDTH, rakta.kit.WINDOW_HEIGHT)
         min: .Some(ui.Size.new(rakta.kit.WINDOW_MIN_WIDTH, rakta.kit.WINDOW_MIN_HEIGHT))
@@ -113,12 +135,12 @@ priv fn start() -> u8 needs { std.sys.Env, std.sys.Stdio, ui.WindowHost } fails 
     }
     while r.next(
         mut s,
-        { _s, mut sh =>
-            sh.window_with(ui.app.MAIN, "Rakta", ui.app.WindowSpec { kind })
-            if picture is .Some(_) { sh.frame() }
+        { s, mut sh =>
+            sh.window_with(ui.app.MAIN, "Rakta", ui.app.WindowSpec { kind, motion })
+            if picture is .Some(_) || s.opening.playing() { sh.frame() }
         },
         { _w, s, mut v => draw(s, mut v) },
-        { mut s, move msg, mut _cmds => on(mut s, move msg) },
+        on,
     ) {
         if r.has_open_error(ui.app.MAIN) { return 2 }
         frames += 1
@@ -128,6 +150,19 @@ priv fn start() -> u8 needs { std.sys.Env, std.sys.Stdio, ui.WindowHost } fails 
             std.sys.Stdio.write_out(if saved { "Saved $path\n" } else { "Could not save the picture.\n" })?
             return if saved { 0 } else { 1 }
         }
+        if frames == 1 && s.opening.playing() { let _ = r.send(mut s, ui.app.MAIN, .Opened, on) }
+        let now = std.perf.now_ns()
+        if picture is .None && s.opening.playing() {
+            let seconds = (now - last).to_f32() / 1000000000.0
+            if timing { gaps.push(seconds * 1000.0) }
+            s.opening.step(seconds)
+            s.opening.mouse(rakta.screen.ScreenLib.mouse_down())
+            r.invalidate(ui.app.MAIN)
+            if !s.opening.playing() {
+                if timing { std.sys.Stdio.write_out("${gaps.len()} frames: $gaps\n")? }
+            }
+        }
+        last = now
     }
     0
 }
