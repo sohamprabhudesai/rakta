@@ -1,0 +1,41 @@
+/// Inserts one fixed sentence into the app in front, to test by hand:
+/// `blood run rakta.insert.demo.main`
+namespace rakta.insert.demo
+
+priv const SENTENCE: str = "Rakta says hello. नमस्ते, यह एक परीक्षा है।"
+priv const WAIT_SECONDS: i64 = 5
+
+priv fn describe(outcome: rakta.insert.Outcome) -> str {
+    match outcome {
+        .Inserted { by, confirmed, clipboard_kept } => {
+            let how = match by { .Accessibility => "Accessibility", .Paste => "paste" }
+            let seen = if confirmed { "read back and confirmed" } else { "sent, but the app does not let us read it back" }
+            "Method: $how ($seen).${clipboard(clipboard_kept)}"
+        }
+        .Refused => "Refused: secure input is on, or this is a password field."
+        .NotAllowed => "No Accessibility permission. Nothing was inserted."
+        .Failed { clipboard_kept } => "Neither method worked. Nothing was inserted.${clipboard(clipboard_kept)}"
+    }
+}
+
+priv fn clipboard(kept: bool) -> str {
+    if kept { "" } else { " Part of the clipboard could not be restored." }
+}
+
+priv fn say(line: str) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out("$line\n")?
+}
+
+pub fn main() -> u8 fails { std.sys.IoError } {
+    provide { std.sys.Host, rakta.insert.InsertLib, rakta.insert.Mac } {
+        if !rakta.insert.InsertLib.allowed(true) {
+            say("Allow the app you ran this from under System Settings > Privacy & Security > Accessibility, then run this again.")?
+            return 1
+        }
+        say("Click where the text should go. Inserting in $WAIT_SECONDS seconds.")?
+        std.sys.Clock.sleep(std.time.seconds(WAIT_SECONDS))
+        let outcome = rakta.insert.insert(SENTENCE)
+        say(describe(outcome))?
+        if outcome is .Inserted { .. } { 0 } else { 1 }
+    }
+}
