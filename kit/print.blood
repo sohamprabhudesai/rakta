@@ -1,0 +1,26 @@
+namespace rakta.kit
+
+priv const CELL_EDGE: f32 = 0.45
+priv const RIM_STRENGTH: f32 = 0.7
+
+pub fn draw_print<Msg>(mut v: ui.View<Msg>, print: rakta.core.Print, scale: f32) {
+    let tris: Vec<ui.engine.TriInst> = Vec.with_capacity(4096)
+    let spots = [rakta.core.Spot { x: spot.x * scale, y: spot.y * scale, width: spot.width * scale } for spot in print.spots]
+    let wall = rakta.core.PRINT_WALL * scale
+    vessel(mut tris, spots, wall, paint(WALL_RED), 1.0)
+    vessel(mut tris, spots, -wall, paint(PLASMA), 1.0)
+    for disc in print.discs {
+        let placed = rakta.core.Disc { x: disc.x * scale, y: disc.y * scale, long: disc.long * scale, short: disc.short * scale, ..disc }
+        print_cell(mut tris, spots, placed, wall, CELL_EDGE * scale)
+    }
+    v.tris(tris)
+}
+
+priv fn print_cell(mut tris: Vec<ui.engine.TriInst>, spots: [rakta.core.Spot], disc: rakta.core.Disc, wall: f32, edge: f32) {
+    fan(mut tris, spots, disc, disc.long + edge, disc.short + edge, rim_over(PLASMA), 1.0, wall)
+    fan(mut tris, spots, disc, disc.long, disc.short, rim_over(CELL), 1.0, wall)
+    fan(mut tris, spots, disc, disc.long - edge, disc.short - edge, paint(CELL), 1.0, wall)
+    fan(mut tris, spots, disc, disc.long * 0.46, disc.short * 0.42, paint(CELL_CENTRE), 1.0, wall)
+}
+
+priv fn rim_over(under: u32) -> ui.Color { ui.Color.mix_srgb(paint(under), paint(CELL_RIM), RIM_STRENGTH) }

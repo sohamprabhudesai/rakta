@@ -40,7 +40,7 @@ Draw the line as a triangle strip and each cell as two small triangle fans with 
 
 ## What Blood can draw
 
-Available: flat fills, two-colour gradients, borders, per-corner radius, one shadow per element, springs, scale and opacity, triangle meshes. The frosted effect works only on Mac. Hindi and Odia, joined letters included, draw correctly in the system font. Anek works from font files with one fixed weight; the variable files open as Thin Condensed. Give each script its own Anek font, because a fallback font can be cut off at the bottom. Not found in Blood's style options: blur of arbitrary content, radial gradients, several shadows on one element.
+Available: flat fills, two-colour gradients, borders, per-corner radius, one shadow per element, springs, scale and opacity, triangle meshes. The frosted effect works only on Mac. Hindi and Odia, joined letters included, draw correctly in the system font. Anek works from font files with one fixed weight; the variable files open as Thin Condensed. Give each script its own Anek font, because a fallback font can be cut off at the bottom. Blood draws strokes thinner than the browser that made the pictures in `design/screens/`, so `kit/theme.blood` uses the next heavier Anek file for each weight. Not found in Blood's style options: blur of arbitrary content, radial gradients, several shadows on one element.
 
 ## Logo
 
@@ -63,3 +63,13 @@ The lettering is drawn from scratch, so it needs a trademark check but no font l
 - State is never shown by colour alone.
 - Errors say what is wrong and offer one action.
 - Words: "Insert", "Undo", "Copy text", "Add word". Sentence case, no jargon.
+
+## See the main window
+
+`tools/window` shows the main window with made-up dictations. It does not listen to Fn or read your history.
+
+```sh
+blood build rakta.window.main -o build/window && build/window
+```
+
+Set `RAKTA_PICTURE=home.png` to save a picture instead of opening a window, and `RAKTA_PAGE=words` to start on another page.

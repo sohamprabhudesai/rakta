@@ -1,0 +1,12 @@
+namespace rakta.core
+
+pub fn tally(words: u64) -> str {
+    let digits = "$words"
+    let out = ""
+    for i in 0..digits.len() {
+        if i > 0 && (digits.len() - i) % 3 == 0 { out.push(",") }
+        out.push(digits[i..i + 1])
+    }
+    out.push(if words == 1 { " word" } else { " words" })
+    out
+}

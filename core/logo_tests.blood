@@ -1,0 +1,22 @@
+namespace rakta.core
+
+priv fn close_to(a: f32, b: f32) -> bool { std.f32.abs(a - b) < 0.01 }
+
+test "the logo is five folds of one artery" {
+    let folds = logo_folds()
+    assert folds.len() == 5
+    assert [fold.len() for fold in folds] == [235, 131, 183, 313, 287]
+    for i in 1..folds.len() {
+        let before = folds[i - 1]
+        assert before[before.len() - 1] == folds[i][0]
+    }
+}
+
+test "the artery follows the design's curve" {
+    let folds = logo_folds()
+    let first = folds[1][7]
+    assert close_to(first.x, 73.2957) && close_to(first.y, -21.8726) && close_to(first.width, 7.3992)
+    let second = folds[3][13]
+    assert close_to(second.x, 125.0654) && close_to(second.y, 101.2425) && close_to(second.width, 13.0)
+    assert folds[4][286] == Spot { x: 400.0, y: -38.0, width: 7.6 }
+}

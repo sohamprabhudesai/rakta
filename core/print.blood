@@ -1,0 +1,77 @@
+namespace rakta.core
+
+pub const PRINT_WIDTH: f32 = 760.0
+pub const PRINT_HEIGHT: f32 = 40.0
+pub const PRINT_WALL: f32 = 0.9
+
+priv const PRINT_INSET: f64 = 6.0
+priv const PRINT_POINTS: u64 = 260
+priv const PRINT_REST: f64 = 9.0
+priv const PRINT_SWELL: f64 = 23.0
+priv const PRINT_SMALLEST_CELL: f64 = 2.8
+priv const PRINT_LARGEST_CELL: f64 = 6.2
+priv const DEGREE: f64 = 3.141592653589793 / 180.0
+
+pub struct Print { pub spots: Vec<Spot>, pub discs: Vec<Disc> }
+
+@derive(Copy)
+priv struct Chance { state: u32 }
+
+pub fn Print.new(seed: u64) -> Print {
+    let chance = Chance { state: mixed_seed(seed).wrapping_mul(7919).wrapping_add(13) }
+    let pace = 2.0 + chance.next() * 3.0
+    let shift = [chance.next() * 6.0, chance.next() * 6.0, chance.next() * 6.0]
+    let widths = [print_width(i, pace, shift) for i in 0..PRINT_POINTS + 1]
+    let spots = [Spot { x: print_x(i).to_f32(), y: PRINT_HEIGHT / 2.0, width: widths[i].to_f32() } for i in 0..PRINT_POINTS + 1]
+    Print { spots, discs: print_discs(widths, mut chance) }
+}
+
+priv fn mixed_seed(seed: u64) -> u32 { ((seed ^ (seed >> 32)) & 4294967295).to_u32() }
+
+priv fn print_x(i: u64) -> f64 { PRINT_INSET + i.to_f64() / PRINT_POINTS.to_f64() * (PRINT_WIDTH.to_f64() - PRINT_INSET * 2.0) }
+
+priv fn print_width(i: u64, pace: f64, shift: [f64]) -> f64 {
+    let u = i.to_f64() / PRINT_POINTS.to_f64()
+    let ends = std.num.min(1.0, std.num.min(u * 14.0, (1.0 - u) * 14.0))
+    let voice = std.f64.pow(std.f64.abs(std.f64.sin(u * pace * 13.0 + shift[0]) * std.f64.sin(u * 41.0 + shift[1])), 1.2)
+    let breath = std.num.clamp(std.f64.sin(u * pace * 3.1 + shift[2]) * 0.7 + 0.65, 0.0, 1.0)
+    PRINT_REST + PRINT_SWELL * ends * voice * breath
+}
+
+priv fn print_discs(widths: [f64], mut chance: Chance) -> Vec<Disc> {
+    let discs: Vec<Disc> = []
+    let i: u64 = 4
+    while i < widths.len() - 4 {
+        let half = widths[i] / 2.0 - 2.0
+        let size = std.num.clamp(half * 0.9, PRINT_SMALLEST_CELL, PRINT_LARGEST_CELL)
+        if half > 8.0 {
+            for side in [-1.0f64, 1.0] { discs.push(print_disc(i, half, size, side, mut chance)) }
+        } else {
+            discs.push(print_disc(i, half, size, 0.0, mut chance))
+        }
+        i += std.num.max(3.0, std.f64.floor(8.5 - half * 0.35 + chance.next() * 3.0)).to_u64()
+    }
+    discs
+}
+
+priv fn print_disc(at: u64, half: f64, size: f64, side: f64, mut chance: Chance) -> Disc {
+    let up = if side == 0.0 { 0.0 } else { side * (half - size) * (0.45 + chance.next() * 0.5) }
+    let face = 0.45 + chance.next() * 0.55
+    let turn = if half > 5.0 { chance.next() * 60.0 - 30.0 } else { 0.0 }
+    let along = if side == 0.0 { 0.0 } else { side * size * (0.3 + chance.next() * 0.7) }
+    Disc {
+        x: (print_x(at) + along).to_f32()
+        y: PRINT_HEIGHT / 2.0 + up.to_f32()
+        long: size.to_f32()
+        short: (size * face).to_f32()
+        angle: (turn * DEGREE).to_f32()
+        hollow: true
+        at
+        alpha: 1.0
+    }
+}
+
+priv fn Chance.next(mut c: Chance) -> f64 {
+    c.state = (c.state ^ (c.state >> 15)).wrapping_mul(2246822519).wrapping_add(1831565813)
+    (c.state ^ (c.state >> 13)).to_f64() / 4294967296.0
+}

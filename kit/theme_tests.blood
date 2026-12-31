@@ -1,0 +1,65 @@
+namespace rakta.kit
+
+priv fn number(c: std.json.Cursor, group: str, name: str) -> f32 fails { std.json.Bad } { c.field(group)?.field(name)?.as_f64()?.to_f32() }
+
+priv fn hex(value: u32) -> str {
+    let out = "#"
+    for i in 0..6u32 {
+        let digit = ((value >> (20 - i * 4)) & 15).to_u64()
+        out.push("0123456789ABCDEF"[digit..digit + 1])
+    }
+    out
+}
+
+test "the theme is exactly design/tokens.json" {
+    provide { std.sys.Host } {
+        let text = std.sys.Fs.read_text("design/tokens.json")?
+        let c = std.json.Cursor.new(std.bytes.of_str(text))
+        for (name, value) in [
+            ("bg", BG), ("panel", PANEL), ("raised", RAISED), ("line", LINE), ("text", TEXT), ("muted", MUTED),
+            ("red", RED), ("red_border", RED_BORDER), ("red_bright", RED_BRIGHT), ("red_soft_text", RED_SOFT_TEXT),
+            ("selected", SELECTED), ("selected_line", SELECTED_LINE), ("selected_text", SELECTED_TEXT),
+            ("overlay", OVERLAY), ("overlay_line", OVERLAY_LINE),
+        ] { assert c.field("color")?.field(name)?.as_str()? == hex(value) }
+        for (name, value) in [("display", DISPLAY_PT), ("title", TITLE_PT), ("heading", HEADING_PT), ("reading", READING_PT), ("section", SECTION_PT), ("body", BODY_PT), ("label", LABEL_PT), ("small", SMALL_PT), ("key", KEY_PT)] {
+            assert number(c, "type_px", name)? == value
+        }
+        for (name, value) in [("window", WINDOW_RADIUS), ("feature", FEATURE_RADIUS), ("control", CONTROL_RADIUS), ("key", KEY_RADIUS)] {
+            assert number(c, "radius_px", name)? == value
+        }
+        assert number(c, "size_px", "header")? == HEADER_HEIGHT
+        assert number(c, "size_px", "control_min")? == CONTROL_HEIGHT
+        assert c.field("size_px")?.field("window")?.index(0)?.as_f64()?.to_f32() == WINDOW_WIDTH
+        assert c.field("size_px")?.field("window")?.index(1)?.as_f64()?.to_f32() == WINDOW_HEIGHT
+    }
+}
+
+test "every typeface has its own slot and its file is shipped" {
+    provide { std.sys.Host } {
+        let faces = typefaces()
+        assert faces.len() == 10
+        for i in 0..faces.len() {
+            assert faces[i].face >= ui.FACE_USER
+            for j in 0..i { assert faces[i].face != faces[j].face }
+            assert std.sys.Fs.stat("kit/fonts/${faces[i].file}")?.len > 50000
+        }
+        assert std.sys.Fs.read_text("kit/fonts/OFL.txt")?.contains("SIL Open Font License, Version 1.1")
+    }
+}
+
+test "each script is written in its own font" {
+    let latin = lettering("Hello", 18.0, .Semibold)
+    let hindi = lettering("नमस्ते", 18.0, .Semibold)
+    let odia = lettering("ନମସ୍କାର", 18.0, .Semibold)
+    let bengali = lettering("নমস্কার", 18.0, .Semibold)
+    assert latin.face != hindi.face && hindi.face != odia.face && odia.face != bengali.face
+    assert lettering("Hello", 18.0, .Regular).face != latin.face
+    assert lettering("नमस्ते", 18.0, .Bold).face == hindi.face
+    assert lettering("नमस्ते", 18.0, .Medium).face == lettering("नमस्ते", 18.0, .Regular).face
+}
+
+test "all scripts sit on the baseline the design gives English" {
+    assert baseline_shift(.Latin, 25.0, 35.5) == -3.5
+    assert baseline_shift(.Devanagari, 25.0, 35.5) == 3.5
+    assert baseline_shift(.Latin, 40.0, 46.0) == -1.5
+}
