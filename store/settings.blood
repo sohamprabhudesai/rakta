@@ -1,0 +1,23 @@
+namespace rakta.store
+
+pub fn load_settings(root: str) -> rakta.core.Settings needs { std.sys.Fs } fails { std.sys.IoError, rakta.core.BadEntry } {
+    let text = try { std.sys.Fs.read_text(settings_path(root))? } catch {
+        std.sys.IoError { kind, path } => {
+            if kind == .NotFound { return rakta.core.Settings {} }
+            fail std.sys.IoError { kind, path }
+        }
+        std.Malformed { .. } => fail rakta.core.BadEntry.Damaged
+    }
+    rakta.core.Settings.decode(text)?
+}
+
+pub fn save_settings(root: str, settings: rakta.core.Settings) needs { std.sys.Fs } fails { std.sys.IoError, rakta.core.BadEntry } {
+    let _ = load_settings(root) catch {
+        rakta.core.BadEntry.Damaged => rakta.core.Settings {}
+        _ => ?
+    }
+    make_folder(root)?
+    replace_file("$root/settings.tmp", settings_path(root), settings.encode(), .Truncate)?
+}
+
+priv fn settings_path(root: str) -> str { "$root/settings.json" }

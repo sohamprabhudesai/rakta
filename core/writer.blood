@@ -1,0 +1,25 @@
+namespace rakta.core
+
+pub struct Writer { priv letters: Option<Letters>, priv starts: bool }
+
+pub fn Writer.new(settings: Settings) -> Writer {
+    Writer { letters: if settings.converts() { Option<Letters>.Some(Letters.new()) } else { .None }, starts: true }
+}
+
+pub fn Writer.begin(mut writer: Writer) { writer.starts = true }
+
+pub fn Writer.settle(mut writer: Writer, word: str) -> str {
+    if writer.letters is .Some(letters) { return letters.write_next(word, mut writer.starts) }
+    word.clone()
+}
+
+pub fn Writer.guess(writer: Writer, words: [str]) -> Vec<str> {
+    let .Some(letters) = writer.letters else { return [word.clone() for word in words] }
+    let starts = writer.starts
+    [letters.write_next(word, mut starts) for word in words]
+}
+
+pub fn Writer.whole(writer: Writer, text: str) -> str {
+    if writer.letters is .Some(letters) { return letters.write(text) }
+    text.clone()
+}
