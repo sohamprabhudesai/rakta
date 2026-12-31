@@ -1,0 +1,586 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rakta: the artery look</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Devanagari:wght@400..800&family=Anek+Latin:wght@400..800&family=Anek+Odia:wght@400..700&family=Anek+Bangla:wght@400..700&display=swap">
+<style>
+:root{--bg:#080506;--panel:#120D0E;--raised:#1D1517;--line:#33272A;--text:#F8F2F2;--muted:#AE9DA0;--red:#CB1530;--red-border:#E4354C;--soft:#FF6B78;--selected:#4A0A15;--selected-line:#8A1A2B;--overlay:#150D0F;--overlay-line:#54343A;--out:cubic-bezier(.23,1,.32,1)}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;overflow:hidden}
+body{font:400 16px/1.45 "Anek Latin","Anek Devanagari","Anek Odia","Anek Bangla",sans-serif;background:var(--bg);color:var(--text);display:grid;grid-template-rows:60px 1fr 68px}
+body.shot{grid-template-rows:1fr}
+body.shot .bar{display:none}
+button,input{font:inherit;color:inherit;background:none;border:0}
+button{cursor:pointer}
+button:focus-visible,input:focus-visible{outline:2px solid var(--soft);outline-offset:2px}
+::selection{background:var(--red);color:#fff}
+.bar{display:flex;align-items:center;gap:8px;padding:0 18px;background:var(--panel);z-index:5}
+header.bar{border-bottom:1px solid var(--line)}
+footer.bar{border-top:1px solid var(--line)}
+.space{flex:1}
+.seg{display:flex;gap:2px;background:var(--bg);border-radius:10px;padding:3px}
+.seg button{height:38px;padding:0 13px;border-radius:8px;color:var(--muted);font-weight:500;white-space:nowrap}
+.seg button[aria-pressed=true]{background:var(--raised);color:var(--text)}
+.hold{height:44px;padding:0 24px;border-radius:10px;background:var(--red);border:1px solid var(--red-border);font-weight:600;user-select:none;touch-action:none;transition:transform .12s var(--out)}
+.hold.on{transform:scale(.97)}
+.note{color:var(--muted);font-size:15px}
+main{position:relative;overflow:hidden}
+.stage{position:absolute;inset:0;display:none;place-items:center}
+body[data-view=dictate] #desk,body[data-view=states] #states{display:grid}
+body:not([data-view=dictate]):not([data-view=states]) #window{display:grid}
+#desk{background:#CFC6C3}
+body[data-app=dark] #desk{background:#241F21}
+.other{width:min(860px,86vw);height:min(560px,78%);margin-top:-60px;background:#fff;color:#1B1214;border-radius:12px;box-shadow:0 24px 60px rgba(20,8,10,.28);display:grid;grid-template-rows:42px auto 1fr;overflow:hidden}
+body[data-app=dark] .other{background:#17171A;color:#EDEDEF}
+.dots{display:flex;gap:8px;align-items:center;padding:0 16px}
+.dots i{width:12px;height:12px;border-radius:50%;background:#8883}
+.to{padding:8px 34px 14px;color:#6b6265;border-bottom:1px solid #8882;font-size:15px}
+.doc{padding:26px 34px;font-size:20px;line-height:1.7;outline:none;caret-color:var(--red);overflow:auto}
+.doc .new{animation:lit .7s ease-out}
+@keyframes lit{from{color:var(--red)}}
+#air{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:3}
+#words{position:absolute;z-index:4;left:0;top:0;pointer-events:none;font-size:19px;line-height:1.4;font-weight:500;opacity:0;transition:opacity .12s}
+#words.show{opacity:1}
+#words b,.capsule b{font-weight:500;color:var(--muted)}
+#undo{position:absolute;z-index:4;left:0;top:0;visibility:hidden;opacity:0;transition:opacity .16s var(--out),visibility .16s}
+#undo.show{opacity:1;visibility:visible}
+.chip{height:52px;padding:0 4px 0 18px;border-radius:26px;display:flex;align-items:center;gap:14px;background:var(--overlay);border:1px solid var(--overlay-line);font-size:15px;font-weight:500;white-space:nowrap}
+.chip button{height:44px;padding:0 16px;border-radius:22px;background:var(--line);font-weight:600}
+#window{background:#050304}
+body.shot #window{background:none}
+body.shot .win{max-height:none!important}
+.win{width:1080px;height:700px;max-width:96vw;max-height:97%;background:var(--panel);border:1px solid var(--line);border-radius:16px;overflow:hidden;display:grid;grid-template-rows:64px 1fr}
+.top{display:flex;align-items:center;padding:0 22px}
+.brand{display:flex;align-items:center;gap:12px;font-weight:700;font-size:20px;flex:1}
+.brand img{width:34px;border-radius:8px}
+nav{display:flex;gap:4px}
+nav button{height:44px;padding:0 14px;color:var(--muted);font-weight:500;border-radius:10px}
+nav button[aria-current=page]{color:var(--text)}
+nav button:hover{color:var(--text)}
+.page{overflow:auto;scrollbar-color:var(--line) transparent}
+.in{width:min(760px,88%);margin:0 auto;padding:14px 0 56px}
+.head{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;margin-bottom:26px}
+h1{font-size:40px;line-height:1.15;font-weight:700}
+h2{font-size:26px;line-height:1.25;font-weight:600}
+.sub{color:var(--muted);margin-top:4px}
+.search{width:280px;height:44px;border-radius:10px;background:var(--bg);border:1px solid var(--line);padding:0 14px}
+.search::placeholder{color:var(--muted)}
+.entry{padding-bottom:30px}
+.entry .say{font-size:25px;line-height:1.42;margin:4px 0 4px;text-wrap:pretty}
+.entry .foot{display:flex;align-items:center;min-height:44px;color:var(--muted);font-size:15px}
+.entry .acts{margin-left:auto;display:flex;gap:4px;opacity:0;transition:opacity .15s var(--out)}
+.entry:hover .acts,.entry:focus-within .acts,.entry.on .acts{opacity:1}
+.quiet{height:44px;padding:0 14px;border-radius:10px;color:var(--text);font-weight:500}
+.quiet:hover{background:var(--raised)}
+svg{display:block;overflow:visible}
+.entry>svg{width:100%;height:auto}
+.btn{height:44px;padding:0 20px;border-radius:10px;font-weight:600;background:var(--raised);border:1px solid var(--line);white-space:nowrap;transition:transform .12s var(--out)}
+.btn:active{transform:scale(.97)}
+.btn.main{background:var(--red);border-color:var(--red-border)}
+section.block{margin-top:44px}
+.pair{display:grid;grid-template-columns:230px 1fr 44px;align-items:center;min-height:56px;border-top:1px solid var(--line);font-size:18px}
+.pair:last-child{border-bottom:1px solid var(--line)}
+.pair strong{font-weight:600}
+.pair span{color:var(--muted)}
+.icon{width:44px;height:44px;border-radius:10px;display:grid;place-items:center;color:var(--muted)}
+.icon:hover{background:var(--raised);color:var(--text)}
+.model{display:grid;grid-template-columns:1fr auto;align-items:center;gap:2px 20px;padding:18px 0;border-top:1px solid var(--line)}
+.model strong{font-size:20px;font-weight:600}
+.model .sub{margin:0}
+.model .side{grid-column:2;grid-row:1/3}
+.model svg{grid-column:1/3;width:100%;height:auto;margin-top:12px}
+.model.use{border:1px solid var(--selected-line);background:var(--selected);border-radius:14px;padding:22px 24px;margin-bottom:10px}
+.model.use .sub{color:#F0B9C0}
+.model.use+.model{border-top:0}
+.model.use strong{font-size:26px}
+.set{display:flex;align-items:center;gap:20px;min-height:76px;border-top:1px solid var(--line)}
+.set div{flex:1}
+.set strong{font-weight:600;font-size:18px;display:block}
+.set .sub{margin:0}
+.key{min-width:56px;height:56px;border-radius:10px;border:1px solid var(--overlay-line);background:var(--bg);display:grid;place-items:center;font-weight:600;font-size:18px}
+.switch{width:52px;padding:0;height:44px;display:grid;align-items:center}
+.switch i{display:block;width:52px;height:30px;border-radius:15px;background:var(--raised);border:1px solid var(--muted);padding:3px}
+.switch i::after{content:"";display:block;width:22px;height:22px;border-radius:50%;background:#fff;transition:transform .18s var(--out)}
+.switch[aria-checked=true] i{background:var(--red);border-color:var(--red-border)}
+.switch[aria-checked=true] i::after{transform:translateX(22px)}
+.first{grid-template:1fr/1fr 1fr}
+.first .art{position:relative;background:var(--bg);overflow:hidden}
+.first canvas{position:absolute;inset:0;width:100%;height:100%}
+.first .ask{padding:52px 48px 36px;display:flex;flex-direction:column}
+.langs{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:28px}
+.lang{height:74px;border-radius:14px;background:var(--raised);border:1px solid var(--line);text-align:left;padding:0 18px}
+.lang b{display:block;font-size:20px;font-weight:600;line-height:1.3}
+.lang span{color:var(--muted);font-size:15px}
+.lang[aria-pressed=true]{background:var(--selected);border-color:var(--red-border)}
+.lang[aria-pressed=true] span{color:#F0B9C0}
+.nextrow{margin-top:auto;display:flex;align-items:center;justify-content:space-between}
+#states{background:#F1EDED;color:#1B1214;grid-template:repeat(3,1fr)/1fr 1fr;padding:14px 30px;place-items:stretch}
+body[data-app=dark] #states{background:var(--bg);color:var(--text)}
+.state{display:grid;grid-template-rows:1fr auto;justify-items:center;text-align:center}
+.state canvas{width:600px;height:130px;max-width:100%}
+.state .hold-c{position:relative;width:600px;max-width:100%;height:130px;align-self:end}
+.state .over{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);color:var(--text)}
+.state .capsule{position:absolute;left:34px;top:72px;color:var(--text);font-size:19px;font-weight:500}
+.state .capsule.right{left:auto;right:34px;color:var(--muted);font-size:15px;top:75px}
+.state h3{font-size:20px;font-weight:600;margin-top:2px}
+.state p{color:#5F5054;margin-bottom:12px}
+body[data-app=dark] .state p{color:var(--muted)}
+</style>
+</head>
+<body data-view="dictate" data-app="light">
+<header class="bar">
+  <div class="seg" id="view" aria-label="Screen">
+    <button data-v="dictate">Dictating</button><button data-v="states">Line states</button><button data-v="home">Home</button><button data-v="words">Words</button><button data-v="models">Models</button><button data-v="settings">Settings</button><button data-v="first">First run</button>
+  </div>
+  <span class="space"></span>
+  <div class="seg" id="lang" aria-label="Sample"><button data-v="hinglish">Hinglish</button><button data-v="en">English</button><button data-v="hi">हिन्दी</button></div>
+</header>
+<main>
+  <section class="stage" id="desk"><div class="other"><div class="dots"><i></i><i></i><i></i></div><div class="to">To: Priya</div><div class="doc" id="doc" contenteditable="true" spellcheck="false" role="textbox" aria-label="Message"></div></div></section>
+  <section class="stage" id="states"></section>
+  <section class="stage" id="window"></section>
+  <canvas id="air" aria-hidden="true"></canvas>
+  <div id="words" aria-live="polite"></div>
+  <div id="undo" class="chip"><span></span><button>Undo</button></div>
+</main>
+<footer class="bar">
+  <p class="note">Hold the button or the Control key. The voice here is simulated.</p>
+  <span class="space"></span>
+  <div class="seg" id="app" aria-label="Behind the line"><button data-v="light">Light</button><button data-v="dark">Dark</button></div>
+  <div class="seg"><button id="late">Slow speech model</button><button id="slow">Slow motion</button><button id="calm">Reduce Motion</button></div>
+  <button class="hold" id="hold">Hold to talk</button>
+</footer>
+<script>
+const $ = q => document.querySelector(q), $$ = q => [...document.querySelectorAll(q)]
+const body = document.body, main = $('main'), doc = $('#doc'), wordsEl = $('#words'), undoEl = $('#undo')
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), mix = (a, b, t) => a + (b - a) * t
+const easeOut = t => 1 - (1 - t) ** 3, easeBoth = t => t < .5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2
+const SAMPLES = 110, CROSS = 1.82, FLIGHT = .2
+
+const SAY = {
+  hinglish: 'Priya, meeting Monday ko shift kar do, I want one more day with the prototype.',
+  en: 'Can we move the review to Monday? I want one more day with the prototype.',
+  hi: 'क्या हम मीटिंग सोमवार को रख सकते हैं? मुझे एक दिन और चाहिए।'
+}
+const LOG = [
+  ['Slack', '4:12 pm', SAY.hinglish, 6],
+  ['Notes', '2:40 pm', 'Three things for the launch page: a shorter headline, a real demo, and fewer words.', 7],
+  ['Messages', '9:05 am', 'मैं दस मिनट में पहुँच रहा हूँ, आप लोग शुरू कर दो।', 4],
+  ['VS Code', '8:52 am', 'Add a retry when the download fails, and keep the part we already have.', 5]
+]
+const LOGO = [[-230,8,20],[-120,7,20],[0,8,20],[120,8,20],[224,8,20],[252,2,13],[256,-14,7],[236,-23,6.4],[156,-22,6.4],[80,-23,6.4],[57,-13,12],[54,8,20],[56,26,20],[44,42,20],[17,49,20],[15,59,17],[32,64,20],[47,78,20],[63,95,20],[76,110,4.6],[98,117,4.6],[119,109,6],[127,92,20],[112,68,20],[108,54,20],[105,43,20],[94,38,20],[108,36,20],[158,37,20],[196,31,20],[226,52,20],[219,79,20],[195,85,18],[182,96,4.6],[173,112,4.6],[162,110,10],[159,96,20],[159,60,20],[159,20,20],[159,-6,20],[163,-31,11],[186,-43,6.6],[246,-40,6.6],[306,-46,7.6],[400,-38,7.6]]
+const FOLDS = [[0, 9], [9, 14], [14, 21], [21, 33], [33, 44]]
+
+function edges(P) {
+  const L = [], R = []
+  P.forEach((p, i) => {
+    const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)]
+    const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1, w = p[2] / 2
+    L.push([p[0] - dy / l * w, p[1] + dx / l * w])
+    R.push([p[0] + dy / l * w, p[1] - dx / l * w])
+  })
+  return [L, R]
+}
+function trace(g, P, grow = 0) {
+  P = P.map(p => [p[0], p[1], Math.max(.2, p[2] + grow * 2)])
+  const [L, R] = edges(P), n = P.length - 1, angle = (a, b) => Math.atan2(b[1] - a[1], b[0] - a[0])
+  const head = angle(P[n - 1], P[n]), tail = angle(P[0], P[1])
+  g.beginPath()
+  L.forEach(p => g.lineTo(...p))
+  g.arc(P[n][0], P[n][1], P[n][2] / 2, head + Math.PI / 2, head - Math.PI / 2, true)
+  R.reverse().forEach(p => g.lineTo(...p))
+  g.arc(P[0][0], P[0][1], P[0][2] / 2, tail - Math.PI / 2, tail + Math.PI / 2, true)
+  g.closePath()
+}
+function cell(g, x, y, size, face, angle, stretch) {
+  const a = size * stretch, b = Math.max(size * .36, size * Math.abs(face)) / Math.sqrt(stretch)
+  g.save()
+  g.translate(x, y)
+  g.rotate(angle)
+  g.beginPath()
+  g.ellipse(0, 0, a, b, 0, 0, 7)
+  g.fillStyle = '#F2354E'
+  g.fill()
+  g.strokeStyle = 'rgba(255,151,161,.75)'
+  g.lineWidth = size * .14
+  g.stroke()
+  if (Math.abs(face) > .42) {
+    g.beginPath()
+    g.ellipse(0, 0, a * .46, b * .42, 0, 0, 7)
+    g.fillStyle = '#A30D25'
+    g.fill()
+  }
+  g.restore()
+}
+function vessel(g, P, open, draw, skin = '#150D0F') {
+  if (skin) { trace(g, P, 3); g.fillStyle = skin; g.fill() }
+  trace(g, P)
+  g.fillStyle = '#E3203C'
+  g.fill()
+  if (open <= .02 || !draw) return
+  g.save()
+  g.globalAlpha *= open
+  trace(g, P, -1.6)
+  g.fillStyle = '#5E0A18'
+  g.fill()
+  g.clip()
+  draw()
+  g.restore()
+}
+function place(g, P, u, c, spin, turn) {
+  const n = P.length - 1, i = Math.round(clamp(u) * n), q = P[i], a = P[Math.max(0, i - 1)], b = P[Math.min(n, i + 1)]
+  const along = Math.atan2(b[1] - a[1], b[0] - a[0]), half = q[2] / 2 - 1.6
+  const size = Math.min(c.size, Math.max(2.4, half * .92)), wide = clamp((half - 4) / 7), off = c.lane * Math.max(0, half - size * .8)
+  cell(g, q[0] - Math.sin(along) * off, q[1] + Math.cos(along) * off, size, mix(.62, spin, wide), along + turn * wide, mix(1.4, 1, wide))
+}
+function capsule(g, x, y, w, h, r, alpha) {
+  g.globalAlpha = alpha
+  g.beginPath()
+  g.roundRect(x, y, w, h, r)
+  g.fillStyle = '#150D0F'
+  g.fill()
+  g.strokeStyle = '#54343A'
+  g.lineWidth = 1
+  g.stroke()
+  g.globalAlpha = 1
+}
+function fit(canvas) {
+  const r = canvas.getBoundingClientRect(), d = devicePixelRatio || 1, g = canvas.getContext('2d')
+  if (canvas.width !== Math.round(r.width * d) || canvas.height !== Math.round(r.height * d)) { canvas.width = r.width * d; canvas.height = r.height * d }
+  g.setTransform(d, 0, 0, d, 0, 0)
+  g.clearRect(0, 0, r.width, r.height)
+  return [g, r.width, r.height]
+}
+
+const voice = t => clamp(Math.max(0, Math.sin(t * 2.3) * .45 + .75) * (.04 + 1.25 * Math.pow(Math.abs(Math.sin(t * 9.7) * Math.sin(t * 5.3 + 1)), 1.3)))
+class Flow {
+  constructor() { this.clear() }
+  clear() { this.level = 0; this.past = Array(SAMPLES).fill(0); this.cells = []; this.carry = this.due = 0 }
+  step(t, dt, level) {
+    this.level += (level - this.level) * Math.min(1, dt * 30)
+    this.carry += dt * 60
+    while (this.carry >= 1) { this.carry--; this.past.unshift(this.level); this.past.length = SAMPLES }
+    this.due += dt * (1.5 + this.level * 34)
+    while (this.due >= 1) { this.due--; this.cells.push({ born: t - Math.random() * dt, lane: Math.random() * 2 - 1, size: 6.6 + Math.random() * 1.8, spin: Math.random() * 10 - 5, phase: Math.random() * 6, tilt: Math.random() * .9 - .45 }) }
+    this.cells = this.cells.filter(c => t - c.born < CROSS)
+  }
+  at(u) {
+    const i = clamp(u * (SAMPLES - 1) - this.carry, 0, SAMPLES - 1), a = Math.floor(i)
+    return mix(this.past[a], this.past[Math.min(SAMPLES - 1, a + 1)], i - a)
+  }
+  path(x, y, w, open, t) {
+    const P = []
+    for (let i = 0; i <= 160; i++) {
+      const u = i / 160, taper = Math.pow(Math.sin(Math.PI * u), .4), h = calm ? this.level * .5 : this.at(u)
+      P.push([x + u * w, y + (calm ? 0 : Math.sin(u * 9 - t * 5) * 2 * open * taper), mix(5, 10 + h * 26 * taper, open)])
+    }
+    return P
+  }
+  draw(g, P, open, t) {
+    vessel(g, P, clamp(open * 1.6 - .5), () => {
+      if (calm) for (let i = 0; i < 24; i++) place(g, P, (i + .5) / 24, { size: 6.6, lane: Math.sin(i * 2.4) * .8 }, .55 + .4 * Math.sin(i * 1.9), Math.sin(i * 3.1) * .5)
+      else for (const c of this.cells) { const age = t - c.born; place(g, P, age / CROSS, c, Math.cos(c.phase + age * c.spin), c.tilt + age * c.spin * .25) }
+    })
+  }
+}
+function route(from, to, tail, head, bulge) {
+  const c = { x: mix(from.x, to.x, .15), y: mix(from.y, to.y, .75) }, P = []
+  for (let i = 0; i <= 60; i++) {
+    const k = i / 60, u = mix(tail, head, k), v = 1 - u
+    P.push([v * v * from.x + 2 * u * v * c.x + u * u * to.x, v * v * from.y + 2 * u * v * c.y + u * u * to.y, bulge ? 4 + k * 4 + 15 * Math.exp(-(((k - .78) / .15) ** 2)) : 9])
+  }
+  return P
+}
+function rush(g, P, t) {
+  vessel(g, P, 1, () => { for (let i = 0; i < 17; i++) place(g, P, .18 + .79 * Math.pow(i / 16, .55), { size: 6.6, lane: Math.sin(i * 2.4) }, .6 + .35 * Math.sin(i * 1.7 + t * 9), Math.sin(i * 3) * .3) })
+}
+function stream(g, P, t) {
+  vessel(g, P, 1, () => { for (let i = 0; i < 26; i++) place(g, P, ((calm ? 0 : t * .9) + i / 26) % 1, { size: 6, lane: 0 }, .7, 0) })
+}
+
+let calm = matchMedia('(prefers-reduced-motion: reduce)').matches, slow = false, late = false, lang = 'hinglish'
+let T = 0, last = 0, phase = 'ready', at = 0, said = 0, open = 0, speed = 0, caret = null, from = null, inserted = null, timer = 0, dropped = true
+const flow = new Flow(), all = () => SAY[lang].split(' ')
+
+function findCaret() {
+  const s = getSelection()
+  let r
+  if (s.rangeCount && doc.contains(s.anchorNode)) r = s.getRangeAt(0).cloneRange()
+  else { r = document.createRange(); r.selectNodeContents(doc) }
+  r.collapse(false)
+  const mark = document.createElement('span')
+  mark.textContent = '\u200b'
+  r.insertNode(mark)
+  const b = mark.getBoundingClientRect(), o = main.getBoundingClientRect(), range = document.createRange()
+  range.setStartBefore(mark)
+  range.collapse(true)
+  mark.remove()
+  s.removeAllRanges()
+  s.addRange(range)
+  return { x: b.left - o.left, y: b.top - o.top + b.height / 2, range }
+}
+function insert(text) {
+  const s = document.createElement('span'), end = document.createRange()
+  findCaret().range.insertNode(s)
+  s.className = 'new'
+  s.textContent = text + ' '
+  end.setStartAfter(s)
+  end.collapse(true)
+  getSelection().removeAllRanges()
+  getSelection().addRange(end)
+  inserted = s
+}
+function start() {
+  if (phase === 'listening') return
+  show('dictate')
+  clearTimeout(timer)
+  undoEl.classList.remove('show')
+  flow.clear()
+  caret = findCaret()
+  phase = 'listening'
+  at = T
+  said = 0
+  $('#hold').classList.add('on')
+}
+function stop() {
+  if (phase !== 'listening') return
+  $('#hold').classList.remove('on')
+  wordsEl.classList.remove('show')
+  if (T - at < .35) { phase = 'ready'; return }
+  caret = findCaret()
+  from = { x: main.clientWidth / 2, y: lineY() }
+  phase = 'sending'
+  dropped = false
+  at = T
+}
+function land() {
+  const text = all().slice(0, Math.max(1, said)).join(' '), n = text.split(' ').length
+  insert(text)
+  dropped = true
+  undoEl.firstElementChild.textContent = n + (n > 1 ? ' words added' : ' word added')
+  undoEl.classList.add('show')
+  undoEl.style.transform = `translate(${main.clientWidth / 2 - undoEl.offsetWidth / 2}px,${main.clientHeight - 72}px)`
+  phase = 'done'
+  timer = setTimeout(() => { undoEl.classList.remove('show'); phase = 'ready' }, 4000)
+}
+undoEl.querySelector('button').onclick = () => { inserted?.remove(); undoEl.classList.remove('show'); clearTimeout(timer); phase = 'ready'; doc.focus() }
+const lineY = () => main.clientHeight - 34 - open * 70
+
+function overlay(dt) {
+  const [g, W] = fit($('#air')), listening = phase === 'listening', goal = listening ? 1 : 0
+  if (listening) { flow.step(T, dt, voice(T)); said = Math.min(all().length, Math.floor((T - at) * 3.6)) }
+  if (calm) { open = goal; speed = 0 } else for (let i = 0; i < 6; i++) { speed += ((goal - open) * 420 - speed * 36) * dt / 6; open += speed * dt / 6 }
+  const o = clamp(open, 0, 1.1), full = Math.min(560, W * .7)
+  if (phase === 'sending') {
+    const age = T - at, wait = late ? 1.4 : FLIGHT, fade = 1 - clamp(age / .09)
+    if (!calm) {
+      if (fade > 0) capsule(g, W / 2 - full / 2 - 14, from.y - 2, full + 28, 92, 14, fade)
+      if (!late) { const p = age / FLIGHT, head = easeOut(clamp(p)), tail = easeBoth(clamp(p - .35)); if (head - tail > .01) rush(g, route(from, caret, tail, head, true), T) }
+      else stream(g, route(from, caret, easeBoth(clamp((age - wait + .13) / .2)), easeOut(clamp(age / FLIGHT)), false), T)
+    }
+    if (age >= wait && !dropped) land()
+    return
+  }
+  if (phase === 'done') return
+  const w = mix(46, full, o), x = W / 2 - w / 2, y = lineY()
+  if (o > .03) capsule(g, x - 14, y - 2, w + 28, Math.max(4, 92 * o), 14, clamp(o * 1.5))
+  flow.draw(g, flow.path(x, y, w, o, T), o, T)
+  if (listening) {
+    const now = all().slice(0, said), b = document.createElement('b')
+    wordsEl.textContent = now.length ? now.slice(0, -1).join(' ') + ' ' : 'Listening'
+    b.textContent = now.at(-1) || ''
+    wordsEl.append(b)
+    wordsEl.style.width = full - 16 + 'px'
+    wordsEl.style.transform = `translate(${x + 8}px,${y + 29}px)`
+    wordsEl.classList.add('show')
+  }
+}
+
+const STATES = [
+  ['ready', 'Ready', 'A short line rests at the edge.', ''],
+  ['listening', 'Hold Fn', 'Your voice swells the line and releases cells.', '<div class="capsule">Priya, meeting Monday ko <b>shift</b></div>'],
+  ['locked', 'Tap Fn', 'Stays on, hands-free. Tap again to stop.', '<div class="capsule">Three things for the <b>launch</b></div><div class="capsule right"><svg width="16" height="18" viewBox="0 0 16 18" style="display:inline;vertical-align:-3px;margin-right:6px" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="8" width="12" height="8" rx="2"/><path d="M5 8V5a3 3 0 0 1 6 0v3"/></svg>Tap Fn to stop</div>'],
+  ['finishing', 'Finishing', 'Cells stream to the cursor until the text lands.', ''],
+  ['inserted', 'Inserted', 'The line is gone. Undo stays for four seconds.', '<div class="over chip"><span>14 words added</span><button>Undo</button></div>'],
+  ['problem', 'Problem', 'The line is blocked, and one button clears it.', '<div class="capsule">Microphone is off</div><button class="btn capsule right" style="top:62px;right:26px;color:var(--text);font-size:16px">Open Settings</button>']
+]
+$('#states').innerHTML = STATES.map(s => `<div class="state"><div class="hold-c"><canvas data-s="${s[0]}"></canvas>${s[3]}</div><div><h3>${s[1]}</h3><p>${s[2]}</p></div></div>`).join('')
+const flows = { listening: new Flow(), locked: new Flow() }
+function drawStates(dt) {
+  for (const c of $$('#states canvas')) {
+    const [g, W, H] = fit(c), s = c.dataset.s
+    if (s === 'ready') vessel(g, [[W / 2 - 23, H / 2, 5], [W / 2, H / 2, 5], [W / 2 + 23, H / 2, 5]], 0)
+    if (flows[s]) {
+      const f = flows[s]
+      f.step(T, dt, voice(T + (s === 'locked' ? 9 : 0)))
+      capsule(g, 14, 38, W - 28, 80, 14, 1)
+      f.draw(g, f.path(28, 40, W - 56, 1, T), 1, T)
+    }
+    if (s === 'finishing') {
+      stream(g, route({ x: W * .3, y: H - 14 }, { x: W * .7, y: 22 }, 0, 1, false), T)
+      g.fillStyle = '#CB1530'
+      g.fillRect(W * .7 + 8, 8, 2, 28)
+    }
+    if (s === 'problem') {
+      capsule(g, 14, 38, W - 28, 80, 14, 1)
+      const P = [], stuck = .56
+      for (let i = 0; i <= 160; i++) { const u = i / 160, gap = Math.exp(-(((u - stuck) / .018) ** 2)); P.push([28 + u * (W - 56), 40, (u < stuck ? 10 + 18 * Math.exp(-(((u - stuck + .07) / .06) ** 2)) : 7) * (1 - gap * .8)]) }
+      vessel(g, P, 1, () => { for (let i = 0; i < 22; i++) { const k = i / 21; place(g, P, stuck - .035 - Math.pow(k, 1.9) * .5, { size: 7.4, lane: Math.sin(i * 2.4) }, .55 + .4 * Math.sin(i * 1.9), Math.sin(i * 5) * .8) } })
+    }
+  }
+}
+
+function spline(P, each = 26) {
+  const q = [P[0], ...P, P.at(-1)], out = []
+  for (let i = 1; i < q.length - 2; i++) {
+    const [a, b, c, d] = q.slice(i - 1, i + 3), L = Math.hypot(c[0] - b[0], c[1] - b[1])
+    const tan = (u, w, j) => (w[j] - u[j]) / (Math.hypot(w[0] - u[0], w[1] - u[1]) || 1) * L * .95
+    for (let k = 0; k < each; k++) {
+      const t = k / each, h = [2 * t ** 3 - 3 * t * t + 1, t ** 3 - 2 * t * t + t, -2 * t ** 3 + 3 * t * t, t ** 3 - t * t]
+      const at = j => h[0] * b[j] + h[1] * tan(a, c, j) + h[2] * c[j] + h[3] * tan(b, d, j)
+      out.push([at(0), at(1), b[2] + (c[2] - b[2]) * t * t * (3 - 2 * t)])
+    }
+  }
+  return [...out, P.at(-1)]
+}
+const LINE = spline(LOGO)
+const EVEN = (() => {
+  const run = [0]
+  for (let i = 1; i < LINE.length; i++) run.push(run[i - 1] + Math.hypot(LINE[i][0] - LINE[i - 1][0], LINE[i][1] - LINE[i - 1][1]))
+  let i = 0
+  return Array.from({ length: 1001 }, (_, k) => { while (run[i] < run.at(-1) * k / 1000) i++; return i / (run.length - 1) })
+})()
+function drawLogo() {
+  const canvas = $('.first canvas')
+  if (!canvas) return
+  const [g, W, H] = fit(canvas), k = W / 330, X = W / 2 - 132 * k, Y = H * .42 - 36 * k
+  const P = LINE.map(p => [X + p[0] * k, Y + p[1] * k, p[2] * k]), n = P.length - 1
+  for (const [a, b] of FOLDS) {
+    const S = P.slice(a * 26, b * 26 + 1), lo = a * 26 / n, hi = (b * 26) / n
+    trace(g, S.slice(20, -20), 3.2 * k)
+    g.fillStyle = '#080506'
+    g.fill()
+    vessel(g, S, 1, () => {
+      for (let i = 0; i < 150; i++) {
+        const u = EVEN[Math.floor(((calm ? 0 : T * .035) + i / 150) % 1 * 1000)]
+        if (u < lo - .01 || u > hi + .01) continue
+        place(g, P, u, { size: 5.4 * k * (.85 + .15 * Math.sin(i * 7)), lane: Math.sin(i * 2.4) * .95 }, .6 + .4 * Math.sin(i * 1.7 + (calm ? 0 : T * 1.2)), Math.sin(i * 3.3) * .9)
+      }
+    }, null)
+  }
+}
+
+function random(seed) { let s = seed * 7919 + 13; return () => (s = Math.imul(s ^ s >>> 15, 2246822519) + 0x6D2B79F5 | 0, ((s ^ s >>> 13) >>> 0) / 4294967296) }
+function svgCells(P, r, until) {
+  let out = ''
+  for (let i = 4; i < P.length - 4;) {
+    const half = P[i][2] / 2 - 2, size = Math.min(6.2, Math.max(2.8, half * .9)), many = half > 8 ? 2 : 1
+    if (P[i][0] > until) break
+    for (let j = 0; j < many; j++) {
+      const y = P[i][1] + (many > 1 ? (j ? 1 : -1) * (half - size) * (.45 + r() * .5) : 0), f = .45 + r() * .55, a = half > 5 ? r() * 60 - 30 : 0
+      out += `<g transform="translate(${(P[i][0] + (many > 1 ? (j ? 1 : -1) * size * (.3 + r() * .7) : 0)).toFixed(1)} ${y.toFixed(1)}) rotate(${a.toFixed(0)})"><ellipse rx="${size.toFixed(1)}" ry="${(size * f).toFixed(1)}" fill="#F2354E" stroke="#FF97A1" stroke-opacity=".7" stroke-width=".9"/><ellipse rx="${(size * .46).toFixed(1)}" ry="${(size * f * .42).toFixed(1)}" fill="#A30D25"/></g>`
+    }
+    i += Math.max(3, Math.round(8 - half * .35 + r() * 3))
+  }
+  return out
+}
+function outline(P) {
+  const [L, R] = edges(P), n = P.length - 1, s = a => a.map(p => p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join('L'), a = P[0][2] / 2, b = P[n][2] / 2
+  return `M${s(L)}A${b} ${b} 0 0 0 ${s([R[n]])}L${s(R.reverse())}A${a} ${a} 0 0 0 ${s([L[0]])}Z`
+}
+function print(id, seed, w = 760, h = 40) {
+  const r = random(seed), f = 2 + r() * 3, k = [r() * 6, r() * 6, r() * 6], P = []
+  for (let i = 0; i <= 260; i++) {
+    const u = i / 260, ends = Math.min(1, u * 14, (1 - u) * 14)
+    P.push([6 + u * (w - 12), h / 2, 9 + 23 * ends * Math.pow(Math.abs(Math.sin(u * f * 13 + k[0]) * Math.sin(u * 41 + k[1])), 1.2) * clamp(Math.sin(u * f * 3.1 + k[2]) * .7 + .65)])
+  }
+  const d = outline(P)
+  return `<svg viewBox="0 0 ${w} ${h}" aria-hidden="true"><clipPath id="${id}"><path d="${d}"/></clipPath><path d="${d}" fill="#5E0A18"/><g clip-path="url(#${id})">${svgCells(P, r, w)}</g><path d="${d}" fill="none" stroke="#E3203C" stroke-width="1.8" stroke-linejoin="round"/></svg>`
+}
+function filling(id, part, w = 760, h = 20) {
+  const P = [], r = random(5), x = 6 + part * (w - 12)
+  for (let i = 0; i <= 260; i++) P.push([6 + i / 260 * (w - 12), h / 2, 14])
+  const d = outline(P)
+  return `<svg viewBox="0 0 ${w} ${h}" role="progressbar" aria-valuenow="${part * 100}" aria-label="Downloading"><clipPath id="${id}"><path d="${d}"/></clipPath><path d="${d}" fill="#1D1517"/><g clip-path="url(#${id})"><rect width="${x}" height="${h}" fill="#5E0A18"/>${svgCells(P, r, x - 7)}</g><path d="${d}" fill="none" stroke="#54343A" stroke-width="1.5"/><clipPath id="${id}b"><rect width="${x}" height="${h}"/></clipPath><path d="${d}" clip-path="url(#${id}b)" fill="none" stroke="#E3203C" stroke-width="1.8"/></svg>`
+}
+const more = '<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h12M7 5V3h4v2M5 5l.7 10h6.6L13 5"/></svg>'
+const toggle = (name, about, on) => `<div class="set"><div><strong>${name}</strong><p class="sub">${about}</p></div><button class="switch" role="switch" aria-checked="${on}" aria-label="${name}"><i></i></button></div>`
+const pair = (a, b, name) => `<div class="pair"><strong>${a}</strong><span>${b}</span><button class="icon" aria-label="Delete ${name}">${more}</button></div>`
+const PAGES = {
+  home: () => `<div class="head"><div><h1>Today</h1><p class="sub">1,284 words</p></div><input class="search" type="search" placeholder="Search what you said" aria-label="Search what you said"></div>` + LOG.map((l, i) => `<article class="entry ${i ? '' : 'on'}">${print('v' + i, i + 1)}<p class="say">${l[2]}</p><div class="foot">${l[0]}, ${l[1]}<div class="acts"><button class="quiet">Copy text</button><button class="quiet">Fix a word</button><button class="icon" aria-label="Delete">${more}</button></div></div></article>`).join(''),
+  words: () => `<div class="head"><div><h1>Dictionary</h1><p class="sub">Names and terms, spelled your way.</p></div><button class="btn main">Add word</button></div>` + [['Priya', 'pria, preeya'], ['Bhubaneswar', 'bhuvaneshwar'], ['OAuth', 'oh auth'], ['Kubernetes', 'cooper netties']].map(p => pair(p[0], 'when it hears ' + p[1], p[0])).join('') + `<section class="block"><div class="head"><div><h2>Snippets</h2><p class="sub">Say a short cue, get the full text.</p></div><button class="btn">Add snippet</button></div>` + [['my calendar', 'Pick any time that suits you: [your booking link]'], ['sign off', 'Thanks, and speak soon.'], ['standup', 'Yesterday, today, and anything blocking me']].map(p => pair(p[0], p[1], p[0])).join('') + '</section>',
+  models: () => `<div class="head"><div><h1>Models</h1><p class="sub">Your voice stays on this Mac with every model here, except a server you add.</p></div></div>
+    <div class="model use"><strong>TinyASR English</strong><p class="sub">English, Russian, Ukrainian. 92 words right out of 100. 32 MB.</p><b class="side">In use</b></div>
+    <div class="model"><strong>TinyASR Hindi</strong><p class="sub">Hindi, Marathi, Urdu. 20 of 32 MB.</p><button class="btn side">Cancel</button>${filling('dl', .62)}</div>` + [['TinyASR Odia', 'Odia, Bengali, Gujarati, Punjabi and more. About 35 MB.', 'Download'], ['Parakeet v3', '25 European languages. 485 MB.', 'Download'], ['Whisper large turbo', 'About 100 languages. 536 MB.', 'Download'], ['Your own server', 'Any model you run. Your voice is sent to it.', 'Set up']].map(m => `<div class="model"><strong>${m[0]}</strong><p class="sub">${m[1]}</p><button class="btn side">${m[2]}</button></div>`).join(''),
+  settings: () => `<div class="head"><h1>Settings</h1></div><div class="set" style="min-height:92px"><div><strong>Hold to speak</strong><p class="sub">Tap once to go hands-free</p></div><span class="key">Fn</span></div>` + toggle('Show words while speaking', 'They hang below the line', true) + toggle('Leave out filler words', 'Um, uh and repeated words', true) + toggle('Play a sound', 'When listening starts and stops', false) + toggle('Open at login', 'Stays in the menu bar', true) + '<section class="block"><div class="head" style="margin-bottom:14px"><h2>Cleanup and privacy</h2></div>' + toggle('Clean up with AI', 'Fixes grammar, keeps your meaning', false) + toggle('Keep history', 'Text only, stored on this Mac', true) + '<p class="sub" style="border-top:1px solid var(--line);padding-top:18px">Rakta never reads password fields.</p></section>',
+  first: () => ''
+}
+function page(name) {
+  if (name === 'first') {
+    $('#window').innerHTML = `<div class="win first"><div class="art"><canvas aria-label="Rakta" role="img"></canvas></div><div class="ask"><p class="sub">Step 1 of 3</p><h1 style="margin-top:6px">What do you speak?</h1><p class="sub">Rakta downloads about 35 MB for it, once.</p><div class="langs">${[['English', 'English'], ['हिन्दी', 'Hindi'], ['ଓଡ଼ିଆ', 'Odia'], ['मराठी', 'Marathi'], ['বাংলা', 'Bengali'], ['More', '70 more languages']].map((l, i) => `<button class="lang" aria-pressed="${!i}"><b>${l[0]}</b><span>${l[1]}</span></button>`).join('')}</div><div class="nextrow"><button class="btn">Back</button><button class="btn main">Continue</button></div></div></div>`
+    $$('.lang').forEach(b => b.onclick = () => $$('.lang').forEach(x => x.setAttribute('aria-pressed', x === b)))
+    return
+  }
+  $('#window').innerHTML = `<div class="win"><div class="top"><div class="brand"><img src="../logo/app-icon-small.svg" alt="">Rakta</div><nav>${['home', 'words', 'models', 'settings'].map(n => `<button data-p="${n}" ${n === name ? 'aria-current="page"' : ''}>${n[0].toUpperCase() + n.slice(1)}</button>`).join('')}</nav></div><div class="page"><div class="in">${PAGES[name]()}</div></div></div>`
+  $$('nav button').forEach(b => b.onclick = () => show(b.dataset.p))
+  $$('.switch').forEach(b => b.onclick = () => b.setAttribute('aria-checked', b.getAttribute('aria-checked') !== 'true'))
+}
+function show(name) {
+  if (body.dataset.view === name) return marks()
+  body.dataset.view = name
+  if (name !== 'dictate') { reset(); if (name !== 'states') page(name) }
+  marks()
+}
+function marks() {
+  for (const id of ['view', 'app']) $$(`#${id} button`).forEach(b => b.setAttribute('aria-pressed', b.dataset.v === body.dataset[id]))
+  $$('#lang button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === lang))
+  $('#calm').setAttribute('aria-pressed', calm)
+  $('#slow').setAttribute('aria-pressed', slow)
+  $('#late').setAttribute('aria-pressed', late)
+}
+function reset() {
+  clearTimeout(timer)
+  phase = 'ready'
+  open = speed = 0
+  wordsEl.classList.remove('show')
+  undoEl.classList.remove('show')
+  $('#hold').classList.remove('on')
+  doc.innerHTML = 'Hi,<br><br>The new build is ready. '
+  const r = document.createRange()
+  r.selectNodeContents(doc)
+  r.collapse(false)
+  getSelection().removeAllRanges()
+  getSelection().addRange(r)
+}
+function frame(now) {
+  const dt = Math.min(.04, (now - last) / 1000 || 0) * (slow ? .2 : 1)
+  last = now
+  T += dt
+  const view = body.dataset.view
+  if (view === 'dictate') overlay(dt); else fit($('#air'))
+  if (view === 'states') drawStates(dt)
+  if (view === 'first') drawLogo()
+  requestAnimationFrame(frame)
+}
+$$('#view button').forEach(b => b.onclick = () => show(b.dataset.v))
+$$('#app button').forEach(b => b.onclick = () => { body.dataset.app = b.dataset.v; marks() })
+$$('#lang button').forEach(b => b.onclick = () => { lang = b.dataset.v; reset(); marks() })
+$('#slow').onclick = () => { slow = !slow; marks() }
+$('#calm').onclick = () => { calm = !calm; marks() }
+$('#late').onclick = () => { late = !late; marks() }
+const hold = $('#hold')
+hold.onpointerdown = e => { e.preventDefault(); hold.setPointerCapture(e.pointerId); start() }
+hold.onpointerup = hold.onpointercancel = stop
+hold.onkeydown = e => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); start() } }
+hold.onkeyup = e => { if (e.key === ' ' || e.key === 'Enter') stop() }
+addEventListener('keydown', e => { if (e.key === 'Control' && !e.repeat) start() })
+addEventListener('keyup', e => { if (e.key === 'Control') stop() })
+addEventListener('blur', stop)
+reset()
+marks()
+requestAnimationFrame(t => { last = t; frame(t) })
+</script>
+</body>
+</html>

@@ -12,7 +12,7 @@ The riskiest parts, as plain as possible, on real devices.
   - Done when: A Blood test transcribes a known WAV file.
 - [x] **0.3** Script the download of the `en-ru-uk` pack and `silero_vad` from Hugging Face. Record a SHA-256 for each file and refuse a mismatch.
   - Done when: A corrupted file is rejected with a clear message.
-- [x] **0.4** Capture the microphone as 16 kHz mono float samples, and expose a level value for the blob.
+- [ ] **0.4** Capture the microphone as 16 kHz mono float samples, and expose a level value for the line.
   - Done when: A recorded clip plays back cleanly; the level follows speech.
 - [x] **0.5** Detect Fn down and up anywhere with an event tap. Ask for Accessibility permission.
   - Done when: Hold and release are reported while another app is in front.
@@ -37,8 +37,8 @@ Dictation that never loses a word.
   - Done when: Killing it mid-dictation shows a problem, and the next dictation works.
 - [ ] **1.3** Show live words: settled words in white, changing words dimmed. Run the full-context pass on release.
   - Done when: The final text replaces the live text without a flicker.
-- [ ] **1.4** Build the blob from `design/blob.json`: six states, springs, voice-driven swell and bars.
-  - Done when: Matches the Blob states screen; Reduce Motion shows still shapes.
+- [ ] **1.4** Build the line from `design/artery-line.json`: six states, a voice-driven swell, flowing cells and the rush to the cursor.
+  - Done when: Matches the line states screen at 60 frames a second; it never delays the text; Reduce Motion shows still cells.
 - [ ] **1.5** Build the insertion chain: Accessibility, then paste with the clipboard restored, then keep the text with a Copy button.
   - Done when: Refuses password fields; the clipboard is unchanged afterwards.
 - [ ] **1.6** Save the transcript to history before trying to insert it.
@@ -121,7 +121,7 @@ Chosen from what people actually ask for.
 
 ## Targets for Mac 1.0
 
-- **100 ms**: Fn press to visible blob
+- **100 ms**: Fn press to visible line
 - **300 ms**: release to inserted text, for 12 seconds of speech
 - **50 MB**: memory when idle, model unloaded
 - **0**: network requests you did not ask for
