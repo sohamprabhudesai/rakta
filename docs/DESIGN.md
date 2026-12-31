@@ -26,7 +26,8 @@ All dictations, names and counts in them are samples.
 
 - **The voice is the shape.** Each new level enters at the left and travels right, so the line shows the last two seconds of speech. Louder speech releases more cells.
 - **Let go, and it closes.** The line shrinks back to rest where it is. Nothing travels to the cursor: the words appearing are the answer.
-- **Never cover the text being written.** The line opens above or below the cursor when they would meet.
+- **Never cover the text being written.** The line and its box open above the cursor when they would meet it.
+- **Words hang below the line.** Settled words are white, words that may still change are dimmed. The box shows the newest two rows. A settled word keeps its place, and rows only move up.
 - **Cells obey the line.** They tumble where it is wide and pass in single file where it is thin.
 - **Motion never holds up the text.** Insert the text as soon as it is ready, even while the line is still moving.
 - **The skin keeps the line visible** over any background.
@@ -36,7 +37,7 @@ Draw the line as a triangle strip and each cell as two small triangle fans with 
 
 ## What Blood can draw
 
-Available: flat fills, two-colour gradients, borders, per-corner radius, one shadow per element, springs, scale and opacity, triangle meshes. The frosted effect works only on Mac. Not found in its style options: blur of arbitrary content, radial gradients, several shadows on one element.
+Available: flat fills, two-colour gradients, borders, per-corner radius, one shadow per element, springs, scale and opacity, triangle meshes. The frosted effect works only on Mac. Hindi and Odia, joined letters included, draw correctly in the system font. Anek works from font files with one fixed weight; the variable files open as Thin Condensed. Give each script its own Anek font, because a fallback font can be cut off at the bottom. Not found in Blood's style options: blur of arbitrary content, radial gradients, several shadows on one element.
 
 ## Logo
 

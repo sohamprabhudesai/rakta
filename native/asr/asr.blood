@@ -54,6 +54,8 @@ pub fn Asr.push(mut asr: Asr, samples: [f32]) needs { TinyAsr } fails { Failure 
     if TinyAsr.push(session, samples) is .Some(events) { asr.take(events)? }
 }
 
+pub fn Asr.update(mut asr: Asr) -> Option<Update> { asr.heard.update() }
+
 pub fn Asr.finish(mut asr: Asr) -> str needs { TinyAsr } fails { Failure } {
     let .Some(session) = asr.session else { return "" }
     if TinyAsr.finish(session) is .Some(events) { asr.take(events)? }

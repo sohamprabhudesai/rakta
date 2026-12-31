@@ -4,15 +4,16 @@ priv const POLL_NS: u64 = 8000000
 priv const PASTE_POLL_NS: u64 = 20000000
 
 @derive(Copy)
-pub enum Order { Start, Discard, Finish { released: u64 } }
+pub enum Order { Start { turn: u64 }, Discard, Finish { released: u64 } }
 
-pub enum Job { Start, Audio { samples: Vec<f32> }, Discard, Finish { released: u64 } }
+pub enum Job { Start { turn: u64 }, Audio { samples: Vec<f32> }, Discard, Finish { released: u64 } }
 
 pub enum News {
     Ready
     NoModel { reason: str }
     Failed { reason: str }
     Aim { at: Option<rakta.insert.Caret> }
+    Words { turn: u64, fresh: Vec<rakta.asr.Word>, changing: Vec<rakta.asr.Word> }
     Silent
     Lost { reason: str }
     Placed { speech_ms: u64, total_ms: u64, landed: bool }
@@ -39,13 +40,13 @@ pub fn listen(orders: std.sync.Channel<Order>, jobs: std.sync.Channel<Job>, news
         match orders.recv_timeout(wait) {
             .Err(.Timeout) => {}
             .Err(.Closed) => { break }
-            .Ok(.Start) => {
+            .Ok(.Start { turn }) => {
                 mic = rakta.mic.MicLib.start(mut err)
                 if mic is .None {
                     let _ = news.send(.Failed { reason: "The microphone did not start: ${reason(err)}" })
                     continue
                 }
-                let _ = jobs.send(.Start)
+                let _ = jobs.send(.Start { turn })
                 let _ = news.send(.Aim { at: rakta.insert.caret() })
             }
             .Ok(.Discard) => {
@@ -91,6 +92,7 @@ pub fn write_down(jobs: std.sync.Channel<Job>, news: std.sync.Channel<News>) nee
     let _ = news.send(.Ready)
     let inserter = rakta.core.Inserter.new()
     let sent: Option<Sent> = .None
+    let turn: u64 = 0
     while true {
         if sent is .Some(waiting) && waiting.paste.check(millis_since(waiting.at_ns)) is .Some(outcome) {
             let _ = news.send(.Settled { outcome })
@@ -100,14 +102,20 @@ pub fn write_down(jobs: std.sync.Channel<Job>, news: std.sync.Channel<News>) nee
         match jobs.recv_timeout(wait) {
             .Err(.Timeout) => {}
             .Err(.Closed) => { break }
-            .Ok(.Start) => try { asr.start("en", "")? } catch {
-                rakta.asr.Failure { reason } => { let _ = news.send(.Failed { reason: "Speech did not start: $reason" }) }
-            }
-            .Ok(.Audio { samples }) => try { asr.push(samples)? } catch {
-                rakta.asr.Failure { reason } => {
-                    asr.stop()
-                    let _ = news.send(.Failed { reason: "Speech recognition stopped: $reason" })
+            .Ok(.Start { turn: next }) => {
+                turn = next
+                try { asr.start("en", "")? } catch {
+                    rakta.asr.Failure { reason } => { let _ = news.send(.Failed { reason: "Speech did not start: $reason" }) }
                 }
+            }
+            .Ok(.Audio { samples }) => {
+                try { asr.push(samples)? } catch {
+                    rakta.asr.Failure { reason } => {
+                        asr.stop()
+                        let _ = news.send(.Failed { reason: "Speech recognition stopped: $reason" })
+                    }
+                }
+                if asr.update() is .Some(update) { let _ = news.send(.Words { turn, fresh: update.fresh, changing: update.changing }) }
             }
             .Ok(.Discard) => asr.stop()
             .Ok(.Finish { released }) => {

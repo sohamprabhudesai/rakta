@@ -2,6 +2,9 @@ namespace rakta.core
 
 pub const REST_WIDTH: f32 = 5.0
 pub const WALL: f32 = 1.6
+pub const PANEL_HEIGHT: f32 = 92.0
+pub const PANEL_OVERHANG: f32 = 14.0
+pub const PANEL_ABOVE: f32 = 2.0
 
 priv const REST_LENGTH: f32 = 46.0
 priv const OPEN_WIDTH: f32 = 10.0
@@ -12,7 +15,6 @@ priv const OPEN_FROM_BOTTOM: f32 = 104.0
 priv const DRIFT: f32 = 2.0
 priv const POINTS: u64 = 160
 priv const CLEAR_OF_TEXT: f32 = 48.0
-priv const LOWEST_OPEN: f32 = 30.0
 priv const LIFT_RATE: f32 = 16.0
 priv const SAMPLES: u64 = 110
 priv const SAMPLES_A_SECOND: f32 = 60.0
@@ -91,11 +93,22 @@ pub fn Line.step(mut line: Line, seconds: f32, pull: Pull, voice: f32, calm: boo
 pub fn Line.keep_clear(mut line: Line, caret: Option<Place>, room: Place) {
     line.lift_goal = OPEN_FROM_BOTTOM
     let .Some(at) = caret else { return }
-    if std.f32.abs(at.x - room.x / 2.0) > open_length(room.x) / 2.0 + CLEAR_OF_TEXT { return }
+    if std.f32.abs(at.x - room.x / 2.0) > open_length(room.x) / 2.0 + PANEL_OVERHANG + CLEAR_OF_TEXT { return }
     let up = room.y - at.y
-    if std.f32.abs(up - OPEN_FROM_BOTTOM) >= CLEAR_OF_TEXT { return }
-    line.lift_goal = if up - CLEAR_OF_TEXT >= LOWEST_OPEN { up - CLEAR_OF_TEXT } else { up + CLEAR_OF_TEXT }
+    if up < OPEN_FROM_BOTTOM + CLEAR_OF_TEXT { line.lift_goal = up + CLEAR_OF_TEXT + PANEL_HEIGHT - PANEL_ABOVE }
 }
+
+pub fn Line.panel(line: Line, room: Place, share: f32) -> Area {
+    let width = mix(REST_LENGTH, open_length(room.x), std.num.clamp(line.open, 0.0, 1.1))
+    Area { x: (room.x - width) / 2.0 - PANEL_OVERHANG, y: line.height(room.y) - PANEL_ABOVE, w: width + PANEL_OVERHANG * 2.0, h: PANEL_HEIGHT * share }
+}
+
+pub fn Line.panel_share(line: Line) -> f32 {
+    let below = line.lift_goal - mix(REST_FROM_BOTTOM, line.lift, line.open)
+    std.num.min(line.inside(), std.num.clamp(1.0 - below / PANEL_HEIGHT, 0.0, 1.0))
+}
+
+pub fn Line.inside(line: Line) -> f32 { std.num.clamp(line.open * 1.6 - 0.5, 0.0, 1.0) }
 
 pub fn Line.close(mut line: Line) {
     line.open = 0.0

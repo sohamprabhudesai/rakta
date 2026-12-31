@@ -16,3 +16,19 @@ test "replace swaps every settled word" {
     t.apply("[{\"type\":\"replace\",\"words\":[{\"text\":\"Hello\",\"start\":0,\"end\":1}]}]")?
     assert text_of(t.settled) == "Hello"
 }
+
+test "an update carries each settled word once and every changing word" {
+    let t = Transcript {}
+    assert t.update() is .None
+    t.apply("[{\"type\":\"commit\",\"words\":[{\"text\":\"Hello,\",\"start\":0.5,\"end\":0.9}]},{\"type\":\"partial\",\"open\":[{\"text\":\"wor\",\"start\":1,\"end\":1.2}],\"tail\":[]}]")?
+    let .Some(first) = t.update() else { assert false; return }
+    assert text_of(first.fresh) == "Hello,"
+    assert text_of(first.changing) == "wor"
+    assert t.update() is .None
+    t.apply("[{\"type\":\"partial\",\"open\":[],\"tail\":[{\"text\":\"world\",\"start\":1,\"end\":1.4}]}]")?
+    let .Some(second) = t.update() else { assert false; return }
+    assert second.fresh.is_empty()
+    assert text_of(second.changing) == "world"
+    t.apply("[{\"type\":\"replace\",\"words\":[{\"text\":\"Hello\",\"start\":0,\"end\":1}]}]")?
+    assert t.update() is .None
+}
