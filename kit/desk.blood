@@ -1,8 +1,15 @@
 namespace rakta.kit
 
 priv const COPIED_MS: i64 = 1500
+priv const UNDO_MS: i64 = 6000
 
-pub enum DeskMsg { Go { page: Page }, Home { act: HomeAct }, Uncopy { id: u64 }, Opened, Closed }
+pub enum DeskMsg { Go { page: Page }, Home { act: HomeAct }, Uncopy { id: u64 }, Erase { id: u64, turn: u64 }, Opened, Closed }
+
+@derive(Eq, Show)
+pub enum Change { Erase { id: u64 }, Fix { id: u64, heard: str, written: str } }
+
+@derive(Copy)
+priv struct Binned { id: u64, turn: u64 }
 
 pub struct Desk {
     pub shown: bool
@@ -11,10 +18,14 @@ pub struct Desk {
     pub journal: Journal
     priv diary: rakta.core.Diary
     priv copy: Option<str>
+    priv changes: Vec<Change>
+    priv bin: Vec<Binned>
+    priv turns: u64
+    priv saving: bool
 }
 
 pub fn Desk.new() -> Desk {
-    Desk { shown: false, page: .Home, opening: rakta.core.Opening.new(), journal: Journal {}, diary: rakta.core.Diary.new(), copy: .None }
+    Desk { shown: false, page: .Home, opening: rakta.core.Opening.new(), journal: Journal {}, diary: rakta.core.Diary.new(), copy: .None, changes: [], bin: [], turns: 0, saving: false }
 }
 
 pub fn Desk.open(mut desk: Desk, calm: bool) {
@@ -22,7 +33,14 @@ pub fn Desk.open(mut desk: Desk, calm: bool) {
     desk.opening.opened(calm)
 }
 
-pub fn Desk.close(mut desk: Desk) { desk.shown = false }
+pub fn Desk.close(mut desk: Desk) {
+    desk.shown = false
+    desk.journal.mend = .None
+    desk.saving = false
+    for old in desk.bin { desk.changes.push(.Erase { id: old.id }) }
+    desk.bin.clear()
+    desk.refresh()
+}
 
 pub fn Desk.look(mut desk: Desk, today: i64, now_ms: u64) -> bool {
     let changed = desk.diary.look(today, now_ms)
@@ -45,6 +63,27 @@ pub fn Desk.drop(mut desk: Desk, id: u64) {
     desk.refresh()
 }
 
+pub fn Desk.not_erased(mut desk: Desk, id: u64) {
+    desk.diary.unbin(id)
+    desk.refresh()
+    desk.warn("That dictation could not be deleted.")
+}
+
+pub fn Desk.fixed(mut desk: Desk, move line: rakta.core.DiaryLine, remembered: bool) {
+    if desk.journal.mend is .Some(mend) && mend.id == line.id { desk.stop_mending() }
+    desk.put(move line)
+    if !remembered { desk.warn("The word is fixed here, but Rakta could not remember it for next time.") }
+}
+
+pub fn Desk.not_fixed(mut desk: Desk) {
+    desk.saving = false
+    desk.warn("That change could not be saved.")
+}
+
+pub fn Desk.text_of(desk: Desk, id: u64) -> Option<str> { desk.diary.text_of(id) }
+
+pub fn Desk.take_changes(mut desk: Desk) -> Vec<Change> { std.mem.replace(mut desk.changes, []) }
+
 pub fn Desk.warn(mut desk: Desk, text: str) { desk.journal.trouble = text.clone() }
 
 pub fn Desk.choose(mut desk: Desk, id: u64) { desk.journal.chosen = .Some(id) }
@@ -56,6 +95,11 @@ pub fn Desk.on<Msg>(mut desk: Desk, move msg: DeskMsg, mut cmds: ui.Cmds<Msg>, w
         .Go { page } => desk.page = page
         .Opened => cmds.focus(ui.key("all").child(OPENING_KEYS))
         .Closed => desk.close()
+        .Erase { id, turn } => if desk.bin.any(|old| old.id == id && old.turn == turn) {
+            desk.bin.retain { old => old.id != id }
+            desk.changes.push(.Erase { id })
+            desk.refresh()
+        }
         .Uncopy { id } => if desk.journal.copied == .Some(id) { desk.journal.copied = .None }
         .Home { act } => match move act {
             .Search { text } => {
@@ -72,7 +116,38 @@ pub fn Desk.on<Msg>(mut desk: Desk, move msg: DeskMsg, mut cmds: ui.Cmds<Msg>, w
                 desk.diary.show_more()
                 desk.refresh()
             }
-            .Fix { .. } | .Delete { .. } => {}
+            .Unsent => {
+                desk.diary.only_unsent(!desk.diary.alone())
+                desk.refresh()
+            }
+            .Delete { id } => {
+                desk.turns += 1
+                desk.journal.trouble = ""
+                desk.diary.bin(id)
+                desk.bin.push(Binned { id, turn: desk.turns })
+                desk.refresh()
+                cmds.after(std.time.millis(UNDO_MS), wrap(.Erase { id, turn: desk.turns }))
+            }
+            .Restore { id } => if desk.bin.any(|old| old.id == id) {
+                desk.bin.retain { old => old.id != id }
+                desk.diary.unbin(id)
+                desk.refresh()
+            }
+            .Fix { id } => if desk.diary.text_of(id) is .Some(text) {
+                desk.stop_mending()
+                desk.journal.mend = .Some(rakta.core.Mend.new(id, text))
+            }
+            .Pick { at } => {
+                desk.change_mend({ mut mend => mend.pick(at) })
+                if desk.journal.mend is .Some(mend) && !mend.heard().is_empty() { cmds.focus(right_field(mend.id)) }
+            }
+            .Write { text } => desk.change_mend({ mut mend => mend.write(text) })
+            .SaveFix => if desk.journal.mend is .Some(mend) && mend.ready() && !desk.saving {
+                desk.changes.push(.Fix { id: mend.id, heard: mend.heard(), written: mend.written.trim() })
+                desk.saving = true
+                desk.journal.trouble = ""
+            }
+            .CancelFix => desk.stop_mending()
         }
     }
 }
@@ -86,12 +161,30 @@ pub fn Desk.draw<Msg: std.Storable>(desk: Desk, mut v: ui.View<Msg>, lead: f32, 
     }
 }
 
+priv fn right_field(id: u64) -> ui.Id {
+    ui.key("all").child("window").child("page").child("column").child("home").child("entry$id").child("mend").child("right").child("field")
+}
+
+priv fn Desk.change_mend(mut desk: Desk, change: |mut rakta.core.Mend| -> ()) {
+    let .Some(mend) = std.mem.replace(mut desk.journal.mend, .None) else { return }
+    change(mut mend)
+    desk.journal.mend = .Some(mend)
+}
+
+priv fn Desk.stop_mending(mut desk: Desk) {
+    desk.journal.mend = .None
+    desk.saving = false
+}
+
 priv fn Desk.refresh(mut desk: Desk) {
+    desk.journal.unsent = desk.diary.unsent()
+    desk.journal.alone = desk.diary.alone()
+    desk.journal.undo = if desk.bin.is_empty() { .None } else { .Some(desk.bin[desk.bin.len() - 1].id) }
     desk.journal.search = desk.diary.search.clone()
     desk.journal.ready = desk.diary.ready
     desk.journal.more = desk.diary.more()
     desk.journal.days = [
-        JournalDay { title: day.title.clone(), note: day.note.clone(), entries: [JournalEntry.new(line.id, line.place, line.text) for line in day.lines] }
+        JournalDay { title: day.title.clone(), note: day.note.clone(), entries: [JournalEntry { binned: line.binned, settled: line.settled, ..JournalEntry.new(line.id, line.place, line.text) } for line in day.lines] }
         for day in desk.diary.days()
     ]
 }

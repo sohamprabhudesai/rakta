@@ -103,6 +103,30 @@ priv fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
     }
 }
 
+priv fn make(mut s: State, change: rakta.kit.Change) {
+    match change {
+        .Erase { id } => s.desk.drop(id)
+        .Fix { id, heard, written } => {
+            let text = s.desk.text_of(id) ?? ""
+            s.desk.fixed(line(id, TODAY, 972, "Slack", text.replace(heard, written), .Inserted), true)
+        }
+    }
+}
+
+priv fn show(mut s: State, name: str) {
+    let cmds = ui.Cmds.new<Msg>()
+    let acts: Vec<rakta.kit.HomeAct> = if name == "bin" {
+        [.Delete { id: NOW_MS - 1 }]
+    } else if name == "choose" {
+        [.Fix { id: NOW_MS }]
+    } else if name == "fix" {
+        [.Fix { id: NOW_MS }, .Pick { at: 14 }, .Write { text: "mock-up" }]
+    } else {
+        [.Unsent]
+    }
+    for act in acts { on(mut s, .Desk { act: .Home { act: act.clone() } }, mut cmds) }
+}
+
 priv fn page_named(name: str) -> rakta.kit.Page {
     if name == "words" { .Words } else if name == "models" { .Models } else if name == "settings" { .Settings } else { .Home }
 }
@@ -114,6 +138,7 @@ priv fn start() -> u8 needs { std.sys.Env, std.sys.Stdio, ui.WindowHost, rakta.s
     let many = if std.sys.Env.var("RAKTA_MADE_UP") is .Some(text) { std.num.parse_u64(text) catch { std.Malformed { .. } | std.Overflow { .. } => 0 } } else { 0 }
     let s = sample(if picture is .Some(_) { 0.0 } else { rakta.kit.TRAFFIC_LIGHTS }, many)
     if std.sys.Env.var("RAKTA_PAGE") is .Some(name) { s.desk.page = page_named(name) }
+    if std.sys.Env.var("RAKTA_SHOW") is .Some(name) { show(mut s, name) }
     let r = if picture is .Some(_) { ui.app.Runner.open_headless<ui.app.Main, Msg>() } else { ui.app.Runner.open<ui.app.Main, Msg>() }
     defer r.close()
     let fonts = ui.app.FontSet.new()
@@ -146,6 +171,7 @@ priv fn start() -> u8 needs { std.sys.Env, std.sys.Stdio, ui.WindowHost, rakta.s
         { _w, s, mut v => draw(s, mut v) },
         on,
     ) {
+        for change in s.desk.take_changes() { make(mut s, change) }
         if s.desk.take_copy() is .Some(text) { let _ = r.with_window(ui.app.MAIN) { mut w => let _ = w.clipboard_write(text) } }
         if r.has_open_error(ui.app.MAIN) { return 2 }
         frames += 1

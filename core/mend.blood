@@ -1,0 +1,66 @@
+namespace rakta.core
+
+pub struct Mend {
+    pub id: u64
+    pub words: Vec<str>
+    pub written: str
+    priv first: u64
+    priv end: u64
+    priv typed: bool
+}
+
+pub fn Mend.new(id: u64, text: str) -> Mend {
+    Mend { id, words: [word.clone() for word in std.text.split_whitespace(text)], written: "", first: 0, end: 0, typed: false }
+}
+
+pub fn Mend.pick(mut mend: Mend, at: u64) {
+    let several = mend.end - mend.first > 1
+    if mend.picked(at) && !several {
+        mend.end = mend.first
+    } else if mend.end > mend.first && at + 1 == mend.first {
+        mend.first = at
+    } else if mend.end > mend.first && at == mend.end {
+        mend.end = at + 1
+    } else {
+        mend.first = at
+        mend.end = at + 1
+    }
+    if !mend.typed { mend.written = mend.heard() }
+}
+
+pub fn Mend.picked(mend: Mend, at: u64) -> bool { at >= mend.first && at < mend.end }
+
+pub fn Mend.write(mut mend: Mend, text: str) {
+    mend.written = text.clone()
+    mend.typed = true
+}
+
+pub fn Mend.heard(mend: Mend) -> str { bare_part(std.text.join([word.clone() for word in mend.words[mend.first..mend.end]], " ")) }
+
+pub fn Mend.ready(mend: Mend) -> bool {
+    let heard = mend.heard()
+    let words = Words {}
+    !heard.is_empty() && mend.written.trim() != heard && words.correct(heard, mend.written)
+}
+
+priv fn bare_part(text: str) -> str {
+    let tokens = tokens_of(text)
+    if tokens.is_empty() { return "" }
+    text[tokens[0].start..tokens[tokens.len() - 1].end].clone()
+}
+
+pub fn rows_of(widths: [f32], room: f32) -> Vec<(u64, u64)> {
+    let rows: Vec<(u64, u64)> = []
+    let start: u64 = 0
+    let taken: f32 = 0.0
+    for i in 0..widths.len() {
+        if i > start && taken + widths[i] > room {
+            rows.push((start, i))
+            start = i
+            taken = 0.0
+        }
+        taken += widths[i]
+    }
+    if start < widths.len() { rows.push((start, widths.len())) }
+    rows
+}

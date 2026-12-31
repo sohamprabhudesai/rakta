@@ -6,11 +6,17 @@ priv const ENTRY_BELOW: f32 = 30.0
 priv const ACT_GAP: f32 = 4.0
 priv const SAY_GAP: f32 = 4.0
 priv const SAY_PITCH: f32 = 35.5
+priv const WORD_SIDE: f32 = 4.0
+priv const MEND_GAP: f32 = 14.0
+priv const RIGHT_GAP: f32 = 8.0
+priv const UNSENT_BELOW: f32 = 26.0
 
 pub struct JournalEntry {
     pub id: u64
     pub place: str
     pub text: str
+    pub binned: bool = false
+    pub settled: bool = true
     priv print: rakta.core.Print
 }
 
@@ -20,14 +26,30 @@ pub struct Journal {
     pub days: Vec<JournalDay> = []
     pub ready: bool = false
     pub more: bool = false
-    pub changes: bool = false
+    pub unsent: u64 = 0
+    pub alone: bool = false
+    pub mend: Option<rakta.core.Mend> = .None
+    pub undo: Option<u64> = .None
     pub search: str = ""
     pub chosen: Option<u64> = .None
     pub copied: Option<u64> = .None
     pub trouble: str = ""
 }
 
-pub enum HomeAct { Search { text: str }, Choose { id: u64 }, Copy { id: u64 }, Fix { id: u64 }, Delete { id: u64 }, More }
+pub enum HomeAct {
+    Search { text: str }
+    Choose { id: u64 }
+    Copy { id: u64 }
+    Fix { id: u64 }
+    Pick { at: u64 }
+    Write { text: str }
+    SaveFix
+    CancelFix
+    Delete { id: u64 }
+    Restore { id: u64 }
+    Unsent
+    More
+}
 
 pub fn JournalEntry.new(id: u64, place: str, text: str) -> JournalEntry {
     JournalEntry { id, place: place.clone(), text: text.clone(), print: rakta.core.Print.new(id) }
@@ -48,6 +70,12 @@ pub fn draw_home<Msg: std.Storable>(mut v: ui.View<Msg>, journal: Journal, send:
             text_input(mut v, "search", SEARCH, journal.search, SEARCH_WIDTH, { move text => send(.Search { text: move text }) })
         }
         if !journal.trouble.is_empty() { write(mut v, "trouble", journal.trouble, BODY_PT, .Regular, RED_SOFT_TEXT, SAY_PITCH) }
+        if journal.undo is .Some(id) { v.key(.Char { ch: 'z' }, ui.Mods { cmd: true }, send(.Restore { id })) }
+        if journal.alone || journal.unsent > 0 {
+            v.row("unsent", ui.Box { pad: ui.Insets { bottom: UNSENT_BELOW } }) { mut v =>
+                plain_button(mut v, "button", if journal.alone { "Show everything" } else { "Show ${journal.unsent} not inserted" }, send(.Unsent))
+            }
+        }
         if journal.ready && journal.days.is_empty() {
             if journal.search.trim().is_empty() {
                 write(mut v, "empty", "Hold Fn in any app and speak. What you say is kept here.", READING_PT, .Regular, MUTED, SAY_PITCH)
@@ -65,6 +93,13 @@ pub fn draw_home<Msg: std.Storable>(mut v: ui.View<Msg>, journal: Journal, send:
 
 priv fn draw_entry<Msg>(mut v: ui.View<Msg>, entry: JournalEntry, journal: Journal, send: |move HomeAct| -> Msg) {
     let key = "entry${entry.id}"
+    if entry.binned {
+        v.row(key, ui.Box { pad: ui.Insets { bottom: ENTRY_BELOW }, gap: ACT_GAP, align: .Center }) { mut v =>
+            write(mut v, "gone", "Deleted", LABEL_PT, .Regular, MUTED, 21.75)
+            quiet_button(mut v, "undo", "Undo", send(.Restore { id: entry.id }))
+        }
+        return
+    }
     let shown = v.hover_within(v.scope_id().child(key)) || journal.chosen == .Some(entry.id)
     let clear = v.style(ui.Style { bg: .Some(ui.Color.clear()), hover_bg: .Some(ui.Color.clear()), pressed_bg: .Some(ui.Color.clear()), radius: CONTROL_RADIUS })
     v.col(key, ui.Box { pad: ui.Insets { bottom: ENTRY_BELOW }, gap: SAY_GAP, style: clear }) { mut v =>
@@ -74,18 +109,66 @@ priv fn draw_entry<Msg>(mut v: ui.View<Msg>, entry: JournalEntry, journal: Journ
             v.decorative()
             draw_print(mut v, entry.print, column_width(v.width()) / rakta.core.PRINT_WIDTH)
         }
+        if journal.mend is .Some(mend) && mend.id == entry.id {
+            draw_mend(mut v, mend, send)
+            return
+        }
         write(mut v, "say", rakta.core.keep_together(entry.text), READING_PT, .Regular, TEXT, SAY_PITCH)
         v.row("foot", ui.Box { h: .Fixed { pt: CONTROL_HEIGHT }, align: .Center, justify: .SpaceBetween }) { mut v =>
             write(mut v, "place", entry.place, LABEL_PT, .Regular, MUTED, 21.75)
             if shown {
                 v.row("acts", ui.Box { w: .Hug, gap: ACT_GAP, style: v.style(ui.Style { fade_enter: true }) }) { mut v =>
                     quiet_button(mut v, "copy", if journal.copied == .Some(entry.id) { "Copied" } else { "Copy text" }, send(.Copy { id: entry.id }))
-                    if journal.changes {
+                    if entry.settled {
                         quiet_button(mut v, "fix", "Fix a word", send(.Fix { id: entry.id }))
                         delete_button(mut v, "delete", "Delete this dictation", send(.Delete { id: entry.id }))
                     }
                 }
             }
         }
+    }
+}
+
+priv fn draw_mend<Msg>(mut v: ui.View<Msg>, mend: rakta.core.Mend, send: |move HomeAct| -> Msg) {
+    v.key(.Escape, ui.Mods {}, send(.CancelFix))
+    v.col("mend", ui.Box { gap: MEND_GAP }) { mut v =>
+        let widths = [v.measure_text(word, lettering(word, READING_PT, .Regular)) + WORD_SIDE * 2.0 for word in mend.words]
+        let rows = rakta.core.rows_of(widths, column_width(v.width()))
+        v.col("words", ui.Box {}) { mut v =>
+            for i in 0..rows.len() {
+                let (start, end) = rows[i]
+                v.row("row$i", ui.Box {}) { mut v =>
+                    for at in start..end { mend_word(mut v, at, mend.words[at], mend.picked(at), send(.Pick { at })) }
+                }
+            }
+        }
+        if mend.heard().is_empty() {
+            v.row("ask", ui.Box { h: .Fixed { pt: CONTROL_HEIGHT }, align: .Center, justify: .SpaceBetween }) { mut v =>
+                write(mut v, "how", "Choose the word that is wrong.", LABEL_PT, .Regular, MUTED, 21.75)
+                quiet_button(mut v, "cancel", "Cancel", send(.CancelFix))
+            }
+        } else {
+            v.row("right", ui.Box { gap: RIGHT_GAP, align: .Center }) { mut v =>
+                text_input(mut v, "field", "Type the right word", mend.written, SEARCH_WIDTH, { move text => send(.Write { text: move text }) })
+                v.on_key(.Enter, ui.Mods {}, send(.SaveFix))
+                main_button(mut v, "save", "Save", send(.SaveFix))
+                quiet_button(mut v, "cancel", "Cancel", send(.CancelFix))
+            }
+        }
+    }
+}
+
+priv fn mend_word<Msg>(mut v: ui.View<Msg>, at: u64, word: str, picked: bool, move msg: Msg) {
+    let style = ui.Style {
+        bg: .Some(if picked { paint(SELECTED) } else { ui.Color.clear() })
+        hover_bg: .Some(paint(if picked { SELECTED } else { RAISED }))
+        pressed_bg: .Some(paint(LINE))
+        radius: KEY_RADIUS
+    }
+    v.row("word$at", ui.Box { w: .Hug, h: .Fixed { pt: CONTROL_HEIGHT }, align: .Center, pad: ui.Insets { left: WORD_SIDE, right: WORD_SIDE }, style: v.style(style) }) { mut v =>
+        v.on_click(move msg)
+        v.describe(if picked { ui.SELECTABLE | ui.SELECTED } else { ui.SELECTABLE }, word)
+        write(mut v, "text", word, READING_PT, .Regular, if picked { SELECTED_TEXT } else { TEXT }, SAY_PITCH)
+        v.decorative()
     }
 }

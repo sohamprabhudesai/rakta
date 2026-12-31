@@ -34,6 +34,7 @@ priv fn react(mut s: Opened, move msg: Did, move cmds: ui.Cmds<Did>) -> ui.Cmds<
             .Fix { id } => s.fixed = .Some(id)
             .Delete { id } => s.deleted = .Some(id)
             .More => s.pressed += 1
+            _ => {}
         }
     }
     move cmds
@@ -44,7 +45,6 @@ priv fn sample(count: u64) -> Opened {
         journal: Journal {
             days: if count == 0 { [] } else { [JournalDay { title: "Today", note: "1,284 words", entries: [JournalEntry.new(i + 10, "Notes, 2:40 pm", "Sample sentence number $i.") for i in 0..count] }] }
             ready: true
-            changes: true
         }
     }
 }

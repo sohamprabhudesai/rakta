@@ -71,6 +71,12 @@ The first time the main window opens after Rakta starts, the logo draws itself a
 
 Home is already there underneath. Any click or key ends the opening at once and still does its job in Home. Opening the window again, or Reduce Motion, goes straight to Home.
 
+## Changing what was said
+
+- **Delete** replaces the entry with "Deleted" and Undo for six seconds. ⌘Z does the same as Undo. There is no question to answer first.
+- **Fix a word** turns the words of the entry into buttons. Choose a word, or neighbouring words, type the right one and press Enter or Save. Escape leaves everything as it was.
+- **Words that never reached an app** say "not inserted". When there are any, a button under the heading shows only those.
+
 ## See the main window
 
 `tools/window` shows the main window with made-up dictations. It does not listen to Fn or read your history.
@@ -78,5 +84,7 @@ Home is already there underneath. Any click or key ends the opening at once and 
 ```sh
 blood build rakta.window.main -o build/window && build/window
 ```
+
+`RAKTA_SHOW=bin`, `choose`, `fix` or `unsent` opens it with that part showing, and `RAKTA_PICTURE=file.png` saves a picture instead of opening a window.
 
 Set `RAKTA_MADE_UP=10000` for a long made-up history, `RAKTA_PICTURE=home.png` to save a picture instead of opening a window, and `RAKTA_PAGE=words` to start on another page. `RAKTA_OPENING_MS=650` with `RAKTA_PICTURE` saves that moment of the opening.

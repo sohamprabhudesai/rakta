@@ -143,7 +143,7 @@ priv fn start() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.St
 }
 
 priv fn open_up(root: str, args: [str]) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks, ui.WindowHost, rakta.keys.KeysLib, rakta.mic.MicLib, rakta.asr.TinyAsr, rakta.insert.InsertLib, rakta.core.Desktop, rakta.screen.ScreenLib, rakta.menu.MenuLib } fails { std.sys.IoError } {
-    let asks: std.sync.Channel<()> = std.sync.Channel.unbounded()
+    let asks: std.sync.Channel<Errand> = std.sync.Channel.unbounded()
     let answers: std.sync.Channel<Shelved> = std.sync.Channel.unbounded()
     let code: Result<u8, std.sys.IoError> = .Ok(1)
     scope {
@@ -157,7 +157,7 @@ priv fn open_up(root: str, args: [str]) -> u8 needs { std.sys.Clock, std.sys.Env
     code?
 }
 
-priv fn live(root: str, args: [str], asks: std.sync.Channel<()>, answers: std.sync.Channel<Shelved>) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks, ui.WindowHost, rakta.keys.KeysLib, rakta.mic.MicLib, rakta.asr.TinyAsr, rakta.insert.InsertLib, rakta.core.Desktop, rakta.screen.ScreenLib, rakta.menu.MenuLib } fails { std.sys.IoError } {
+priv fn live(root: str, args: [str], asks: std.sync.Channel<Errand>, answers: std.sync.Channel<Shelved>) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks, ui.WindowHost, rakta.keys.KeysLib, rakta.mic.MicLib, rakta.asr.TinyAsr, rakta.insert.InsertLib, rakta.core.Desktop, rakta.screen.ScreenLib, rakta.menu.MenuLib } fails { std.sys.IoError } {
     let program = program_path()
     let warning = settings_problem(root)
     let .Some(settings) = settings_to_use(root, args) else { return 1 }
@@ -187,7 +187,7 @@ priv fn live(root: str, args: [str], asks: std.sync.Channel<()>, answers: std.sy
     0
 }
 
-priv fn session(mut r: ui.app.Runner<Win, Msg>, mut s: State, asks: std.sync.Channel<()>, answers: std.sync.Channel<Shelved>, keys: rakta.keys.KeysHandle, root: str, folders: [str]) -> End needs { std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks, ui.WindowHost, rakta.keys.KeysLib, rakta.mic.MicLib, rakta.asr.TinyAsr, rakta.insert.InsertLib, rakta.core.Desktop, rakta.screen.ScreenLib, rakta.menu.MenuLib } fails { std.sys.IoError } {
+priv fn session(mut r: ui.app.Runner<Win, Msg>, mut s: State, asks: std.sync.Channel<Errand>, answers: std.sync.Channel<Shelved>, keys: rakta.keys.KeysHandle, root: str, folders: [str]) -> End needs { std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks, ui.WindowHost, rakta.keys.KeysLib, rakta.mic.MicLib, rakta.asr.TinyAsr, rakta.insert.InsertLib, rakta.core.Desktop, rakta.screen.ScreenLib, rakta.menu.MenuLib } fails { std.sys.IoError } {
     s.waiting = false
     s.reload = false
     s.now = .Ready
@@ -243,7 +243,7 @@ priv fn show_state(mut r: ui.app.Runner<Win, Msg>, mut s: State, state: rakta.co
     }
 }
 
-priv fn turn(mut r: ui.app.Runner<Win, Msg>, mut s: State, asks: std.sync.Channel<()>, answers: std.sync.Channel<Shelved>) -> bool needs { rakta.menu.MenuLib, rakta.screen.ScreenLib, std.sys.Clock, ui.WindowHost } {
+priv fn turn(mut r: ui.app.Runner<Win, Msg>, mut s: State, asks: std.sync.Channel<Errand>, answers: std.sync.Channel<Shelved>) -> bool needs { rakta.menu.MenuLib, rakta.screen.ScreenLib, std.sys.Clock, ui.WindowHost } {
     r.set_idle_wait_ms(if s.waiting { 250 } else { 15 })
     let running = r.next(
         mut s,
@@ -265,11 +265,12 @@ priv fn turn(mut r: ui.app.Runner<Win, Msg>, mut s: State, asks: std.sync.Channe
         },
         on,
     )
+    if !running { s.desk.close() }
     tend_window(mut r, mut s, asks, answers)
     running
 }
 
-priv fn run(mut r: ui.app.Runner<Win, Msg>, mut s: State, asks: std.sync.Channel<()>, answers: std.sync.Channel<Shelved>, root: str, events: std.sync.Channel<rakta.dictate.Heard>, news: std.sync.Channel<rakta.dictate.News>, level: std.sync.Atomic<u32>) -> End needs { rakta.screen.ScreenLib, rakta.menu.MenuLib, ui.WindowHost, std.sys.Clock, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+priv fn run(mut r: ui.app.Runner<Win, Msg>, mut s: State, asks: std.sync.Channel<Errand>, answers: std.sync.Channel<Shelved>, root: str, events: std.sync.Channel<rakta.dictate.Heard>, news: std.sync.Channel<rakta.dictate.News>, level: std.sync.Atomic<u32>) -> End needs { rakta.screen.ScreenLib, rakta.menu.MenuLib, ui.WindowHost, std.sys.Clock, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
     let last = std.perf.now_ns()
     let was_moving = true
     let running = true
