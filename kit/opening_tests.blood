@@ -2,6 +2,7 @@ namespace rakta.kit
 
 priv struct Start { opening: rakta.core.Opening, page: Page = .Home, pressed: u64 = 0 }
 
+@derive(Copy)
 priv enum Heard { Go { page: Page }, Pressed }
 
 priv fn show_start(s: Start, mut v: ui.View<Heard>) {
