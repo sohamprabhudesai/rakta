@@ -1,0 +1,7 @@
+namespace rakta.keys.demo
+
+test "times are shown in seconds to the millisecond" {
+    assert seconds(0) == "0.000 s"
+    assert seconds(42999999) == "0.042 s"
+    assert seconds(1207000000) == "1.207 s"
+}

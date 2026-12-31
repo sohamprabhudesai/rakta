@@ -1,0 +1,14 @@
+Package {
+    name: "rakta.keys"
+    version: "0.0.0"
+    entry: "rakta.keys.demo.main"
+    caps: [.Stdio]
+    ffi: Ffi {
+        symbols: ["rk_keys_*"]
+        macos: Link {
+            c_sources: ["rk_keys.c"]
+            c_flags: ["-std=c17", "-Wall", "-Wextra", "-Werror", "-O2"]
+            frameworks: ["ApplicationServices"]
+        }
+    }
+}
