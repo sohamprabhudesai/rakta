@@ -1,0 +1,73 @@
+{
+  "about": "The artery line. Lengths in points, times in seconds unless named. design/source/Artery.html is the working prototype; port the maths, do not ship the file.",
+  "colors": {
+    "wall": "#E3203C",
+    "plasma": "#5E0A18",
+    "cell": "#F2354E",
+    "cell_rim": "#FF97A1",
+    "cell_centre": "#A30D25",
+    "skin": "#150D0F",
+    "capsule_line": "#54343A"
+  },
+  "line": {
+    "rest_length": 46,
+    "rest_width": 5,
+    "open_length": "70% of the screen width, 560 at most",
+    "open_width": 10,
+    "voice_adds_width": 26,
+    "skin_outset": 3,
+    "wall_width": 1.6,
+    "rest_from_bottom": 34,
+    "open_from_bottom": 104,
+    "drift": 2,
+    "points": 160
+  },
+  "capsule": {
+    "height": 92,
+    "radius": 14,
+    "overhang": 14,
+    "words_below_line": 29
+  },
+  "opening_spring": {
+    "stiffness": 420,
+    "damping": 36
+  },
+  "voice": {
+    "level": "0 to 1, from -52 dBFS to -6 dBFS",
+    "smoothing_per_second": 30,
+    "samples": 110,
+    "samples_per_second": 60,
+    "crossing_seconds": 1.82
+  },
+  "cells": {
+    "per_second_quiet": 1.5,
+    "per_second_added_by_voice": 34,
+    "radius": [
+      6.6,
+      8.4
+    ],
+    "spin_radians_per_second": [
+      -5,
+      5
+    ],
+    "narrow": "Where the line is thin, cells turn along it, stretch by 1.4 and pass in single file."
+  },
+  "release": {
+    "flight_ms": 200,
+    "tail_starts_at": 0.35,
+    "capsule_fade_ms": 90,
+    "cells": 17,
+    "bulge_width": 15,
+    "rule": "Start on release. Insert the text the moment it is ready, never later. If the text is late, keep the line joined to the cursor and stream cells until it lands.",
+    "no_cursor_position": "Aim at the middle of the text field. If that is unknown too, fade the line where it is."
+  },
+  "problem": {
+    "block_at": 0.56,
+    "cells_pile_up": "behind the block"
+  },
+  "timing_ms": {
+    "tap_to_lock": 350,
+    "undo": 4000
+  },
+  "reduce_motion": "No spring, drift, flight or flowing cells. The line opens at once, its whole width follows the voice, and the cells stay still."
+}
