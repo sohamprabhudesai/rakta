@@ -135,10 +135,7 @@ pub fn write_down(root: str, folders: [str], settings: rakta.core.Settings, jobs
             .Err(.Closed) => { break }
             .Ok(.Start { id }) => {
                 learn(root, mut writer, mut warned, news)
-                writer.begin()
-                let favoured = writer.favoured()
-                let started = (try asr.start(pack.language(), favoured)).is_ok()
-                recording = Recording { id: .Some(id), samples: [], whole: started, favoured }
+                recording = begin(mut asr, mut writer, pack.language(), id)
             }
             .Ok(.Audio { samples }) => {
                 let .Some(id) = recording.id else { continue }
@@ -217,6 +214,13 @@ priv fn parts_of(words: [rakta.asr.Word]) -> Vec<rakta.core.Part> { [rakta.core.
 priv fn words_from(parts: [rakta.core.Part]) -> Vec<rakta.asr.Word> { [rakta.asr.Word { text: p.text.clone(), start: p.start, end: p.end, join: p.join } for p in parts] }
 
 priv fn no_recording() -> Recording { Recording { id: .None, samples: [], whole: false } }
+
+priv fn begin(mut asr: rakta.asr.Asr, mut writer: rakta.core.Writer, language: str, id: u64) -> Recording needs { rakta.asr.TinyAsr } {
+    writer.begin()
+    let favoured = writer.favoured()
+    let started = (try asr.start(language, favoured)).is_ok()
+    Recording { id: .Some(id), samples: [], whole: started, favoured }
+}
 
 priv fn words_of(mut asr: rakta.asr.Asr, language: str, recording: Recording) -> str needs { rakta.asr.TinyAsr } fails { rakta.asr.Failure } {
     if recording.whole && (try asr.finish()) is .Ok(text) { return text.clone() }

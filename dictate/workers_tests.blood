@@ -240,21 +240,22 @@ test "a dictation favours the words on disk, and so does hearing it again" {
         let tmp = std.r#test.TempDir.with_prefix("rakta-favoured")?
         defer tmp.close() ?? ()
         assert rakta.store.correct_word(tmp.path(), "Americans", "अमेरिकन्स", false)?
-        let samples = clip()?
-        let jobs: std.sync.Channel<Job> = std.sync.Channel.unbounded()
-        defer jobs.release()
-        let events: std.sync.Channel<Heard> = std.sync.Channel.unbounded()
-        defer events.release()
         let news: std.sync.Channel<News> = std.sync.Channel.unbounded()
         defer news.release()
-        speak(jobs, 1, samples)
-        let _ = jobs.send(.Finish { id: 1, released: std.perf.now_ns() })
-        let _ = jobs.send(.Save { id: 1 })
-        jobs.close()
-        provide { Fake(fresh_seen("")) } { write_down(tmp.path(), ["models"], rakta.core.Settings { pack: .Hindi }, jobs, events, news) }
-        assert rakta.store.Store.open(tmp.path())?.load()?.entries[0].text.contains("fellow अमेरिकन्स")
+        let writer = rakta.core.Writer.new(rakta.core.Settings { pack: .Hindi })
+        let warned = false
+        learn(tmp.path(), mut writer, mut warned, news)
         let asr = rakta.asr.Asr.load("models/hi-mr-ur.tzf", "models/silero_vad.onnx")?
-        let again = words_of(mut asr, "hi", Recording { id: .Some(1), samples, whole: false, favoured: ["अमेरिकन्स"] })?
+        asr.strength = 2.0
+        let recording = begin(mut asr, mut writer, "hi", 1)
+        assert recording.whole
+        assert recording.favoured == ["अमेरिकन्स"]
+        recording.samples = clip()?
+        asr.push(recording.samples)?
+        let first = words_of(mut asr, "hi", recording)?
+        assert first.contains("fellow अमेरिकन्स")
+        recording.whole = false
+        let again = words_of(mut asr, "hi", recording)?
         asr.unload()
         assert again.contains("fellow अमेरिकन्स")
     }

@@ -27,7 +27,7 @@ priv const LIBRARY_STRENGTH: f32 = 0.0
 @derive(Eq, Show)
 pub struct Failure { pub reason: str }
 
-pub struct Asr { priv models: Models, priv session: Option<Session>, priv heard: Transcript }
+pub struct Asr { pub strength: f32, priv models: Models, priv session: Option<Session>, priv heard: Transcript }
 
 pub fn Asr.load(model: str, vad: str) -> Asr needs { TinyAsr } fails { Failure } {
     provide { std.mem.Arena } {
@@ -35,7 +35,7 @@ pub fn Asr.load(model: str, vad: str) -> Asr needs { TinyAsr } fails { Failure }
         let loaded = TinyAsr.load(c_text(model)?, c_text(vad)?, mut err)
         let .Some(models) = loaded else { fail Failure { reason: reason_in(err) } }
         TinyAsr.set_threads(models, performance_cores())
-        Asr { models, session: .None, heard: Transcript {} }
+        Asr { strength: LIBRARY_STRENGTH, models, session: .None, heard: Transcript {} }
     }
 }
 
@@ -46,7 +46,7 @@ pub fn Asr.start(mut asr: Asr, lang: str, favoured: [str]) needs { TinyAsr } fai
         let started = TinyAsr.session(asr.models, c_text(lang)?, .None, 0, 0, mut err)
         let .Some(session) = started else { fail Failure { reason: reason_in(err) } }
         asr.session = .Some(session)
-        if !favoured.is_empty() { TinyAsr.set_phrases(session, c_text(std.text.join(favoured.to_vec(), "\n"))?, LIBRARY_STRENGTH) }
+        if !favoured.is_empty() { TinyAsr.set_phrases(session, c_text(std.text.join(favoured.to_vec(), "\n"))?, asr.strength) }
     }
     asr.heard.lead = LEAD_SECONDS
     let quiet: Vec<f32> = Vec.filled(LEAD_SAMPLES, 0.0)

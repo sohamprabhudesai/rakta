@@ -79,6 +79,7 @@ test "a favoured word is heard, and is forgotten by the next session" {
     provide { std.sys.Host, TinyAsr } {
         let samples = wav_samples(std.sys.Fs.read("tests/fixtures/jfk.wav")?)
         let asr = Asr.load("models/hi-mr-ur.tzf", "models/silero_vad.onnx")?
+        asr.strength = 2.0
         for (favoured, wanted) in [("Neeto|अमेरिकन्स", "fellow अमेरिकन्स"), ("", "fellow Americans")] {
             asr.start("hi", favoured.split("|"))?
             asr.push(samples)?
