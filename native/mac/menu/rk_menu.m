@@ -4,6 +4,8 @@
 #import <ServiceManagement/ServiceManagement.h>
 
 static const CGFloat ICON_PT = 18;
+static const double FROM_RIGHT_PT = 300;
+static NSString *const ICON_NAME = @"Rakta";
 static int32_t picked[RK_MENU_GROUPS] = {-1, -1};
 
 static NSString *string_of(const uint8_t *text, size_t len) {
@@ -104,11 +106,19 @@ static void alert(NSString *title, NSString *text) {
 
 static RkMenu *shown;
 
+static void ask_for_place(void) {
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    NSString *key = [@"NSStatusItem Preferred Position " stringByAppendingString:ICON_NAME];
+    if (![defaults objectForKey:key]) [defaults setDouble:FROM_RIGHT_PT forKey:key];
+}
+
 bool rk_menu_open(const uint8_t *icon, size_t icon_len, bool can_open_at_login) {
     @autoreleasepool {
         if (shown) return true;
         RkMenu *owner = [[RkMenu alloc] init];
+        ask_for_place();
         owner.item = [NSStatusBar.systemStatusBar statusItemWithLength:NSVariableStatusItemLength];
+        owner.item.autosaveName = ICON_NAME;
         NSStatusBarButton *button = owner.item.button;
         if (!button) return false;
         NSImage *image = [[NSImage alloc] initWithContentsOfFile:string_of(icon, icon_len)];

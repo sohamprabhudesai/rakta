@@ -52,6 +52,7 @@ Ear builds the microphone engine before it is needed, because building it takes 
 
 - **Models** are looked for in the app, then in `~/Library/Application Support/Rakta/models/`. A build run from the repository uses its `models/` folder first.
 - **One copy.** Rakta holds a lock on `running.lock` in its folder while it runs. A second copy says so and closes.
+- **The icon's place.** macOS hides the leftmost menu bar icons when they do not fit beside the notch, and a new app starts leftmost. Rakta asks for a place near the right the first time it runs. After that macOS keeps the place, including one chosen by dragging with ⌘.
 - **Problems** show in the menu bar: a `!` beside the icon, the reason at the top of the menu, and a shortcut to System Settings when a permission is missing. If Rakta cannot start, an alert says why.
 - **Speech pack and letters** are chosen in the menu. A change is saved at once. The threads stop and start again with it as soon as no dictation is in progress, so nothing said is lost. If the pack is missing, Rakta stays open so another can be chosen.
 - **Open at Login** is off until it is chosen in the menu. macOS keeps the setting.
