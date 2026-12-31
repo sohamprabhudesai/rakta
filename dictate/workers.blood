@@ -13,6 +13,7 @@ pub enum Job {
     Finish { id: u64, released: u64 }
     Save { id: u64 }
     Insert { id: u64 }
+    Undo { id: u64 }
     Discard { id: u64 }
 }
 
@@ -24,6 +25,8 @@ pub enum News {
     Aim { at: Option<rakta.insert.Caret> }
     Words { id: u64, fresh: Vec<rakta.asr.Word>, changing: Vec<rakta.asr.Word> }
     Silent
+    Landed { id: u64, words: u64 }
+    Undone { removed: bool }
     Placed { speech_ms: u64, total_ms: u64 }
     Settled { outcome: rakta.core.Outcome }
 }
@@ -141,6 +144,7 @@ pub fn write_down(root: str, jobs: std.sync.Channel<Job>, events: std.sync.Chann
             }
             .Ok(.Save { id }) => keeper.save(id, events)
             .Ok(.Insert { id }) => keeper.insert(id, events, news)
+            .Ok(.Undo { id }) => keeper.undo(id, news)
             .Ok(.Discard { id }) => {
                 if recording.id == .Some(id) {
                     asr.stop()

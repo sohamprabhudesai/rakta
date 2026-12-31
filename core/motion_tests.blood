@@ -228,3 +228,16 @@ test "the box waits for the text cursor and never passes over it" {
         }
     }
 }
+
+test "a lock lasts until the next press, and only a held line can lock" {
+    let motion = Motion.new(3)
+    motion.lock()
+    assert !motion.locked
+    motion.press(false)
+    motion.lock()
+    play(mut motion, 30, 0.5)
+    motion.release()
+    assert motion.locked
+    motion.press(false)
+    assert !motion.locked
+}

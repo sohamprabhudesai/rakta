@@ -9,9 +9,10 @@ priv struct Take {
     speech_ms: u64
     entry: Option<rakta.core.Entry> = .None
     save_failed: bool = false
+    landing: Option<rakta.core.Landing> = .None
 }
 
-priv struct Waiting { paste: rakta.core.Paste, at_ns: u64, entry: rakta.core.Entry }
+priv struct Waiting { id: u64, paste: rakta.core.Paste, at_ns: u64, entry: rakta.core.Entry }
 
 pub struct Keeper {
     priv root: str
@@ -66,16 +67,17 @@ pub fn Keeper.insert(mut keeper: Keeper, id: u64, events: std.sync.Channel<Heard
     let released = keeper.takes[i].released
     let speech_ms = keeper.takes[i].speech_ms
     match keeper.inserter.insert(keeper.takes[i].text) {
-        .Ended { outcome } => {
+        .Ended { outcome, landing } => {
             let landed = outcome is .Inserted { .. }
             tell(events, if landed { rakta.core.DictationEvent.Inserted { id } } else { rakta.core.DictationEvent.Refused { id } })
             if landed { let _ = news.send(.Placed { speech_ms, total_ms: millis_since(released) }) }
             keeper.settle(mut entry, outcome, news)
+            keeper.offer(id, landing, news)
         }
         .Pasted { paste } => {
             tell(events, .Inserted { id })
             let _ = news.send(.Placed { speech_ms, total_ms: millis_since(released) })
-            keeper.waiting = .Some(Waiting { paste, at_ns: std.perf.now_ns(), entry: entry.clone() })
+            keeper.waiting = .Some(Waiting { id, paste, at_ns: std.perf.now_ns(), entry: entry.clone() })
         }
     }
     keeper.takes[i].entry = .Some(entry)
@@ -83,27 +85,50 @@ pub fn Keeper.insert(mut keeper: Keeper, id: u64, events: std.sync.Channel<Heard
 
 pub fn Keeper.look(mut keeper: Keeper, news: std.sync.Channel<News>) needs { rakta.core.Desktop, std.sys.Fs } {
     let .Some(waiting) = keeper.waiting else { return }
-    let .Some(outcome) = waiting.paste.check(millis_since(waiting.at_ns)) else { return }
-    let entry = waiting.entry.clone()
-    keeper.waiting = .None
-    keeper.settle(mut entry, outcome, news)
+    let .Some(settled) = waiting.paste.check(millis_since(waiting.at_ns)) else { return }
+    keeper.paste_settled(waiting.id, waiting.entry.clone(), settled, news)
 }
 
 pub fn Keeper.finish(mut keeper: Keeper, news: std.sync.Channel<News>) needs { rakta.core.Desktop, std.sys.Fs } {
     let .Some(waiting) = keeper.waiting else { return }
-    let outcome = waiting.paste.finish(millis_since(waiting.at_ns))
-    let entry = waiting.entry.clone()
-    keeper.waiting = .None
-    keeper.settle(mut entry, outcome, news)
+    let settled = waiting.paste.finish(millis_since(waiting.at_ns))
+    keeper.paste_settled(waiting.id, waiting.entry.clone(), settled, news)
 }
 
 pub fn Keeper.close(mut keeper: Keeper, news: std.sync.Channel<News>) needs { rakta.core.Desktop, std.sys.Fs, std.sys.Clock } {
     keeper.finish(news)
     let secure = !rakta.core.may_save(focus())
     for i in 0..keeper.takes.len() { if !secure && keeper.takes[i].entry is .None { let _ = keeper.write(i) } }
+    while !keeper.takes.is_empty() { keeper.discard(keeper.takes[0].id) }
 }
 
-pub fn Keeper.discard(mut keeper: Keeper, id: u64) { keeper.takes.retain { take => take.id != id } }
+pub fn Keeper.undo(mut keeper: Keeper, id: u64, news: std.sync.Channel<News>) needs { rakta.core.Desktop } {
+    let .Some(i) = keeper.find(id) else { return }
+    let .Some(landing) = keeper.takes[i].landing else { return }
+    let _ = news.send(.Undone { removed: landing.undo() })
+}
+
+pub fn Keeper.discard(mut keeper: Keeper, id: u64) needs { rakta.core.Desktop } {
+    if keeper.find(id) is .Some(i) && keeper.takes[i].landing is .Some(landing) { landing.release() }
+    keeper.takes.retain { take => take.id != id }
+}
+
+priv fn Keeper.paste_settled(mut keeper: Keeper, id: u64, move saved: rakta.core.Entry, settled: rakta.core.Settled, news: std.sync.Channel<News>) needs { rakta.core.Desktop, std.sys.Fs } {
+    keeper.waiting = .None
+    let entry = move saved
+    keeper.settle(mut entry, settled.outcome, news)
+    keeper.offer(id, settled.landing, news)
+}
+
+priv fn Keeper.offer(mut keeper: Keeper, id: u64, landing: Option<rakta.core.Landing>, news: std.sync.Channel<News>) needs { rakta.core.Desktop } {
+    let .Some(l) = landing else { return }
+    let .Some(i) = keeper.find(id) else {
+        l.release()
+        return
+    }
+    keeper.takes[i].landing = .Some(l.clone())
+    let _ = news.send(.Landed { id, words: rakta.core.words_in(keeper.takes[i].text) })
+}
 
 priv fn Keeper.settle(mut keeper: Keeper, mut entry: rakta.core.Entry, outcome: rakta.core.Outcome, news: std.sync.Channel<News>) needs { std.sys.Fs } {
     let _ = news.send(.Settled { outcome })

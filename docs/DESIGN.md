@@ -29,6 +29,7 @@ All dictations, names and counts in them are samples.
 - **Let go, and it closes.** The line shrinks back to rest where it is. Nothing travels to the cursor: the words appearing are the answer.
 - **Never cover the text being written.** The line and its box open above the cursor when they would meet it.
 - **Words hang below the line.** Settled words are white, words that may still change are dimmed. The box shows the newest two rows. A settled word keeps its place, and rows only move up.
+- **Undo is a chip of its own.** It takes the place of the resting line for four seconds, never covers the text cursor, and only appears where Undo can work. It is the only part of the overlay that answers clicks.
 - **Cells obey the line.** They tumble where it is wide and pass in single file where it is thin.
 - **Motion never holds up the text.** Insert the text as soon as it is ready, even while the line is still moving.
 - **The skin keeps the line visible** over any background.
