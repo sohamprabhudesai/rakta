@@ -39,6 +39,10 @@ pub fn Settings.choose(settings: Settings, names: [str]) -> Option<Settings> {
 
 pub fn Settings.converts(settings: Settings) -> bool { settings.pack == .Hindi && settings.script == .Latin }
 
+pub fn Settings.writes_like(settings: Settings, other: Settings) -> bool {
+    settings.pack == other.pack && (settings.pack == .English || settings.script == other.script)
+}
+
 pub fn Settings.encode(settings: Settings) -> str {
     std.json.encode(SettingsPage { version: SETTINGS_VERSION, pack: pack_id(settings.pack), script: std.text.lower(settings.script.name()), line: settings.home })
 }

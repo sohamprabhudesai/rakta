@@ -1,0 +1,23 @@
+namespace rakta.core
+
+priv const PROGRAMS: str = "/Contents/MacOS/"
+
+pub fn resources_of(program: str) -> Option<str> {
+    let at = program.find(PROGRAMS) catch { std.NotFound { .. } => { return .None } }
+    let bundle = program[0..at]
+    if bundle.ends_with(".app") { .Some("$bundle/Contents/Resources") } else { .None }
+}
+
+pub fn model_folders(program: str, support: str) -> Vec<str> {
+    match resources_of(program) {
+        .Some(resources) => ["$resources/models", "$support/models"]
+        .None => ["models", "$support/models"]
+    }
+}
+
+pub fn menu_icon(program: str) -> str {
+    match resources_of(program) {
+        .Some(resources) => "$resources/menubar.svg"
+        .None => "design/logo/menubar-ra.svg"
+    }
+}

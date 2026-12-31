@@ -61,3 +61,12 @@ test "a place that is not two numbers is damaged" {
         assert read_settings("{\"version\":1,\"pack\":\"hi-mr-ur\",\"line\":$place}") == .Err(.Damaged)
     }
 }
+
+test "the letters matter only with the Hindi pack" {
+    let english = Settings { pack: .English, script: .Latin }
+    let hindi = Settings { pack: .Hindi, script: .Latin }
+    assert english.writes_like(Settings { pack: .English, script: .Devanagari })
+    assert !hindi.writes_like(Settings { pack: .Hindi, script: .Devanagari })
+    assert !hindi.writes_like(english)
+    assert hindi.writes_like(hindi)
+}

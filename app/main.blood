@@ -16,27 +16,19 @@ priv struct State {
     landed: Option<Landed> = .None
     chip: rakta.core.Chip
     undo: bool = false
+    trouble: bool = false
+    waiting: bool = true
+    settings: rakta.core.Settings
+    reload: bool = false
 }
+
+priv enum End { Quit, Switch, NoModel { reason: str } }
 
 @derive(Copy)
 priv struct Landed { id: u64, words: u64 }
 
 priv fn say(line: str) needs { std.sys.Stdio } fails { std.sys.IoError } {
     std.sys.Stdio.write_out("$line\n")?
-}
-
-priv fn allowed() -> bool needs { rakta.keys.KeysLib, rakta.mic.MicLib, std.sys.Clock, std.sys.Stdio } fails { std.sys.IoError } {
-    if rakta.mic.MicLib.permission() == 0 {
-        say("Waiting for the Microphone permission.")?
-        rakta.mic.MicLib.ask()
-        while rakta.mic.MicLib.permission() == 0 { std.sys.Clock.sleep(std.time.millis(200)) }
-    }
-    if rakta.mic.MicLib.permission() != 1 { return false }
-    if !rakta.keys.KeysLib.allowed(true) {
-        say("Waiting for the Accessibility permission.")?
-        while !rakta.keys.KeysLib.allowed(false) { std.sys.Clock.sleep(std.time.millis(500)) }
-    }
-    true
 }
 
 priv fn outcome(o: rakta.core.Outcome) -> str {
@@ -127,56 +119,83 @@ priv fn show_chip(mut r: ui.app.Runner<Win, Msg>, mut s: State) needs { ui.Windo
 }
 
 pub fn main() -> u8 {
-    provide { std.sys.Host, std.tasks.PoolTasks, ui.WindowHost, rakta.keys.KeysLib, rakta.mic.MicLib, rakta.asr.TinyAsr, rakta.insert.InsertLib, rakta.insert.Mac, rakta.screen.ScreenLib } {
+    provide { std.sys.Host, std.tasks.PoolTasks, ui.WindowHost, rakta.keys.KeysLib, rakta.mic.MicLib, rakta.asr.TinyAsr, rakta.insert.InsertLib, rakta.insert.Mac, rakta.screen.ScreenLib, rakta.menu.MenuLib } {
         start() catch { std.sys.IoError { .. } => 1 }
     }
 }
 
-priv fn start() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks, ui.WindowHost, rakta.keys.KeysLib, rakta.mic.MicLib, rakta.asr.TinyAsr, rakta.insert.InsertLib, rakta.core.Desktop, rakta.screen.ScreenLib } fails { std.sys.IoError } {
-    let .Some(home) = std.sys.Env.var("HOME") else {
-        say("Rakta could not find your home folder.")?
-        return 1
-    }
+priv fn start() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks, ui.WindowHost, rakta.keys.KeysLib, rakta.mic.MicLib, rakta.asr.TinyAsr, rakta.insert.InsertLib, rakta.core.Desktop, rakta.screen.ScreenLib, rakta.menu.MenuLib } fails { std.sys.IoError } {
+    let .Some(home) = std.sys.Env.var("HOME") else { return give_up("Rakta could not find your home folder", "Log out, log in again and open Rakta.")? }
     let root = rakta.store.usual_root(home)
     let args = std.os.args()
     if !args.is_empty() && args[0] == "pack" { return print_pack_file(root, args[1..args.len()])? }
+    try { std.sys.Fs.with_lock(rakta.store.lock_path(root)?, .ExclusiveNonBlocking, || open_up(root, args)?)? } catch {
+        std.sys.IoError { kind, .. } => {
+            if kind == .WouldBlock { return give_up("Rakta is already running", "Look for its icon in the menu bar.")? }
+            give_up("Rakta could not use its folder", "Check that you can write to Library/Application Support/Rakta in your home folder.")?
+        }
+    }
+}
+
+priv fn open_up(root: str, args: [str]) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks, ui.WindowHost, rakta.keys.KeysLib, rakta.mic.MicLib, rakta.asr.TinyAsr, rakta.insert.InsertLib, rakta.core.Desktop, rakta.screen.ScreenLib, rakta.menu.MenuLib } fails { std.sys.IoError } {
+    let program = program_path()
+    let warning = settings_problem(root)
     let .Some(settings) = settings_to_use(root, args) else { return 1 }
-    if !allowed()? {
-        say("Rakta needs the microphone. Turn it on in System Settings > Privacy & Security > Microphone.")?
-        return 1
-    }
-    let .Some(keys) = rakta.keys.KeysLib.open() else { return 1 }
+    let r = ui.app.Runner.open<Win, Msg>()
+    defer r.close()
+    let s = State { motion: rakta.core.Motion.new((std.perf.now_ns() % 4294967295).to_u32()), live: rakta.core.Live.new(), chip: rakta.core.Chip.new(), settings }
+    if !turn(mut r, mut s) { return 0 }
+    if r.has_open_error(.Line) || r.has_open_error(.Chip) { return give_up("Rakta could not open its window", "Restart your Mac and open Rakta again.")? }
+    find_screen(mut r, mut s)
+    if !rakta.menu.open(rakta.core.menu_icon(program), rakta.core.resources_of(program) is .Some(_)) { say("The menu bar icon could not be shown.")? }
+    defer rakta.menu.MenuLib.close()
+    offer_choices(s.settings)
+    if !allowed(mut r, mut s)? { return 0 }
+    let .Some(keys) = rakta.keys.KeysLib.open() else { return give_up("Rakta ran out of memory", "Close some apps and open Rakta again.")? }
     defer rakta.keys.KeysLib.close(keys)
-    if rakta.keys.KeysLib.start(keys) != 0 {
-        say("macOS refused to let Rakta watch the Fn key.")?
-        return 1
+    if rakta.keys.KeysLib.start(keys) != 0 { return give_up("Rakta cannot watch the Fn key", "Turn Rakta off and on in System Settings > Privacy & Security > Accessibility, then open it again.")? }
+    let folders = rakta.core.model_folders(program, root)
+    if warning is .Some(line) { tell(mut s, line, true, .None)? }
+    while true {
+        match session(mut r, mut s, keys, root, folders)? {
+            .Quit => { break }
+            .Switch => {}
+            .NoModel { reason } => { if !choose_again(mut r, mut s, root, reason, rakta.core.resources_of(program) is .Some(_))? { break } }
+        }
     }
-    say("Loading the ${settings.pack.name()} speech pack.")?
-    if settings.pack == .Hindi { say("Hindi is written in ${settings.script.name()} letters.")? }
+    0
+}
+
+priv fn session(mut r: ui.app.Runner<Win, Msg>, mut s: State, keys: rakta.keys.KeysHandle, root: str, folders: [str]) -> End needs { std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks, ui.WindowHost, rakta.keys.KeysLib, rakta.mic.MicLib, rakta.asr.TinyAsr, rakta.insert.InsertLib, rakta.core.Desktop, rakta.screen.ScreenLib, rakta.menu.MenuLib } fails { std.sys.IoError } {
+    s.waiting = false
+    s.reload = false
+    s.now = .Ready
+    let settings = s.settings
+    if !s.trouble { tell(mut s, "Loading the ${settings.pack.name()} speech pack", false, .None)? }
     let events: std.sync.Channel<rakta.dictate.Heard> = std.sync.Channel.unbounded()
     let orders: std.sync.Channel<rakta.dictate.Order> = std.sync.Channel.unbounded()
     let jobs: std.sync.Channel<rakta.dictate.Job> = std.sync.Channel.unbounded()
     let news: std.sync.Channel<rakta.dictate.News> = std.sync.Channel.unbounded()
     let level: std.sync.Atomic<u32> = std.sync.Atomic.new(0)
-    let code: u8 = 0
+    let end = End.Quit
     scope {
         let fingers = fork { rakta.dictate.watch_keys(keys, events) }
         let rules = fork { rakta.dictate.decide(events, orders, jobs, news) }
         let ear = fork { rakta.dictate.listen(orders, jobs, events, news, level) }
-        let scribe = fork { rakta.dictate.write_down(root, settings, jobs, events, news) }
-        code = run(events, news, level) catch { std.sys.IoError { .. } => 1 }
+        let scribe = fork { rakta.dictate.write_down(root, folders, settings, jobs, events, news) }
+        end = run(mut r, mut s, root, events, news, level) catch { std.sys.IoError { .. } => End.Quit }
         events.close()
         fingers.join_ok()
         rules.join_ok()
         ear.join_ok()
         scribe.join_ok()
     }
-    report_rest(news) catch { std.sys.IoError { .. } => code = 1 }
+    report_rest(news) catch { std.sys.IoError { .. } => end = .Quit }
     events.release()
     orders.release()
     jobs.release()
     news.release()
-    code
+    end
 }
 
 priv fn report_rest(news: std.sync.Channel<rakta.dictate.News>) needs { std.sys.Stdio } fails { std.sys.IoError } {
@@ -199,26 +218,26 @@ priv fn show_state(mut r: ui.app.Runner<Win, Msg>, mut s: State, state: rakta.co
     }
 }
 
-priv fn run(events: std.sync.Channel<rakta.dictate.Heard>, news: std.sync.Channel<rakta.dictate.News>, level: std.sync.Atomic<u32>) -> u8 needs { rakta.screen.ScreenLib, ui.WindowHost, std.sys.Stdio } fails { std.sys.IoError } {
-    let r = ui.app.Runner.open<Win, Msg>()
-    defer r.close()
-    let s = State { motion: rakta.core.Motion.new((std.perf.now_ns() % 4294967295).to_u32()), live: rakta.core.Live.new(), chip: rakta.core.Chip.new() }
+priv fn turn(mut r: ui.app.Runner<Win, Msg>, mut s: State) -> bool needs { ui.WindowHost } {
+    r.next(
+        mut s,
+        { s, mut sh =>
+            sh.window_with(.Line, "Rakta", line_window(s))
+            sh.window_with(.Chip, "Rakta Undo", chip_window(s))
+            sh.every("tick", std.time.millis(if s.waiting { 250 } else { 15 }), .Tick)
+            if s.motion.moving() || s.chip.moving() { sh.frame() }
+        },
+        { w, s, mut v => if w == .Line { draw(s, mut v) } else { rakta.kit.draw_chip(mut v, s.chip, .Undo) } },
+        { mut s, move msg, mut _cmds => if msg == .Undo { s.undo = true } },
+    )
+}
+
+priv fn run(mut r: ui.app.Runner<Win, Msg>, mut s: State, root: str, events: std.sync.Channel<rakta.dictate.Heard>, news: std.sync.Channel<rakta.dictate.News>, level: std.sync.Atomic<u32>) -> End needs { rakta.screen.ScreenLib, rakta.menu.MenuLib, ui.WindowHost, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
     let last = std.perf.now_ns()
     let was_moving = true
     let running = true
     while running {
-        running = r.next(
-            mut s,
-            { s, mut sh =>
-                sh.window_with(.Line, "Rakta", line_window(s))
-                sh.window_with(.Chip, "Rakta Undo", chip_window(s))
-                sh.every("tick", std.time.millis(15), .Tick)
-                if s.motion.moving() || s.chip.moving() { sh.frame() }
-            },
-            { w, s, mut v => if w == .Line { draw(s, mut v) } else { rakta.kit.draw_chip(mut v, s.chip, .Undo) } },
-            { mut s, move msg, mut _cmds => if msg == .Undo { s.undo = true } },
-        )
-        if r.has_open_error(.Line) || r.has_open_error(.Chip) { return 2 }
+        running = turn(mut r, mut s)
         if s.screen is .None { find_screen(mut r, mut s) }
 
         if s.undo {
@@ -227,14 +246,14 @@ priv fn run(events: std.sync.Channel<rakta.dictate.Heard>, news: std.sync.Channe
         }
         while news.try_recv() is .Ok(item) {
             match item {
-                .Ready => say("Ready. Hold Fn in any app, speak, and let go. Control-C here stops.")?
-                .NoModel { reason } => {
-                    say("Could not load the speech model: $reason")?
-                    return 1
+                .Ready => if !s.trouble { ready(mut s)? }
+                .NoModel { reason } => return .NoModel { reason }
+                .Now { state } => {
+                    if s.trouble && state is .Listening { .. } { ready(mut s)? }
+                    show_state(mut r, mut s, state)
                 }
-                .Now { state } => show_state(mut r, mut s, state)
                 .Failed { reason } => {
-                    say(reason)?
+                    tell(mut s, reason, true, .None)?
                     s.motion.missed()
                 }
                 .Aim { at } => {
@@ -247,10 +266,16 @@ priv fn run(events: std.sync.Channel<rakta.dictate.Heard>, news: std.sync.Channe
                 .Undone { removed } => say(if removed { "Undone." } else { "Undo changed nothing: the text or the app in front has changed." })?
                 .Silent => say("No speech found.")?
                 .Placed { speech_ms, total_ms } => say("Release to text $total_ms ms: speech $speech_ms ms, saving and insertion ${total_ms - speech_ms} ms.")?
-                .Settled { outcome: o } => say("${outcome(o)}.")?
+                .Settled { outcome: o } => match o {
+                    .Inserted { .. } => say("${outcome(o)}.")?
+                    .NotAllowed => tell(mut s, outcome(o), true, .Accessibility)?
+                    .Refused | .Failed { .. } => tell(mut s, outcome(o), true, .None)?
+                }
             }
         }
 
+        hear_choice(mut s, root)?
+        if s.reload && s.now is .Ready { return .Switch }
         show_chip(mut r, mut s)
 
         let now = std.perf.now_ns()
@@ -265,5 +290,5 @@ priv fn run(events: std.sync.Channel<rakta.dictate.Heard>, news: std.sync.Channe
         }
         last = now
     }
-    0
+    .Quit
 }

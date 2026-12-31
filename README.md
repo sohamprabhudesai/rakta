@@ -6,7 +6,7 @@ Hold Fn, talk, let go. Your words show up in whatever app you're using. That's p
 
 It all runs on your own device, so your voice never leaves it. Mac first, Android after that.
 
-> **Heads up: this is super early.** There's nothing to download yet. Right now we're testing the [riskiest parts](https://github.com/sohamprabhudesai/rakta/milestone/1) on real devices, before we build everything on top of them.
+> **Heads up: this is super early.** There's nothing to download yet, but you can [build the Mac app yourself](docs/MAC-APP.md). Right now we're testing the [riskiest parts](https://github.com/sohamprabhudesai/rakta/milestone/1) on real devices, before we build everything on top of them.
 
 ![Design for the Rakta home window, with dictations in English, Hindi, Marathi and Telugu](design/screens/Languages.png)
 

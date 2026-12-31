@@ -25,7 +25,7 @@ rakta/
   engine/          the speech process and its message format
   store/           reads and writes the history and settings files
   native/asr/      Blood bindings to tinyasr.h and tinylid.h
-  native/mac/      Objective-C: keys, microphone, insertion, screen settings, downloads
+  native/mac/      Objective-C: keys, microphone, insertion, screen settings, menu bar, downloads
   android/         Kotlin shell and Gradle project
   scripts/  tests/  docs/  design/
 ```
@@ -45,6 +45,16 @@ They talk through channels. While you speak, Scribe sends Main the words that se
 With the Hindi pack, Scribe turns Devanagari into English letters (`core/writer.blood`) as soon as TinyASR returns it. History, insertion, Undo and the live words all get the same converted text. The word lists are loaded once, before Rakta says it is ready. See [hinglish.md](hinglish.md).
 
 Ear builds the microphone engine before it is needed, because building it takes about as long as starting it. The microphone itself stays off until Fn goes down. If the default microphone has changed since, Ear builds a new engine.
+
+## The Mac app
+
+`scripts/build-app.sh` puts the program, the speech models and the icons in `build/Rakta.app`. [MAC-APP.md](MAC-APP.md) covers installing, signing and permissions.
+
+- **Models** are looked for in the app, then in `~/Library/Application Support/Rakta/models/`. A build run from the repository uses its `models/` folder first.
+- **One copy.** Rakta holds a lock on `running.lock` in its folder while it runs. A second copy says so and closes.
+- **Problems** show in the menu bar: a `!` beside the icon, the reason at the top of the menu, and a shortcut to System Settings when a permission is missing. If Rakta cannot start, an alert says why.
+- **Speech pack and letters** are chosen in the menu. A change is saved at once. The threads stop and start again with it as soon as no dictation is in progress, so nothing said is lost. If the pack is missing, Rakta stays open so another can be chosen.
+- **Open at Login** is off until it is chosen in the menu. macOS keeps the setting.
 
 ## Dictation states
 
@@ -158,8 +168,8 @@ In `~/Library/Application Support/Rakta/`: `settings.json`, `words.json` (dictio
 
 `core/settings.blood` decides the format and lists the speech packs; `store/settings.blood` reads and writes the file. The Models and Settings screens should use the same functions.
 
-- **Speech pack:** `scripts/run-mac.sh hindi` or `scripts/run-mac.sh english` starts Rakta with that pack and remembers it. English is used before any choice. The Hindi pack is downloaded the first time it is chosen.
-- **Letters for Hindi:** `scripts/run-mac.sh devanagari` or `scripts/run-mac.sh latin`, alone or after the pack. English letters (`latin`) are the default. This changes nothing with the English pack.
+- **Speech pack:** chosen in the menu bar menu. From a terminal, `scripts/run-mac.sh hindi` or `scripts/run-mac.sh english` starts Rakta with that pack and remembers it. English is used before any choice. The Hindi pack is downloaded the first time it is chosen.
+- **Letters for Hindi:** chosen in the same menu, or with `scripts/run-mac.sh devanagari` or `scripts/run-mac.sh latin`, alone or after the pack. English letters (`latin`) are the default. This changes nothing with the English pack.
 - **Unreadable files:** Rakta says so and uses the defaults. A damaged file is replaced at the next choice. A file from a newer version is never overwritten.
 
 ### History
