@@ -1,0 +1,36 @@
+namespace rakta.kit
+
+pub const UNDO: str = "Undo"
+priv const PAD_LEFT: f32 = 18.0
+priv const PAD_RIGHT: f32 = 4.0
+priv const CHIP_GAP: f32 = 14.0
+priv const BUTTON_PAD: f32 = 16.0
+priv const BUTTON_HEIGHT: f32 = 44.0
+pub const LABEL_PT: f32 = 15.0
+
+pub fn chip_width(text: f32, undo: f32) -> f32 { std.f32.ceil(PAD_LEFT + text + CHIP_GAP + button_width(undo) + PAD_RIGHT) }
+
+pub fn draw_chip<Msg>(mut v: ui.View<Msg>, chip: rakta.core.Chip, move undo: Msg) {
+    if chip.alpha <= 0.0 { return }
+    let shell = v.style(ui.Style {
+        bg: .Some(ui.Color.from_rgb(0x150D0F, 1.0)),
+        border: .Some(ui.Color.from_rgb(0x54343A, 1.0)),
+        border_w: LINE_WIDTH,
+        radius: rakta.core.CHIP_HEIGHT / 2.0,
+        opacity: chip.alpha,
+    })
+    let label = v.style(ui.Style { color: .Some(ui.Color.from_rgb(0xF8F2F2, 1.0)), font: ui.Font.sized(LABEL_PT, ui.FACE_MEDIUM) })
+    let button = v.style(ui.Style {
+        bg: .Some(ui.Color.from_rgb(0x33272A, 1.0)),
+        radius: BUTTON_HEIGHT / 2.0,
+    })
+    let bold = v.style(ui.Style { color: .Some(ui.Color.from_rgb(0xF8F2F2, 1.0)), font: ui.Font.sized(LABEL_PT, ui.FACE_SEMIBOLD) })
+    let width = button_width(v.measure_text(UNDO, ui.Font.sized(LABEL_PT, ui.FACE_SEMIBOLD)))
+    v.row("chip", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .SpaceBetween, pad: ui.Insets { left: PAD_LEFT, right: PAD_RIGHT }, style: shell }) { mut v =>
+        v.text("count", rakta.core.chip_text(chip.words), label)
+        v.row("undo", ui.Box { w: .Fixed(width), h: .Fixed(BUTTON_HEIGHT), align: .Center, justify: .Center, style: button }) { mut v => v.text("label", UNDO, bold) }
+        v.on_click(move undo)
+    }
+}
+
+priv fn button_width(text: f32) -> f32 { std.f32.ceil(text + BUTTON_PAD * 2.0) }

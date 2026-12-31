@@ -1,0 +1,52 @@
+namespace rakta.core
+
+pub struct Landing { priv field: Field, priv before: Reading, priv text: str, priv by: Method }
+
+pub fn land(field: Field, before: Option<Reading>, text: str, by: Method) -> Option<Landing> needs { Desktop } {
+    if before is .Some(b) && b.selected == 0 && (by == .Accessibility || Desktop.editable(field)) {
+        return .Some(Landing { field, before: b, text: text.clone(), by })
+    }
+    Desktop.release(field)
+    .None
+}
+
+pub fn Landing.release(landing: Landing) needs { Desktop } { Desktop.release(landing.field) }
+
+pub fn Landing.undo(landing: Landing) -> bool needs { Desktop } { landing.in_front() && landing.take_out() }
+
+pub fn Landing.take_out(landing: Landing) -> bool needs { Desktop } {
+    let field = landing.field
+    if !arrived(field, landing.before, landing.text) { return false }
+    let .Some(now) = Desktop.read(field) else { return false }
+    let length = utf16_len(landing.text)
+    Desktop.select(field, landing.before.start, length)
+    if Desktop.read(field) != .Some(Reading { count: now.count, start: landing.before.start, selected: length }) || !Desktop.has_text(field, landing.before.start, landing.text) {
+        Desktop.select(field, now.start, now.selected)
+        return false
+    }
+    match landing.by {
+        .Accessibility => { let _ = Desktop.replace_selection(field, "") }
+        .Paste => { if !landing.in_front() || !Desktop.press_delete() { return false } }
+    }
+    landing.gone()
+}
+
+pub fn words_in(text: str) -> u64 { std.text.split_whitespace(text).len() }
+
+priv fn Landing.in_front(landing: Landing) -> bool needs { Desktop } {
+    let .On { field } = Desktop.focus() else { return false }
+    let same = Desktop.same(field, landing.field)
+    Desktop.release(field)
+    same
+}
+
+priv fn Landing.gone(landing: Landing) -> bool needs { Desktop } {
+    let waited: u64 = 0
+    while true {
+        if Desktop.read(landing.field) is .Some(now) && now.count == landing.before.count { return true }
+        if waited >= WRITE_WAIT_MS { return false }
+        Desktop.wait(CHECK_EVERY_MS)
+        waited += CHECK_EVERY_MS
+    }
+    false
+}

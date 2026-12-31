@@ -28,6 +28,8 @@ pub struct Motion {
     pub panel_alpha: f32
     pub words: Place
     pub words_alpha: f32
+    pub words_end: f32
+    pub locked: bool
     priv line: Line
     priv since: f32
     priv aimed: bool
@@ -36,17 +38,20 @@ pub struct Motion {
 }
 
 pub fn Motion.new(seed: u32) -> Motion {
-    Motion { stage: .Rest, spots: [], discs: [], skin: 0.0, alpha: 1.0, panel: NOWHERE, panel_alpha: 0.0, words: Place { x: 0.0, y: 0.0 }, words_alpha: 0.0, line: Line.new(seed), since: 0.0, aimed: false, unrolled: 0.0, calm: false }
+    Motion { stage: .Rest, spots: [], discs: [], skin: 0.0, alpha: 1.0, panel: NOWHERE, panel_alpha: 0.0, words: Place { x: 0.0, y: 0.0 }, words_alpha: 0.0, words_end: 0.0, locked: false, line: Line.new(seed), since: 0.0, aimed: false, unrolled: 0.0, calm: false }
 }
 
 pub fn Motion.press(mut motion: Motion, calm: bool) {
     motion.calm = calm
     motion.aimed = false
+    motion.locked = false
     motion.unrolled = 0.0
     motion.line.clear()
     if motion.stage != .Rest { motion.line.close() }
     motion.enter(.Listening)
 }
+
+pub fn Motion.lock(mut motion: Motion) { if motion.stage == .Listening { motion.locked = true } }
 
 pub fn Motion.release(mut motion: Motion) { if motion.stage == .Listening { motion.enter(.Rest) } }
 
@@ -105,6 +110,7 @@ priv fn Motion.show_words(mut motion: Motion, seconds: f32, room: Place) {
     motion.panel_alpha = share
     if motion.stage == .Listening {
         motion.words = Place { x: motion.panel.x + PANEL_OVERHANG + WORDS_INSET, y: motion.panel.y + PANEL_ABOVE + WORDS_BELOW }
+        motion.words_end = motion.panel.x + motion.panel.w - PANEL_OVERHANG - WORDS_INSET
     }
     let goal: f32 = if motion.stage == .Listening { 1.0 } else { 0.0 }
     let change = if motion.calm { 1.0 } else { seconds / WORDS_FADE_S }

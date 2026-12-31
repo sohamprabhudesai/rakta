@@ -21,7 +21,8 @@ priv extern service Fixture {
 priv fn write_over(kind: Kind, before: str, from: u64, selected: u64, text: str, after: str) -> rakta.core.Step needs { Fixture, InsertLib, rakta.core.Desktop } {
     let window = Fixture.open(kind, std.bytes.of_str(before), std.ffi.CSize.from_u64(from), std.ffi.CSize.from_u64(selected))
     let field = Fixture.field(false)
-    let step = rakta.core.write_in(rakta.core.Field { id: field.raw }, text)
+    let before_it: Option<rakta.core.Reading> = .None
+    let step = rakta.core.write_in(rakta.core.Field { id: field.raw }, text, mut before_it)
     let right = Fixture.holds(window, std.bytes.of_str(after))
     InsertLib.release(field)
     Fixture.close(window)
@@ -66,6 +67,48 @@ test "text goes in at the caret and over a selection" {
         assert write_over(.Plain, "", 0, 0, "Hello, नमस्ते 🙏", "Hello, नमस्ते 🙏") == .Done
         assert write_over(.Plain, "one two", 4, 3, "दो", "one दो") == .Done
         assert write_over(.Plain, "🙏 end", 3, 0, "दो ", "🙏 दो end") == .Done
+    }
+}
+
+priv fn write_and_take_out(before: str, from: u64, text: str) -> bool needs { Fixture, InsertLib, rakta.core.Desktop } {
+    let window = Fixture.open(.Plain, std.bytes.of_str(before), std.ffi.CSize.from_u64(from), std.ffi.CSize.from_u64(0))
+    let field = Fixture.field(false)
+    let read: Option<rakta.core.Reading> = .None
+    let step = rakta.core.write_in(rakta.core.Field { id: field.raw }, text, mut read)
+    let removed = false
+    if step == .Done && rakta.core.land(rakta.core.Field { id: field.raw }, read, text, .Accessibility) is .Some(landing) {
+        removed = landing.take_out()
+        landing.release()
+    }
+    let right = Fixture.holds(window, std.bytes.of_str(before))
+    Fixture.close(window)
+    removed && right
+}
+
+test "words that went in come out again, whatever surrounds them" {
+    provide { std.sys.Host, Fixture, InsertLib, Mac } {
+        assert write_and_take_out("", 0, "Hello, नमस्ते 🙏")
+        assert write_and_take_out("one two", 4, "दो ")
+        assert write_and_take_out("🙏🙏 end", 4, "🩸 hello ")
+    }
+}
+
+priv fn can_edit(kind: Kind) -> bool needs { Fixture, InsertLib } {
+    let window = Fixture.open(kind, std.bytes.of_str("one"), std.ffi.CSize.from_u64(3), std.ffi.CSize.from_u64(0))
+    let field = Fixture.field(false)
+    let again = Fixture.field(false)
+    let editable = InsertLib.editable(field)
+    assert InsertLib.same(field, again)
+    InsertLib.release(field)
+    InsertLib.release(again)
+    Fixture.close(window)
+    editable
+}
+
+test "a field that cannot be edited is told apart from one that can" {
+    provide { Fixture, InsertLib } {
+        assert can_edit(.Plain)
+        assert !can_edit(.Locked)
     }
 }
 

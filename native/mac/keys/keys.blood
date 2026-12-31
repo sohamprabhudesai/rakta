@@ -15,7 +15,7 @@ pub shareable extern service KeysLib {
 }
 
 @derive(Copy, Eq, Show)
-pub enum KeyKind { Down, Up, OtherKey }
+pub enum KeyKind { Down, Up, OtherKey, Escape }
 
 @derive(Copy, Eq, Show)
 pub struct KeyEvent { pub kind: KeyKind, pub at_ns: u64 }
@@ -26,6 +26,7 @@ pub fn next_event(keys: KeysHandle, timeout_ms: u32) -> Option<KeyEvent> needs {
         1 => .Some(KeyEvent { kind: .Down, at_ns }),
         2 => .Some(KeyEvent { kind: .Up, at_ns }),
         3 => .Some(KeyEvent { kind: .OtherKey, at_ns }),
+        4 => .Some(KeyEvent { kind: .Escape, at_ns }),
         _ => .None,
     }
 }

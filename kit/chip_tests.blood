@@ -1,0 +1,42 @@
+namespace rakta.kit
+
+@derive(Copy, Eq)
+priv enum Press { Undo }
+
+@derive(Copy)
+priv struct Pressed { chip: rakta.core.Chip, count: u64 }
+
+priv fn draw(s: Pressed, mut v: ui.View<Press>) { draw_chip(mut v, s.chip, .Undo) }
+
+priv fn on(mut s: Pressed, move _msg: Press, move cmds: ui.Cmds<Press>) -> ui.Cmds<Press> {
+    s.count += 1
+    move cmds
+}
+
+priv fn shown_chip() -> Pressed {
+    let chip = rakta.core.Chip.new()
+    chip.show(14, 220.0, .None, ROOM)
+    chip.step(1.0, false)
+    Pressed { chip, count: 0 }
+}
+
+test "only the Undo button answers a click" {
+    let s = shown_chip()
+    let w = ui.Scene.open<Press>(64, 220.0, rakta.core.CHIP_HEIGHT)
+    w.prefer(.Instant)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    for x in [30.0f32, 190.0] {
+        w.input_with(mut s, ui.Input.Down { x, y: 26.0 }, draw, on)
+        w.input_with(mut s, ui.Input.Up { x, y: 26.0 }, draw, on)
+        assert s.count == if x > 100.0 { 1u64 } else { 0u64 }
+    }
+}
+
+test "a hidden chip draws nothing" {
+    let s = Pressed { chip: rakta.core.Chip.new(), count: 0 }
+    let w = ui.Scene.open<Press>(64, 220.0, rakta.core.CHIP_HEIGHT)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    assert sh.runs == 0
+}

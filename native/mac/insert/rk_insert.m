@@ -160,6 +160,18 @@ bool rk_insert_has_text(AXUIElementRef field, int64_t start, const uint8_t *text
     }
 }
 
+bool rk_insert_editable(AXUIElementRef field) {
+    Boolean settable = false;
+    return AXUIElementIsAttributeSettable(field, kAXValueAttribute, &settable) == kAXErrorSuccess && settable;
+}
+
+void rk_insert_select(AXUIElementRef field, int64_t start, int64_t length) {
+    CFRange range = CFRangeMake((CFIndex)start, (CFIndex)length);
+    AXValueRef at = AXValueCreate(kAXValueTypeCFRange, &range);
+    AXUIElementSetAttributeValue(field, kAXSelectedTextRangeAttribute, at);
+    CFRelease(at);
+}
+
 bool rk_insert_replace(AXUIElementRef field, const uint8_t *text, size_t len) {
     @autoreleasepool {
         CFStringRef value = (__bridge CFStringRef)rk_string_of(text, len);
