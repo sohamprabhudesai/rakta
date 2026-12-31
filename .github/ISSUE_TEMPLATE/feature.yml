@@ -1,0 +1,22 @@
+name: Feature request
+description: Suggest something Rakta should do
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: Describe the problem before the solution.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help?
+  - type: checkboxes
+    id: plan
+    attributes:
+      label: Before you send it
+      options:
+        - label: I checked that it is not already in docs/PLAN.md or another issue
+          required: true
