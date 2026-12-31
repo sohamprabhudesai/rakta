@@ -22,6 +22,7 @@ priv const V_KEY: u16 = 9
 priv const DELETE_KEY: u16 = 51
 priv const COMMAND: u64 = 0x100000
 priv const LONGEST_NAME: u64 = 512
+priv const UTF8_PER_UNIT: i64 = 3
 
 pub shareable extern service InsertLib {
     fn trusted() -> bool = "AXIsProcessTrusted"
@@ -33,6 +34,8 @@ pub shareable extern service InsertLib {
     fn read(field: rakta.insert.Element, mut count: i64, mut start: i64, mut selected: i64) -> bool = "rk_insert_read"
     fn caret(field: rakta.insert.Element, mut x: f64, mut y: f64) -> bool = "rk_insert_caret"
     fn has_text(field: rakta.insert.Element, start: i64, text: [u8]) -> bool = "rk_insert_has_text"
+    fn text(field: rakta.insert.Element, start: i64, length: i64, mut text: [u8]) -> bool = "rk_insert_text"
+    fn starts_line(field: rakta.insert.Element) -> bool = "rk_insert_starts_line"
     fn same(a: rakta.insert.Element, b: rakta.insert.Element) -> bool = "CFEqual"
     fn editable(field: rakta.insert.Element) -> bool = "rk_insert_editable"
     fn select(field: rakta.insert.Element, start: i64, length: i64) -> () = "rk_insert_select"
@@ -91,6 +94,11 @@ pub layer Mac: rakta.core.Desktop needs { InsertLib, std.sys.Clock } {
         if !InsertLib.read(Element { raw: field.id }, mut count, mut start, mut selected) { return .None }
         .Some(rakta.core.Reading { count, start, selected })
     }
+    fn text_in(field: rakta.core.Field, start: i64, length: i64) -> Option<str> {
+        let text: Vec<u8> = Vec.filled((length * UTF8_PER_UNIT + 1).to_u64(), 0)
+        if InsertLib.text(Element { raw: field.id }, start, length, mut text) { .Some(text_in(text)) } else { .None }
+    }
+    fn starts_line(field: rakta.core.Field) -> bool { InsertLib.starts_line(Element { raw: field.id }) }
     fn has_text(field: rakta.core.Field, start: i64, text: str) -> bool {
         InsertLib.has_text(Element { raw: field.id }, start, std.bytes.of_str(text))
     }

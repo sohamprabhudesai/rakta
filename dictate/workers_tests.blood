@@ -14,6 +14,8 @@ priv layer Fake(seen: Seen): rakta.core.Desktop {
     fn editable(_field: rakta.core.Field) -> bool { false }
     fn select(_field: rakta.core.Field, _start: i64, _length: i64) -> () {}
     fn read(_field: rakta.core.Field) -> Option<rakta.core.Reading> { .None }
+    fn text_in(_field: rakta.core.Field, _start: i64, _length: i64) -> Option<str> { .None }
+    fn starts_line(_field: rakta.core.Field) -> bool { false }
     fn has_text(_field: rakta.core.Field, _start: i64, _text: str) -> bool { false }
     fn replace_selection(_field: rakta.core.Field, _text: str) -> rakta.core.Reply { .NoAnswer }
     fn lend_clipboard(text: str, mut lent: bool) -> rakta.core.Loan {

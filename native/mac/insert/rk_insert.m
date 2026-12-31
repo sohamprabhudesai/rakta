@@ -147,16 +147,53 @@ bool rk_insert_caret(AXUIElementRef field, double *x, double *y) {
     }
 }
 
+static id ask_about(AXUIElementRef field, CFStringRef what, CFTypeRef about) {
+    CFTypeRef value = NULL;
+    AXError err = AXUIElementCopyParameterizedAttributeValue(field, what, about, &value);
+    return err == kAXErrorSuccess ? CFBridgingRelease(value) : nil;
+}
+
+static NSString *string_in(AXUIElementRef field, CFRange range) {
+    id at = CFBridgingRelease(AXValueCreate(kAXValueTypeCFRange, &range));
+    id there = ask_about(field, kAXStringForRangeParameterizedAttribute, (__bridge CFTypeRef)at);
+    return [there isKindOfClass:NSString.class] ? there : nil;
+}
+
 bool rk_insert_has_text(AXUIElementRef field, int64_t start, const uint8_t *text, size_t len) {
     @autoreleasepool {
         NSString *wanted = rk_string_of(text, len);
-        CFRange range = CFRangeMake(start, (CFIndex)wanted.length);
-        AXValueRef at = AXValueCreate(kAXValueTypeCFRange, &range);
-        CFTypeRef value = NULL;
-        AXError err = AXUIElementCopyParameterizedAttributeValue(field, kAXStringForRangeParameterizedAttribute, at, &value);
-        CFRelease(at);
-        id there = err == kAXErrorSuccess ? CFBridgingRelease(value) : nil;
-        return wanted && [there isKindOfClass:NSString.class] && [there isEqualToString:wanted];
+        return wanted && [string_in(field, CFRangeMake(start, (CFIndex)wanted.length)) isEqualToString:wanted];
+    }
+}
+
+bool rk_insert_text(AXUIElementRef field, int64_t start, int64_t length, uint8_t *text, size_t len) {
+    @autoreleasepool {
+        NSString *there = string_in(field, CFRangeMake(start, length));
+        if (there.length != (NSUInteger)length) return false;
+        NSUInteger used = 0;
+        NSRange left;
+        bool copied = [there getBytes:text maxLength:len - 1 usedLength:&used encoding:NSUTF8StringEncoding options:NSStringEncodingConversionAllowLossy range:NSMakeRange(0, there.length) remainingRange:&left];
+        text[used] = 0;
+        return copied && !left.length;
+    }
+}
+
+static id start_of(id range) {
+    if (!range || CFGetTypeID((__bridge CFTypeRef)range) != AXTextMarkerRangeGetTypeID()) return nil;
+    return CFBridgingRelease(AXTextMarkerRangeCopyStartMarker((__bridge AXTextMarkerRangeRef)range));
+}
+
+bool rk_insert_starts_line(AXUIElementRef field) {
+    @autoreleasepool {
+        id selection;
+        ask(field, CFSTR("AXSelectedTextMarkerRange"), &selection);
+        id cursor = start_of(selection);
+        if (!cursor) return false;
+        id paragraph = start_of(ask_about(field, CFSTR("AXParagraphTextMarkerRangeForTextMarker"), (__bridge CFTypeRef)cursor));
+        if (!paragraph) return false;
+        id between = CFBridgingRelease(AXTextMarkerRangeCreate(NULL, (__bridge AXTextMarkerRef)paragraph, (__bridge AXTextMarkerRef)cursor));
+        id length = ask_about(field, CFSTR("AXLengthForTextMarkerRange"), (__bridge CFTypeRef)between);
+        return [length isKindOfClass:NSNumber.class] && [length longLongValue] == 0;
     }
 }
 
