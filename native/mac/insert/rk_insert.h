@@ -18,6 +18,10 @@ bool rk_insert_read(AXUIElementRef field, int64_t *count, int64_t *start, int64_
 
 bool rk_insert_has_text(AXUIElementRef field, int64_t start, const uint8_t *text, size_t len);
 
+bool rk_insert_editable(AXUIElementRef field);
+
+void rk_insert_select(AXUIElementRef field, int64_t start, int64_t length);
+
 bool rk_insert_replace(AXUIElementRef field, const uint8_t *text, size_t len);
 
 void rk_insert_release(AXUIElementRef field);

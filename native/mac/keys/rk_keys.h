@@ -4,7 +4,7 @@
 
 typedef struct RkKeys RkKeys;
 
-enum { RK_KEYS_NONE = 0, RK_KEYS_DOWN = 1, RK_KEYS_UP = 2, RK_KEYS_OTHER = 3 };
+enum { RK_KEYS_NONE = 0, RK_KEYS_DOWN = 1, RK_KEYS_UP = 2, RK_KEYS_OTHER = 3, RK_KEYS_ESCAPE = 4 };
 
 bool rk_keys_allowed(bool ask);
 

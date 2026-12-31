@@ -1,7 +1,7 @@
 namespace rakta.core
 
-priv const CHECK_EVERY_MS: u64 = 20
-priv const WRITE_WAIT_MS: u64 = 300
+pub const CHECK_EVERY_MS: u64 = 20
+pub const WRITE_WAIT_MS: u64 = 300
 priv const PASTE_WAIT_MS: u64 = 600
 
 @derive(Copy, Eq, Show)
@@ -23,14 +23,18 @@ pub shareable service Desktop {
     fn focus() -> Focus
     fn front() -> App
     fn release(field: Field) -> ()
+    fn same(a: Field, b: Field) -> bool
     fn owner(field: Field) -> i64
     fn writable(field: Field) -> bool
+    fn editable(field: Field) -> bool
     fn read(field: Field) -> Option<Reading>
     fn has_text(field: Field, start: i64, text: str) -> bool
+    fn select(field: Field, start: i64, length: i64) -> ()
     fn replace_selection(field: Field, text: str) -> Reply
     fn lend_clipboard(text: str, mut lent: bool) -> Loan
     fn return_clipboard(loan: Loan) -> bool
     fn press_paste() -> bool
+    fn press_delete() -> bool
     fn wait(ms: u64) -> ()
 }
 
@@ -55,7 +59,9 @@ pub struct Paste {
     priv text: str
 }
 
-pub enum Delivery { Ended { outcome: Outcome }, Pasted { paste: Paste } }
+pub enum Delivery { Ended { outcome: Outcome, landing: Option<Landing> = .None }, Pasted { paste: Paste } }
+
+pub struct Settled { pub outcome: Outcome, pub landing: Option<Landing> }
 
 pub struct Inserter { priv paste_only: Vec<i64> }
 
@@ -70,36 +76,44 @@ pub fn Inserter.insert(mut inserter: Inserter, text: str) -> Delivery needs { De
         .On { field } => {
             let owner = Desktop.owner(field)
             if inserter.pastes_only(owner) { return paste_into(.Some(field), text) }
-            let step = write_in(field, text)
+            let before: Option<Reading> = .None
+            let step = write_in(field, text, mut before)
             if step == .Ignored { inserter.paste_only.push(owner) }
+            if step == .Done {
+                return .Ended { outcome: .Inserted { by: .Accessibility, confirmed: true, clipboard_kept: true }, landing: land(field, before, text, .Accessibility) }
+            }
             Desktop.release(field)
             match step {
-                .Done => .Ended { outcome: .Inserted { by: .Accessibility, confirmed: true, clipboard_kept: true } }
                 .Unclear => .Ended { outcome: .Inserted { by: .Accessibility, confirmed: false, clipboard_kept: true } }
                 .Nothing | .Ignored => paste_after_write(text)
                 .Refused => .Ended { outcome: .Refused }
                 .NotAllowed => .Ended { outcome: .NotAllowed }
+                .Done => .Ended { outcome: .Failed { clipboard_kept: true } }
             }
         }
     }
 }
 
-pub fn Paste.check(paste: Paste, waited_ms: u64) -> Option<Outcome> needs { Desktop } {
+pub fn Paste.check(paste: Paste, waited_ms: u64) -> Option<Settled> needs { Desktop } {
     let landed = false
     if paste.field is .Some(field) && paste.before is .Some(before) { landed = arrived(field, before, paste.text) }
     if !landed && waited_ms < PASTE_WAIT_MS { return .None }
-    let kept = close(paste.loan, paste.field)
-    .Some(.Inserted { by: .Paste, confirmed: landed, clipboard_kept: kept })
+    let kept = Desktop.return_clipboard(paste.loan)
+    let landing: Option<Landing> = .None
+    if paste.field is .Some(field) {
+        if landed { landing = land(field, paste.before, paste.text, .Paste) } else { Desktop.release(field) }
+    }
+    .Some(Settled { outcome: .Inserted { by: .Paste, confirmed: landed, clipboard_kept: kept }, landing })
 }
 
-pub fn Paste.finish(paste: Paste, waited_ms: u64) -> Outcome needs { Desktop } {
+pub fn Paste.finish(paste: Paste, waited_ms: u64) -> Settled needs { Desktop } {
     let waited = waited_ms
     while true {
-        if paste.check(waited) is .Some(outcome) { return outcome }
+        if paste.check(waited) is .Some(settled) { return settled }
         Desktop.wait(CHECK_EVERY_MS)
         waited += CHECK_EVERY_MS
     }
-    .Failed { clipboard_kept: false }
+    Settled { outcome: .Failed { clipboard_kept: false }, landing: .None }
 }
 
 priv fn Inserter.pastes_only(inserter: Inserter, owner: i64) -> bool {
@@ -107,9 +121,10 @@ priv fn Inserter.pastes_only(inserter: Inserter, owner: i64) -> bool {
     false
 }
 
-pub fn write_in(field: Field, text: str) -> Step needs { Desktop } {
+pub fn write_in(field: Field, text: str, mut read: Option<Reading>) -> Step needs { Desktop } {
     if !Desktop.writable(field) { return .Nothing }
-    let .Some(before) = Desktop.read(field) else { return .Nothing }
+    read = Desktop.read(field)
+    let .Some(before) = read else { return .Nothing }
     let reply = Desktop.replace_selection(field, text)
     if arrives(field, before, text, WRITE_WAIT_MS) { return .Done }
     if reply == .NoAnswer { return .Unclear }
@@ -155,10 +170,12 @@ priv fn press() -> Step needs { Desktop } {
     if Desktop.press_paste() { .Unclear } else { .Nothing }
 }
 
-priv fn arrived(field: Field, before: Reading, text: str) -> bool needs { Desktop } {
-    let count = before.count - before.selected + utf16_len(text)
+pub fn arrived(field: Field, before: Reading, text: str) -> bool needs { Desktop } {
+    let length = utf16_len(text)
     let .Some(now) = Desktop.read(field) else { return false }
-    now.count == count && Desktop.has_text(field, before.start, text)
+    let added = now.count == before.count - before.selected + length
+    let replaced_hint = before.start == 0 && before.selected == 0 && now.count == length && now.count != before.count
+    (added || replaced_hint) && Desktop.has_text(field, before.start, text)
 }
 
 priv fn arrives(field: Field, before: Reading, text: str, within_ms: u64) -> bool needs { Desktop } {
@@ -172,7 +189,7 @@ priv fn arrives(field: Field, before: Reading, text: str, within_ms: u64) -> boo
     false
 }
 
-priv fn utf16_len(text: str) -> i64 {
+pub fn utf16_len(text: str) -> i64 {
     let units: i64 = 0
     for byte in std.bytes.of_str(text) {
         if byte < 128 || byte >= 192 { units += 1 }

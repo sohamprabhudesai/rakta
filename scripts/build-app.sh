@@ -7,7 +7,9 @@ if ! command -v blood >/dev/null 2>&1; then
 fi
 
 identity="${RAKTA_SIGN_IDENTITY:-Rakta}"
-app="build/Rakta.app"
+app="$PWD/build/Rakta.app"
+installed="${RAKTA_INSTALL_PATH:-/Applications/Rakta.app}"
+bundle_id="$(plutil -extract CFBundleIdentifier raw app/mac/Info.plist)"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 new="$tmp/Rakta.app"
@@ -16,6 +18,12 @@ resources="$new/Contents/Resources"
 draw_icon() {
     local source="$1" pixels="$2" name="$3"
     sips -s format png -z "$pixels" "$pixels" "$tmp/$source.svg" --out "$tmp/Rakta.iconset/icon_$name.png" >/dev/null
+}
+
+keeps_permissions() {
+    local requirement
+    requirement="$(codesign -d -r- "$installed" 2>/dev/null | sed -n 's/^#* *designated => //p')"
+    [[ -n "$requirement" ]] && codesign --verify -R="$requirement" "$app" 2>/dev/null
 }
 
 add_margin() {
@@ -66,16 +74,34 @@ plutil -lint -s "$new/Contents/Info.plist"
 
 if security find-identity -p codesigning | grep -Fq "\"$identity\""; then
     codesign --force --timestamp=none --sign "$identity" "$new"
-    signed="Signed with \"$identity\", so macOS keeps its permissions when you update it."
 else
     codesign --force --sign - "$new"
-    signed="No \"$identity\" certificate was found, so macOS will ask for the permissions again after each build. See docs/MAC-APP.md."
 fi
 codesign --verify --strict "$new"
 
 rm -rf "$app"
 mv "$new" "$app"
+
+echo
 echo "$app is ready."
-echo "$signed"
-echo "To install it, quit Rakta and run:"
-echo "  rm -rf /Applications/Rakta.app && ditto $app /Applications/Rakta.app && open /Applications/Rakta.app"
+if [[ ! -d "$installed" ]]; then
+    echo "To install it, run:"
+    echo
+    echo "  ditto \"$app\" \"$installed\" && open \"$installed\""
+    echo
+    echo "Then allow Microphone and Accessibility when macOS asks."
+elif keeps_permissions; then
+    echo "To update, quit Rakta from its menu and run:"
+    echo
+    echo "  rm -rf \"$installed\" && ditto \"$app\" \"$installed\" && open \"$installed\""
+    echo
+    echo "Its signature matches the installed one, so the permissions stay."
+else
+    echo "To update, quit Rakta from its menu and run:"
+    echo
+    echo "  tccutil reset All $bundle_id"
+    echo "  rm -rf \"$installed\" && ditto \"$app\" \"$installed\" && open \"$installed\""
+    echo
+    echo "Then allow Microphone and Accessibility again. The first command clears only Rakta's old permissions,"
+    echo "which would look turned on but not work for this build."
+fi

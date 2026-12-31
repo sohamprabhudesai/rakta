@@ -8,8 +8,11 @@ priv layer Fake(seen: Seen): rakta.core.Desktop {
     fn front() -> rakta.core.App { rakta.core.App { id: "test.editor", name: "Editor" } }
     fn focus() -> rakta.core.Focus { .Unknown }
     fn release(_field: rakta.core.Field) -> () {}
+    fn same(a: rakta.core.Field, b: rakta.core.Field) -> bool { a.id == b.id }
     fn owner(_field: rakta.core.Field) -> i64 { 0 }
     fn writable(_field: rakta.core.Field) -> bool { false }
+    fn editable(_field: rakta.core.Field) -> bool { false }
+    fn select(_field: rakta.core.Field, _start: i64, _length: i64) -> () {}
     fn read(_field: rakta.core.Field) -> Option<rakta.core.Reading> { .None }
     fn has_text(_field: rakta.core.Field, _start: i64, _text: str) -> bool { false }
     fn replace_selection(_field: rakta.core.Field, _text: str) -> rakta.core.Reply { .NoAnswer }
@@ -23,6 +26,7 @@ priv layer Fake(seen: Seen): rakta.core.Desktop {
         let _ = seen.loans.fetch_add(-1, .SeqCst)
         true
     }
+    fn press_delete() -> bool { false }
     fn press_paste() -> bool {
         let _ = seen.pastes.fetch_add(1, .SeqCst)
         true

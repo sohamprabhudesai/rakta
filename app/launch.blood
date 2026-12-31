@@ -17,8 +17,8 @@ priv fn program_path() -> str needs { std.sys.Env } {
     std.text.from_utf8_slice(path.view_of()) ?? ""
 }
 
-priv fn models_in(folders: Vec<str>) -> str needs { std.sys.Fs } {
-    for folder in folders { if std.sys.Fs.exists("$folder/en-ru-uk.tzf") ?? false { return folder.clone() } }
+priv fn models_in(folders: Vec<str>, model: str) -> str needs { std.sys.Fs } {
+    for folder in folders { if std.sys.Fs.exists("$folder/$model") ?? false { return folder.clone() } }
     folders[0].clone()
 }
 

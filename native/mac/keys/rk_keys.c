@@ -5,8 +5,9 @@
 #include <pthread.h>
 #include <stdlib.h>
 #include <time.h>
+#include <unistd.h>
 
-enum { FN_KEY = 63, GLOBE_KEY = 179, QUEUE_SIZE = 64 };
+enum { FN_KEY = 63, GLOBE_KEY = 179, ESCAPE_KEY = 53, QUEUE_SIZE = 64 };
 
 static const CGEventFlags MODIFIERS = kCGEventFlagMaskAlphaShift | kCGEventFlagMaskShift | kCGEventFlagMaskControl |
                                       kCGEventFlagMaskAlternate | kCGEventFlagMaskCommand;
@@ -71,6 +72,7 @@ void rk_keys_feed(RkKeys *keys, uint32_t type, int64_t code, uint64_t flags, uin
         keys->other_reported = true;
         report(keys, RK_KEYS_OTHER, at_ns);
     }
+    if (type == kCGEventKeyDown && code == ESCAPE_KEY && !keys->fn_held) report(keys, RK_KEYS_ESCAPE, at_ns);
 }
 
 void rk_keys_resume(RkKeys *keys, bool fn_held, uint64_t at_ns) {
@@ -87,6 +89,7 @@ static CGEventRef on_event(CGEventTapProxy proxy, CGEventType type, CGEventRef e
         rk_keys_resume(keys, allowed && (flags & kCGEventFlagMaskSecondaryFn) != 0, now_ns());
         return event;
     }
+    if (CGEventGetIntegerValueField(event, kCGEventSourceUnixProcessID) == getpid()) return event;
     rk_keys_feed(keys, type, CGEventGetIntegerValueField(event, kCGKeyboardEventKeycode), CGEventGetFlags(event),
                  now_ns());
     return event;

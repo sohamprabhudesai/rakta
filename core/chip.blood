@@ -1,0 +1,42 @@
+namespace rakta.core
+
+pub const CHIP_HEIGHT: f32 = 52.0
+
+priv const CHIP_FROM_BOTTOM: f32 = 20.0
+priv const CHIP_FADE_S: f32 = 0.16
+
+priv const HIDDEN: Area = Area { x: 0.0, y: 0.0, w: CHIP_HEIGHT, h: CHIP_HEIGHT }
+
+@derive(Copy, Eq, Show)
+pub struct Chip { pub words: u64 = 0, pub area: Area = HIDDEN, pub alpha: f32 = 0.0, priv wanted: bool = false }
+
+pub fn Chip.new() -> Chip { Chip {} }
+
+pub fn Chip.show(mut chip: Chip, words: u64, width: f32, caret: Option<Place>, room: Place) {
+    chip.words = words
+    chip.area = chip_area(width, caret, room)
+    chip.wanted = true
+}
+
+pub fn Chip.hide(mut chip: Chip) { chip.wanted = false }
+
+pub fn Chip.visible(chip: Chip) -> bool { chip.wanted || chip.alpha > 0.0 }
+
+pub fn Chip.moving(chip: Chip) -> bool { chip.alpha != chip.goal() }
+
+pub fn Chip.step(mut chip: Chip, seconds: f32, calm: bool) {
+    let change = if calm { 1.0 } else { seconds / CHIP_FADE_S }
+    chip.alpha = std.num.clamp(chip.goal(), chip.alpha - change, chip.alpha + change)
+}
+
+pub fn chip_text(words: u64) -> str { if words == 1 { "1 word added" } else { "$words words added" } }
+
+priv fn Chip.goal(chip: Chip) -> f32 { if chip.wanted { 1.0 } else { 0.0 } }
+
+priv fn chip_area(width: f32, caret: Option<Place>, room: Place) -> Area {
+    let area = Area { x: (room.x - width) / 2.0, y: room.y - CHIP_FROM_BOTTOM - CHIP_HEIGHT, w: width, h: CHIP_HEIGHT }
+    let .Some(at) = caret else { return area }
+    if std.f32.abs(at.x - room.x / 2.0) > width / 2.0 + CLEAR_OF_TEXT || at.y < area.y - CLEAR_OF_TEXT { return area }
+    area.y = at.y - CLEAR_OF_TEXT - CHIP_HEIGHT
+    area
+}
