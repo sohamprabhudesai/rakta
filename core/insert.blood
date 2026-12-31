@@ -21,6 +21,7 @@ pub enum Reply { Answered, NoAnswer }
 
 pub shareable service Desktop {
     fn focus() -> Focus
+    fn front() -> App
     fn release(field: Field) -> ()
     fn owner(field: Field) -> i64
     fn writable(field: Field) -> bool

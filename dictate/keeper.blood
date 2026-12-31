@@ -1,0 +1,137 @@
+namespace rakta.dictate
+
+priv const KEEP_HISTORY: bool = true
+
+priv struct Take {
+    id: u64
+    text: str
+    released: u64
+    speech_ms: u64
+    entry: Option<rakta.core.Entry> = .None
+    save_failed: bool = false
+}
+
+priv struct Waiting { paste: rakta.core.Paste, at_ns: u64, entry: rakta.core.Entry }
+
+pub struct Keeper {
+    priv root: str
+    priv store: Option<rakta.store.Store>
+    priv takes: Vec<Take>
+    priv inserter: rakta.core.Inserter
+    priv waiting: Option<Waiting>
+}
+
+pub fn Keeper.new(root: str) -> Keeper {
+    Keeper { root: root.clone(), store: .None, takes: [], inserter: rakta.core.Inserter.new(), waiting: .None }
+}
+
+pub fn Keeper.open(mut keeper: Keeper) needs { std.sys.Fs } fails { std.sys.IoError } {
+    if keeper.store is .None { keeper.store = .Some(rakta.store.Store.open(keeper.root)?) }
+}
+
+pub fn Keeper.busy(keeper: Keeper) -> bool { keeper.waiting is .Some(_) }
+
+pub fn Keeper.hear(mut keeper: Keeper, id: u64, text: str, released: u64, speech_ms: u64) {
+    keeper.takes.push(Take { id, text: text.clone(), released, speech_ms })
+}
+
+pub fn Keeper.save(mut keeper: Keeper, id: u64, events: std.sync.Channel<Heard>) needs { rakta.core.Desktop, std.sys.Fs, std.sys.Clock } {
+    let .Some(i) = keeper.find(id) else { return }
+    if !rakta.core.may_save(focus()) {
+        tell(events, .Saved { id })
+        return
+    }
+    if keeper.write(i) { tell(events, .Saved { id }) } else {
+        keeper.takes[i].save_failed = true
+        tell(events, .SaveFailed { id })
+    }
+}
+
+pub fn Keeper.save_again(mut keeper: Keeper, events: std.sync.Channel<Heard>) needs { rakta.core.Desktop, std.sys.Fs, std.sys.Clock } {
+    for i in 0..keeper.takes.len() {
+        if !keeper.takes[i].save_failed || !keeper.write(i) { continue }
+        keeper.takes[i].save_failed = false
+        tell(events, .Saved { id: keeper.takes[i].id })
+    }
+}
+
+pub fn Keeper.insert(mut keeper: Keeper, id: u64, events: std.sync.Channel<Heard>, news: std.sync.Channel<News>) needs { rakta.core.Desktop, std.sys.Fs } {
+    let .Some(i) = keeper.find(id) else { return }
+    let .Some(entry) = keeper.takes[i].entry.clone() else {
+        tell(events, .Refused { id })
+        let _ = news.send(.Settled { outcome: .Refused })
+        return
+    }
+    keeper.finish(news)
+    let released = keeper.takes[i].released
+    let speech_ms = keeper.takes[i].speech_ms
+    match keeper.inserter.insert(keeper.takes[i].text) {
+        .Ended { outcome } => {
+            let landed = outcome is .Inserted { .. }
+            tell(events, if landed { rakta.core.DictationEvent.Inserted { id } } else { rakta.core.DictationEvent.Refused { id } })
+            if landed { let _ = news.send(.Placed { speech_ms, total_ms: millis_since(released) }) }
+            keeper.settle(mut entry, outcome, news)
+        }
+        .Pasted { paste } => {
+            tell(events, .Inserted { id })
+            let _ = news.send(.Placed { speech_ms, total_ms: millis_since(released) })
+            keeper.waiting = .Some(Waiting { paste, at_ns: std.perf.now_ns(), entry: entry.clone() })
+        }
+    }
+    keeper.takes[i].entry = .Some(entry)
+}
+
+pub fn Keeper.look(mut keeper: Keeper, news: std.sync.Channel<News>) needs { rakta.core.Desktop, std.sys.Fs } {
+    let .Some(waiting) = keeper.waiting else { return }
+    let .Some(outcome) = waiting.paste.check(millis_since(waiting.at_ns)) else { return }
+    let entry = waiting.entry.clone()
+    keeper.waiting = .None
+    keeper.settle(mut entry, outcome, news)
+}
+
+pub fn Keeper.finish(mut keeper: Keeper, news: std.sync.Channel<News>) needs { rakta.core.Desktop, std.sys.Fs } {
+    let .Some(waiting) = keeper.waiting else { return }
+    let outcome = waiting.paste.finish(millis_since(waiting.at_ns))
+    let entry = waiting.entry.clone()
+    keeper.waiting = .None
+    keeper.settle(mut entry, outcome, news)
+}
+
+pub fn Keeper.close(mut keeper: Keeper, news: std.sync.Channel<News>) needs { rakta.core.Desktop, std.sys.Fs, std.sys.Clock } {
+    keeper.finish(news)
+    let secure = !rakta.core.may_save(focus())
+    for i in 0..keeper.takes.len() { if !secure && keeper.takes[i].entry is .None { let _ = keeper.write(i) } }
+}
+
+pub fn Keeper.discard(mut keeper: Keeper, id: u64) { keeper.takes.retain { take => take.id != id } }
+
+priv fn Keeper.settle(mut keeper: Keeper, mut entry: rakta.core.Entry, outcome: rakta.core.Outcome, news: std.sync.Channel<News>) needs { std.sys.Fs } {
+    let _ = news.send(.Settled { outcome })
+    let .Some(store) = keeper.store else { return }
+    store.settle(mut entry, outcome, KEEP_HISTORY) catch {
+        std.sys.IoError { .. } => { let _ = news.send(.Failed { reason: "The words are in history, but what happened to them could not be recorded." }) }
+    }
+}
+
+priv fn Keeper.write(mut keeper: Keeper, i: u64) -> bool needs { rakta.core.Desktop, std.sys.Fs, std.sys.Clock } {
+    try {
+        keeper.open()?
+        let .Some(store) = keeper.store else { return false }
+        let now_ms = (std.sys.Clock.wall().ns / 1000000).to_u64()
+        keeper.takes[i].entry = .Some(store.save(keeper.takes[i].text, rakta.core.Desktop.front(), now_ms)?)
+        true
+    } catch { std.sys.IoError { .. } => false }
+}
+
+priv fn Keeper.find(keeper: Keeper, id: u64) -> Option<u64> {
+    for i in 0..keeper.takes.len() { if keeper.takes[i].id == id { return .Some(i) } }
+    .None
+}
+
+priv fn focus() -> rakta.core.Focus needs { rakta.core.Desktop } {
+    let focus = rakta.core.Desktop.focus()
+    if focus is .On { field } { rakta.core.Desktop.release(field) }
+    focus
+}
+
+priv fn millis_since(at_ns: u64) -> u64 { (std.perf.now_ns() - at_ns) / 1000000 }

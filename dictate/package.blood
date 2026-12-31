@@ -1,0 +1,14 @@
+Package {
+    name: "rakta.dictate"
+    version: "0.0.0"
+    caps: [.Clock, .Fs]
+    test_caps: [.Env]
+    deps: [
+        Dep { name: "rakta.core", caps: [] },
+        Dep { name: "rakta.asr", caps: [], allow_ffi: true },
+        Dep { name: "rakta.insert", caps: [.Clock], allow_ffi: true },
+        Dep { name: "rakta.keys", caps: [], allow_ffi: true },
+        Dep { name: "rakta.mic", caps: [], allow_ffi: true },
+        Dep { name: "rakta.store", caps: [.Fs] },
+    ]
+}

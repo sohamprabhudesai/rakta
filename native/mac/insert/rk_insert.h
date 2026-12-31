@@ -8,6 +8,8 @@ typedef struct RkLoan RkLoan;
 
 AXUIElementRef rk_insert_focused(void);
 
+void rk_insert_front(uint8_t *id, size_t id_len, uint8_t *name, size_t name_len);
+
 bool rk_insert_is_secure(AXUIElementRef field);
 
 bool rk_insert_writable(AXUIElementRef field);

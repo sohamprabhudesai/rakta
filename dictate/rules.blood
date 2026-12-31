@@ -1,0 +1,52 @@
+namespace rakta.dictate
+
+priv const BUSY_TICK_NS: u64 = 100000000
+priv const READY_TICK_NS: u64 = 1000000000
+
+@derive(Copy)
+pub struct Heard { pub event: rakta.core.DictationEvent, pub at_ns: u64 }
+
+pub fn tell(events: std.sync.Channel<Heard>, event: rakta.core.DictationEvent) {
+    let _ = events.send(Heard { event, at_ns: std.perf.now_ns() })
+}
+
+pub fn watch_keys(keys: rakta.keys.KeysHandle, events: std.sync.Channel<Heard>) needs { rakta.keys.KeysLib } {
+    while !events.is_closed() {
+        let .Some(key) = rakta.keys.next_event(keys, KEYS_WAIT_MS) else { continue }
+        let event: rakta.core.DictationEvent = match key.kind { .Down => .FnDown, .Up => .FnUp, .OtherKey => .OtherKey }
+        let _ = events.send(Heard { event, at_ns: key.at_ns })
+    }
+}
+
+priv const KEYS_WAIT_MS: u32 = 200
+
+pub fn decide(events: std.sync.Channel<Heard>, orders: std.sync.Channel<Order>, jobs: std.sync.Channel<Job>, news: std.sync.Channel<News>) {
+    let dictation = rakta.core.Dictation.new()
+    let told = rakta.core.DictationState.Ready
+    while true {
+        let heard = match events.recv_timeout(if told is .Ready { READY_TICK_NS } else { BUSY_TICK_NS }) {
+            .Ok(h) => h
+            .Err(.Timeout) => Heard { event: .Tick, at_ns: std.perf.now_ns() }
+            .Err(.Closed) => { break }
+        }
+        carry_out(dictation.on(heard.event, heard.at_ns), heard.at_ns, orders, jobs)
+        if dictation.state() is .Locked { .. } { carry_out(dictation.on(.Escape, heard.at_ns), heard.at_ns, orders, jobs) }
+        let state = dictation.state()
+        if state != told { let _ = news.send(.Now { state }) }
+        told = state
+    }
+    orders.close()
+}
+
+priv fn carry_out(actions: [rakta.core.DictationAction], at_ns: u64, orders: std.sync.Channel<Order>, jobs: std.sync.Channel<Job>) {
+    for action in actions {
+        match action {
+            .Start { id } => { let _ = orders.send(.Start { id }) }
+            .Finish { id } => { let _ = orders.send(.Finish { id, released: at_ns }) }
+            .Discard { id } => { let _ = orders.send(.Discard { id }) }
+            .Save { id } => { let _ = jobs.send(.Save { id }) }
+            .Insert { id } => { let _ = jobs.send(.Insert { id }) }
+            .Keep { .. } | .Retry { .. } | .Undo { .. } => {}
+        }
+    }
+}

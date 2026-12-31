@@ -1,5 +1,6 @@
 namespace rakta.core
 
+pub const SHORTEST_HOLD_NS: u64 = 350000000
 pub const LONGEST_FINISH_NS: u64 = 10000000000
 pub const UNDO_NS: u64 = 4000000000
 

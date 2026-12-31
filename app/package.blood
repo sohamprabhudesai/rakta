@@ -2,15 +2,16 @@ Package {
     name: "rakta"
     version: "0.0.0"
     entry: "rakta.main"
-    caps: [.Clock, .Stdio, .Scheduler]
-    test_caps: [.Fs]
+    caps: [.Clock, .Env, .Fs, .Stdio, .Scheduler]
     deps: [
         Dep { name: "rakta.core", caps: [] },
+        Dep { name: "rakta.dictate", caps: [.Clock, .Fs], allow_ffi: true },
         Dep { name: "rakta.asr", caps: [], allow_ffi: true },
         Dep { name: "rakta.insert", caps: [.Clock], allow_ffi: true },
         Dep { name: "rakta.keys", caps: [], allow_ffi: true },
         Dep { name: "rakta.mic", caps: [], allow_ffi: true },
         Dep { name: "rakta.kit", caps: [], allow_ffi: true },
+        Dep { name: "rakta.store", caps: [.Fs] },
         Dep { name: "rakta.screen", caps: [], allow_ffi: true },
         Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] },
         Dep { name: "ui.app", source: .Blood, allow_ffi: true },

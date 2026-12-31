@@ -6,7 +6,7 @@ priv enum Win { Line }
 @derive(Copy)
 priv enum Msg { Tick }
 
-priv struct State { motion: rakta.core.Motion, live: rakta.core.Live, turn: u64, screen: Option<ui.Rect> }
+priv struct State { motion: rakta.core.Motion, live: rakta.core.Live, id: u64, screen: Option<ui.Rect> }
 
 priv fn say(line: str) needs { std.sys.Stdio } fails { std.sys.IoError } {
     std.sys.Stdio.write_out("$line\n")?
@@ -24,10 +24,6 @@ priv fn allowed() -> bool needs { rakta.keys.KeysLib, rakta.mic.MicLib, std.sys.
         while !rakta.keys.KeysLib.allowed(false) { std.sys.Clock.sleep(std.time.millis(500)) }
     }
     true
-}
-
-priv fn hold_event(kind: rakta.keys.KeyKind) -> rakta.core.HoldEvent {
-    match kind { .Down => .Down, .Up => .Up, .OtherKey => .OtherKey }
 }
 
 priv fn outcome(o: rakta.core.Outcome) -> str {
@@ -96,32 +92,15 @@ priv fn show_words(mut r: ui.app.Runner<Win, Msg>, mut s: State, fresh: [rakta.a
 
 pub fn main() -> u8 {
     provide { std.sys.Host, std.tasks.PoolTasks, ui.WindowHost, rakta.keys.KeysLib, rakta.mic.MicLib, rakta.asr.TinyAsr, rakta.insert.InsertLib, rakta.insert.Mac, rakta.screen.ScreenLib } {
-        let orders: std.sync.Channel<Order> = std.sync.Channel.unbounded()
-        let jobs: std.sync.Channel<Job> = std.sync.Channel.unbounded()
-        let news: std.sync.Channel<News> = std.sync.Channel.unbounded()
-        let level: std.sync.Atomic<u32> = std.sync.Atomic.new(0)
-        let code: u8 = 0
-        scope {
-            let ear = fork { listen(orders, jobs, news, level) }
-            let scribe = fork { write_down(jobs, news) }
-            code = run(orders, news, level) catch { std.sys.IoError { .. } => 1 }
-            orders.close()
-            ear.join_ok()
-            scribe.join_ok()
-        }
-        report_rest(news) catch { std.sys.IoError { .. } => code = 1 }
-        orders.release()
-        jobs.release()
-        news.release()
-        code
+        start() catch { std.sys.IoError { .. } => 1 }
     }
 }
 
-priv fn report_rest(news: std.sync.Channel<News>) needs { std.sys.Stdio } fails { std.sys.IoError } {
-    while news.try_recv() is .Ok(.Settled { outcome: o }) { say("${outcome(o)}.")? }
-}
-
-priv fn run(orders: std.sync.Channel<Order>, news: std.sync.Channel<News>, level: std.sync.Atomic<u32>) -> u8 needs { rakta.keys.KeysLib, rakta.mic.MicLib, rakta.screen.ScreenLib, ui.WindowHost, std.sys.Clock, std.sys.Stdio } fails { std.sys.IoError } {
+priv fn start() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks, ui.WindowHost, rakta.keys.KeysLib, rakta.mic.MicLib, rakta.asr.TinyAsr, rakta.insert.InsertLib, rakta.core.Desktop, rakta.screen.ScreenLib } fails { std.sys.IoError } {
+    let .Some(home) = std.sys.Env.var("HOME") else {
+        say("Rakta could not find your home folder.")?
+        return 1
+    }
     if !allowed()? {
         say("Rakta needs the microphone. Turn it on in System Settings > Privacy & Security > Microphone.")?
         return 1
@@ -132,10 +111,55 @@ priv fn run(orders: std.sync.Channel<Order>, news: std.sync.Channel<News>, level
         say("macOS refused to let Rakta watch the Fn key.")?
         return 1
     }
+    let events: std.sync.Channel<rakta.dictate.Heard> = std.sync.Channel.unbounded()
+    let orders: std.sync.Channel<rakta.dictate.Order> = std.sync.Channel.unbounded()
+    let jobs: std.sync.Channel<rakta.dictate.Job> = std.sync.Channel.unbounded()
+    let news: std.sync.Channel<rakta.dictate.News> = std.sync.Channel.unbounded()
+    let level: std.sync.Atomic<u32> = std.sync.Atomic.new(0)
+    let root = rakta.store.usual_root(home)
+    let code: u8 = 0
+    scope {
+        let fingers = fork { rakta.dictate.watch_keys(keys, events) }
+        let rules = fork { rakta.dictate.decide(events, orders, jobs, news) }
+        let ear = fork { rakta.dictate.listen(orders, jobs, events, news, level) }
+        let scribe = fork { rakta.dictate.write_down(root, jobs, events, news) }
+        code = run(news, level) catch { std.sys.IoError { .. } => 1 }
+        events.close()
+        fingers.join_ok()
+        rules.join_ok()
+        ear.join_ok()
+        scribe.join_ok()
+    }
+    report_rest(news) catch { std.sys.IoError { .. } => code = 1 }
+    events.release()
+    orders.release()
+    jobs.release()
+    news.release()
+    code
+}
+
+priv fn report_rest(news: std.sync.Channel<rakta.dictate.News>) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    while news.try_recv() is .Ok(item) { if item is .Settled { outcome: o } { say("${outcome(o)}.")? } }
+}
+
+priv fn show_state(mut r: ui.app.Runner<Win, Msg>, mut s: State, state: rakta.core.DictationState) needs { ui.WindowHost, rakta.screen.ScreenLib } {
+    match state {
+        .Listening { id } => {
+            s.id = id
+            find_screen(mut r, mut s)
+            s.live.clear()
+            s.motion.press(rakta.screen.ScreenLib.reduce_motion())
+        }
+        .Locked { .. } => {}
+        .Problem { .. } => s.motion.fail()
+        .Ready | .Finishing { .. } | .Inserted { .. } => s.motion.release()
+    }
+}
+
+priv fn run(news: std.sync.Channel<rakta.dictate.News>, level: std.sync.Atomic<u32>) -> u8 needs { rakta.screen.ScreenLib, ui.WindowHost, std.sys.Stdio } fails { std.sys.IoError } {
     let r = ui.app.Runner.open<Win, Msg>()
     defer r.close()
-    let s = State { motion: rakta.core.Motion.new((std.perf.now_ns() % 4294967295).to_u32()), live: rakta.core.Live.new(), turn: 0, screen: .None }
-    let hold = rakta.core.Hold.new()
+    let s = State { motion: rakta.core.Motion.new((std.perf.now_ns() % 4294967295).to_u32()), live: rakta.core.Live.new(), id: 0, screen: .None }
     let last = std.perf.now_ns()
     let was_moving = true
     let running = true
@@ -153,26 +177,6 @@ priv fn run(orders: std.sync.Channel<Order>, news: std.sync.Channel<News>, level
         if r.has_open_error(.Line) { return 2 }
         if s.screen is .None { find_screen(mut r, mut s) }
 
-        while rakta.keys.next_event(keys, 0) is .Some(event) {
-            match hold.on(hold_event(event.kind), event.at_ns) {
-                .Nothing => {}
-                .Start => {
-                    s.turn += 1
-                    let _ = orders.send(.Start { turn: s.turn })
-                    find_screen(mut r, mut s)
-                    s.live.clear()
-                    s.motion.press(rakta.screen.ScreenLib.reduce_motion())
-                }
-                .Discard => {
-                    let _ = orders.send(.Discard)
-                    s.motion.release()
-                }
-                .Finish => {
-                    let _ = orders.send(.Finish { released: std.perf.now_ns() })
-                    s.motion.release()
-                }
-            }
-        }
         while news.try_recv() is .Ok(item) {
             match item {
                 .Ready => say("Ready. Hold Fn in any app, speak, and let go. Control-C here stops.")?
@@ -180,24 +184,18 @@ priv fn run(orders: std.sync.Channel<Order>, news: std.sync.Channel<News>, level
                     say("Could not load the speech model: $reason")?
                     return 1
                 }
+                .Now { state } => show_state(mut r, mut s, state)
                 .Failed { reason } => {
                     say(reason)?
-                    s.motion.fail()
+                    s.motion.missed()
                 }
                 .Aim { at } => {
                     let screen = s.screen ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
                     s.motion.keep_clear(if at is .Some(caret) { on_screen(caret, screen) } else { .None }, room_of(screen))
                 }
-                .Words { turn, fresh, changing } => if turn == s.turn && s.motion.stage == .Listening { show_words(mut r, mut s, fresh, changing) }
+                .Words { id, fresh, changing } => if id == s.id && s.motion.stage == .Listening { show_words(mut r, mut s, fresh, changing) }
                 .Silent => say("No speech found.")?
-                .Lost { reason } => {
-                    say(reason)?
-                    s.motion.missed()
-                }
-                .Placed { speech_ms, total_ms, landed } => {
-                    say("Release to text $total_ms ms: speech $speech_ms ms, insertion ${total_ms - speech_ms} ms.")?
-                    if !landed { s.motion.missed() }
-                }
+                .Placed { speech_ms, total_ms } => say("Release to text $total_ms ms: speech $speech_ms ms, saving and insertion ${total_ms - speech_ms} ms.")?
                 .Settled { outcome: o } => say("${outcome(o)}.")?
             }
         }
