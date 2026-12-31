@@ -1,0 +1,23 @@
+namespace rakta.pill
+
+test "the pill sits at the bottom centre of the screen" {
+    let at = origin_in(ui.Rect { x: 0.0, y: 0.0, w: 1440.0, h: 900.0 })
+    assert at == ui.app.Point.new(681.0, 40.0)
+}
+
+test "a second screen and the Dock move the pill" {
+    let at = origin_in(ui.Rect { x: -1000.0, y: 70.0, w: 1000.0, h: 700.0 })
+    assert at == ui.app.Point.new(-539.0, 110.0)
+}
+
+test "the window is an overlay that ignores the mouse" {
+    assert spec(.None, true).kind.surface_mode(true) == ui.SurfaceMode.OverlayHud { start_hidden: true, ignores_mouse: true }
+}
+
+test "the skin and the body are drawn" {
+    let w = ui.Scene.open<u8>(16, size().w, size().h)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(0u8, mut sh, ui.OutlineText {}) { _s, mut v => draw(mut v) }
+    assert sh.presented == 1
+    assert sh.quads == 2
+}
