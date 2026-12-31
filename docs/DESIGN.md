@@ -9,6 +9,7 @@ Images are in `design/screens/` at twice the real size. `design/source/Artery.ht
 | Image | What it is |
 | --- | --- |
 | `Main.png` | Home: a journal of what you said, each entry under its own vessel |
+| `Languages.png` | Home in English, Hindi, Marathi and Telugu, for the README. Open `design/source/Artery.html#languages` |
 | `Dictate.png` | The line and live words over another app |
 | `LineStates.png` | The six states of the line |
 | `Words.png` | Dictionary and snippets |
