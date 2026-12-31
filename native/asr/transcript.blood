@@ -3,10 +3,8 @@ namespace rakta.asr
 @derive(Eq, Show)
 pub struct Word { pub text: str, pub start: f64, pub end: f64, pub join: bool }
 
-/// The words heard so far: `settled` ones are final, `changing` ones are not.
 pub struct Transcript { pub settled: Vec<Word> = [], pub changing: Vec<Word> = [] }
 
-/// Adds one batch of TinyASR's JSON events.
 pub fn Transcript.apply(mut t: Transcript, events: str) fails { std.json.Bad } {
     let list = std.json.Cursor.new(std.bytes.of_str(events))
     while true {
@@ -25,7 +23,6 @@ pub fn Transcript.apply(mut t: Transcript, events: str) fails { std.json.Bad } {
     }
 }
 
-/// The words as text. A word marked `join` follows the last one without a space.
 pub fn text_of(words: [Word]) -> str {
     let out = ""
     for word in words {

@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Tests that get-models.sh refuses a corrupted file. Uses no network.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

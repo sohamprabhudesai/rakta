@@ -15,7 +15,6 @@ static double now_seconds(void) {
     return (double)clock_gettime_nsec_np(CLOCK_UPTIME_RAW) / 1e9;
 }
 
-// TinyASR is fastest on the performance cores alone.
 static uint32_t performance_cores(void) {
     int32_t cores = 0;
     size_t size = sizeof cores;

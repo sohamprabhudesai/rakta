@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Checks, lints and tests everything.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 

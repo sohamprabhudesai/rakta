@@ -1,7 +1,7 @@
 Package {
     name: "rakta.insert"
     version: "0.0.0"
-    caps: [.Clock, .Stdio] // Only the demo uses these.
+    caps: []
     ffi: Ffi {
         symbols: ["rk_insert_*"]
         macos: Link {

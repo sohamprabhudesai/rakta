@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Downloads the speech models in scripts/models.txt and checks them.
-# A file that fails its check is never installed.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

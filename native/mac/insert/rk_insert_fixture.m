@@ -24,9 +24,8 @@ static NSWindow *window_with(NSView *view) {
     dispatch_once(&once, ^{
         [NSApplication sharedApplication];
         [NSApp setActivationPolicy:NSApplicationActivationPolicyProhibited];
-        [NSApp finishLaunching]; // Accessibility does not answer before this.
+        [NSApp finishLaunching];
     });
-    // Accessibility lists only windows that are on screen.
     NSWindow *window = [[NSWindow alloc] initWithContentRect:NSMakeRect(-9000, -9000, 300, 200) styleMask:NSWindowStyleMaskBorderless backing:NSBackingStoreBuffered defer:NO];
     window.releasedWhenClosed = NO;
     window.alphaValue = 0;
@@ -35,7 +34,6 @@ static NSWindow *window_with(NSView *view) {
     return window;
 }
 
-// By role, as only the app in front has a focused field.
 static id find(AXUIElementRef from, NSString *role, int depth) {
     CFTypeRef value = NULL;
     if (AXUIElementCopyAttributeValue(from, kAXRoleAttribute, &value) == kAXErrorSuccess && [CFBridgingRelease(value) isEqual:role]) return (__bridge id)from;

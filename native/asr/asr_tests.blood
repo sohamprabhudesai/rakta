@@ -1,7 +1,5 @@
-// These need `scripts/build-tinyasr.sh` and `scripts/get-models.sh` first.
 namespace rakta.asr
 
-/// The samples of a 16-bit, 16 kHz mono WAV file.
 priv fn wav_samples(bytes: [u8]) -> Vec<f32> {
     let at: u64 = 12
     while bytes[at..at + 4] != std.bytes.of_str("data") {

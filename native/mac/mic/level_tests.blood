@@ -1,6 +1,5 @@
 namespace rakta.mic
 
-/// The level of steady samples at this many dBFS.
 priv fn at_db(db: f64) -> f32 {
     level(Vec.filled(480, std.f64.pow(10.0, db / 20.0).to_f32()))
 }

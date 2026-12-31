@@ -12,13 +12,13 @@ The riskiest parts, as plain as possible, on real devices.
   - Done when: A Blood test transcribes a known WAV file.
 - [x] **0.3** Script the download of the `en-ru-uk` pack and `silero_vad` from Hugging Face. Record a SHA-256 for each file and refuse a mismatch.
   - Done when: A corrupted file is rejected with a clear message.
-- [ ] **0.4** Capture the microphone as 16 kHz mono float samples, and expose a level value for the blob.
+- [x] **0.4** Capture the microphone as 16 kHz mono float samples, and expose a level value for the blob.
   - Done when: A recorded clip plays back cleanly; the level follows speech.
-- [ ] **0.5** Detect Fn down and up anywhere with an event tap. Ask for Accessibility permission.
+- [x] **0.5** Detect Fn down and up anywhere with an event tap. Ask for Accessibility permission.
   - Done when: Hold and release are reported while another app is in front.
-- [ ] **0.6** Insert text into the app in front.
+- [x] **0.6** Insert text into the app in front.
   - Done when: Works in Notes, Chrome and Terminal.
-- [ ] **0.7** Show a plain red pill in an `OverlayHud` window.
+- [x] **0.7** Show a plain red pill in an `OverlayHud` window.
   - Done when: It appears without taking focus from the app in front.
 - [ ] **0.8** Android spike: one Activity with `BloodView`, plus TinyASR built for `aarch64-linux-android`.
   - Done when: A bundled clip is transcribed on a physical phone.

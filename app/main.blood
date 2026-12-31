@@ -1,7 +1,149 @@
 namespace rakta
 
-pub fn main() fails { std.sys.IoError } {
-    provide { std.sys.Host } {
-        std.sys.Stdio.write_out("Rakta ${rakta.core.version()}\n")?
+@derive(Copy, Eq)
+priv enum Win { Pill }
+
+@derive(Copy)
+priv enum Msg { Tick }
+
+@derive(Copy)
+priv struct State { origin: Option<ui.app.Point> = .None, listening: bool = false }
+
+priv const SHORTEST_NS: u64 = 350000000
+
+priv fn say(line: str) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out("$line\n")?
+}
+
+priv fn reason(err: [u8]) -> str {
+    let end: u64 = 0
+    while end < err.len() && err[end] != 0 { end += 1 }
+    std.text.from_utf8_slice(err[0..end]) ?? "unreadable error"
+}
+
+priv fn allowed() -> bool needs { rakta.keys.KeysLib, rakta.mic.MicLib, std.sys.Clock, std.sys.Stdio } fails { std.sys.IoError } {
+    if rakta.mic.MicLib.permission() == 0 {
+        say("Waiting for the Microphone permission.")?
+        rakta.mic.MicLib.ask()
+        while rakta.mic.MicLib.permission() == 0 { std.sys.Clock.sleep(std.time.millis(200)) }
+    }
+    if rakta.mic.MicLib.permission() != 1 { return false }
+    if !rakta.keys.KeysLib.allowed(true) {
+        say("Waiting for the Accessibility permission.")?
+        while !rakta.keys.KeysLib.allowed(false) { std.sys.Clock.sleep(std.time.millis(500)) }
+    }
+    true
+}
+
+priv fn hear(mic: rakta.mic.MicHandle, asr: rakta.asr.AsrHandle, mut heard: rakta.asr.Transcript) needs { rakta.mic.MicLib, rakta.asr.AsrLib } fails { std.json.Bad, std.Malformed } {
+    let block: Vec<f32> = Vec.filled(1600, 0.0)
+    while true {
+        let n = rakta.mic.MicLib.read(mic, mut block)
+        if n == 0 { return }
+        if rakta.asr.AsrLib.push(asr, block.view_of()[0..n]) is .Some(events) { heard.apply(events.to_str()?)? }
+    }
+}
+
+priv fn outcome(o: rakta.insert.Outcome) -> str {
+    match o {
+        .Inserted { by, confirmed, .. } => {
+            let how = match by { .Accessibility => "Accessibility", .Paste => "paste" }
+            if confirmed { "Inserted by $how" } else { "Sent by $how, not confirmed" }
+        }
+        .Refused => "Refused: this is a password field, or secure input is on"
+        .NotAllowed => "Not inserted: the Accessibility permission is missing"
+        .Failed { .. } => "Not inserted: this app did not accept text"
+    }
+}
+
+pub fn main() -> u8 fails { std.sys.IoError, std.json.Bad, std.Malformed } {
+    provide { std.sys.Host, ui.WindowHost, rakta.keys.KeysLib, rakta.mic.MicLib, rakta.asr.AsrLib, rakta.insert.InsertLib, rakta.insert.Mac } {
+        let err: Vec<u8> = Vec.filled(512, 0)
+        let .Some(asr) = rakta.asr.AsrLib.load(c"models/en-ru-uk.tzf", c"models/silero_vad.onnx", mut err) else {
+            say("Could not load the speech model: ${reason(err)}")?
+            return 1
+        }
+        defer rakta.asr.AsrLib.unload(asr)
+        if !allowed()? {
+            say("Rakta needs the microphone. Turn it on in System Settings > Privacy & Security > Microphone.")?
+            return 1
+        }
+        let .Some(keys) = rakta.keys.KeysLib.open() else { return 1 }
+        defer rakta.keys.KeysLib.close(keys)
+        if rakta.keys.KeysLib.start(keys) != 0 {
+            say("macOS refused to let Rakta watch the Fn key.")?
+            return 1
+        }
+
+        let r = ui.app.Runner.open<Win, Msg>()
+        defer r.close()
+        say("Ready. Hold Fn in any app, speak, and let go. Control-C here stops.")?
+
+        let s = State {}
+        let mic: Option<rakta.mic.MicHandle> = .None
+        let heard = rakta.asr.Transcript {}
+        let down_at: u64 = 0
+        let running = true
+        while running {
+            running = r.next(
+                mut s,
+                { s, mut sh =>
+                    sh.window_with(.Pill, "Rakta", rakta.pill.spec(s.origin, s.listening))
+                    sh.every("tick", std.time.millis(15), .Tick)
+                },
+                { _w, _s, mut v => rakta.pill.draw(mut v) },
+                { mut _s, move _msg, mut _cmds => {} },
+            )
+            if r.has_open_error(.Pill) { return 2 }
+
+            if mic is .Some(m) { hear(m, asr, mut heard)? }
+            let .Some(event) = rakta.keys.next_event(keys, 0) else { continue }
+            match event.kind {
+                .Down => {
+                    down_at = event.at_ns
+                    heard = rakta.asr.Transcript {}
+                    if rakta.asr.AsrLib.start(asr, c"en", c"", mut err) != 0 {
+                        say("Speech did not start: ${reason(err)}")?
+                        continue
+                    }
+                    mic = rakta.mic.MicLib.start(mut err)
+                    if mic is .None {
+                        say("The microphone did not start: ${reason(err)}")?
+                        continue
+                    }
+                    r.with_window(.Pill) { mut w =>
+                        let _ = w.set_dock_icon_visible(false)
+                        if w.display_at_pointer() is .Some(d) { s.origin = .Some(rakta.pill.origin_in(d.visible_rect())) }
+                    }
+                    s.listening = true
+                }
+                .OtherKey => {
+                    if mic is .Some(m) { rakta.mic.MicLib.free(m) }
+                    mic = .None
+                    s.listening = false
+                }
+                .Up => {
+                    let .Some(m) = mic else { continue }
+                    let released = std.perf.now_ns()
+                    rakta.mic.MicLib.stop(m)
+                    hear(m, asr, mut heard)?
+                    rakta.mic.MicLib.free(m)
+                    mic = .None
+                    s.listening = false
+                    if event.at_ns - down_at < SHORTEST_NS { continue }
+                    if rakta.asr.AsrLib.finish(asr) is .Some(events) { heard.apply(events.to_str()?)? }
+                    let text = rakta.asr.text_of(heard.settled)
+                    if text.is_empty() {
+                        say("No speech found.")?
+                        continue
+                    }
+                    let recognised = std.perf.now_ns()
+                    let done = rakta.insert.insert(text)
+                    let ended = std.perf.now_ns()
+                    say("${outcome(done)}. Speech ${(recognised - released) / 1000000} ms, insertion ${(ended - recognised) / 1000000} ms.")?
+                }
+            }
+        }
+        0
     }
 }

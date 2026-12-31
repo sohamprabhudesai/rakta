@@ -1,19 +1,14 @@
-// These feed made-up events to the code behind the event tap. The tap itself
-// needs the Accessibility permission and a real Fn key: see `demo.blood`.
 namespace rakta.keys
 
-// CGEventType
 priv const KEY_DOWN: u32 = 10
 priv const FLAGS_CHANGED: u32 = 12
 
-// Key codes
 priv const LETTER: i64 = 0
 priv const SHIFT: i64 = 56
 priv const FN: i64 = 63
 priv const LEFT_ARROW: i64 = 123
 priv const GLOBE: i64 = 179
 
-// CGEventFlags
 priv const SHIFT_FLAG: u64 = 0x20000
 priv const FN_FLAG: u64 = 0x800000
 
@@ -21,7 +16,6 @@ priv fn opened() -> KeysHandle needs { KeysLib } fails { std.NotFound } {
     KeysLib.open().get()?
 }
 
-/// Every event waiting, as text such as "down@1 up@5", then closes the handle.
 priv fn drained(keys: KeysHandle) -> str needs { KeysLib } {
     let seen = ""
     while next_event(keys, 0) is .Some(event) {
@@ -63,7 +57,6 @@ test "keys pressed without Fn are not reported" {
     provide { KeysLib } {
         let keys = opened()?
         KeysLib.feed(keys, KEY_DOWN, LETTER, 0, 1)
-        // macOS sets the Fn flag on arrow keys even when Fn is not held.
         KeysLib.feed(keys, KEY_DOWN, LEFT_ARROW, FN_FLAG, 2)
         KeysLib.feed(keys, FLAGS_CHANGED, SHIFT, SHIFT_FLAG, 3)
         KeysLib.feed(keys, FLAGS_CHANGED, SHIFT, 0, 4)
