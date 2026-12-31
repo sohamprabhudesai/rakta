@@ -10,7 +10,7 @@ The riskiest parts, as plain as possible, on real devices.
   - Done when: `scripts/check.sh` passes on an empty app.
 - [ ] **0.2** Script the TinyASR build for macOS arm64 at commit `c2e03f26442ab2e4b9e14c3919a85eede2f86d84` with `cargo build --release --features c-api`. Wrap it in `native/asr/rk_asr.c`.
   - Done when: A Blood test transcribes a known WAV file.
-- [ ] **0.3** Script the download of the `en-ru-uk` pack and `silero_vad` from Hugging Face. Record a SHA-256 for each file and refuse a mismatch.
+- [x] **0.3** Script the download of the `en-ru-uk` pack and `silero_vad` from Hugging Face. Record a SHA-256 for each file and refuse a mismatch.
   - Done when: A corrupted file is rejected with a clear message.
 - [ ] **0.4** Capture the microphone as 16 kHz mono float samples, and expose a level value for the blob.
   - Done when: A recorded clip plays back cleanly; the level follows speech.
