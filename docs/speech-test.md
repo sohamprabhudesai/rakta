@@ -101,3 +101,26 @@ Two things to look for in the real recordings:
 | Mixed Hindi-English | Hindi | 25.0% | 9.4% |
 
 100 ms of silence still lost one clip. 200 ms lost none, but first words were steadier with 500 ms. The final pass after release took 32 ms with the silence and 36 ms without it in the English pack, and 72 ms and 67 ms in the Hindi pack: no difference beyond the noise of a busy Mac.
+
+### Language setting for the Hindi pack
+
+**Synthetic, not a result.** TinyASR takes one language per session. The 100 clips were scored with each language the Hindi pack has, on 31 December 2026. Hindi is best for all three kinds of speech, so Rakta always uses it with this pack.
+
+| Speech | Hindi | Marathi | Urdu |
+| --- | --- | --- | --- |
+| Indian English | 7.5% | 9.6% | 9.6% |
+| Hindi | 1.3% | 24.2% | 100.4% |
+| Mixed Hindi-English | 9.8% | 19.6% | 96.7% |
+
+Urdu is written in its own letters, which the scorer does not accept for Hindi.
+
+### Speed and memory
+
+On an M4 with other work running, over six short synthetic clips:
+
+| Pack | Final pass after release | Memory when loaded | Most while listening |
+| --- | --- | --- | --- |
+| English | 22 ms | 56 MB | 72 MB |
+| Hindi | 57 ms | 62 MB | 76 MB |
+
+This is speech recognition only. Turning Hindi into English letters adds about 0.01 ms for a sentence of 23 words and under 0.1 ms for 230. Saving and insertion come on top and do not depend on the pack.

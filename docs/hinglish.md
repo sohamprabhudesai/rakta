@@ -2,7 +2,7 @@
 
 The Hindi pack writes Hindi, and many English words, in Devanagari. `core/letters.blood` turns that into what people type: “इस मंथ का बजट 50 हज़ार रुपये है.” becomes “Is month ka budget 50 hazaar rupaye hai.”
 
-It is not connected to the app yet. English letters will be the default for mixed speech, with Devanagari as a setting.
+The app uses it with the Hindi pack. English letters are the default; `scripts/run-mac.sh devanagari` keeps Devanagari, and `scripts/run-mac.sh latin` goes back. The English pack's text is never converted.
 
 ## How a word is spelled
 
