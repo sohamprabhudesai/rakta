@@ -1,0 +1,79 @@
+namespace rakta.core
+
+priv const FADE_IN_S: f32 = 0.18
+priv const BLOCKED_S: f32 = 2.5
+priv const LINE_ROOM: f32 = 600.0
+priv const LINE_HEIGHT: f32 = 190.0
+
+@derive(Copy, Eq, Show)
+pub enum Stage { Rest, Listening, Returning, Blocked }
+
+@derive(Copy, Eq, Show)
+pub struct Area { pub x: f32, pub y: f32, pub w: f32, pub h: f32 }
+
+pub struct Motion {
+    pub stage: Stage
+    pub spots: Vec<Spot>
+    pub discs: Vec<Disc>
+    pub inside: f32
+    pub alpha: f32
+    priv line: Line
+    priv since: f32
+    priv calm: bool
+}
+
+pub fn Motion.new(seed: u32) -> Motion {
+    Motion { stage: .Rest, spots: [], discs: [], inside: 0.0, alpha: 1.0, line: Line.new(seed), since: 0.0, calm: false }
+}
+
+pub fn Motion.press(mut motion: Motion, calm: bool) {
+    motion.calm = calm
+    motion.line.clear()
+    if motion.stage != .Rest { motion.line.close() }
+    motion.enter(.Listening)
+}
+
+pub fn Motion.release(mut motion: Motion) { if motion.stage == .Listening { motion.enter(.Rest) } }
+
+pub fn Motion.keep_clear(mut motion: Motion, caret: Option<Place>, room: Place) {
+    if motion.stage == .Listening { motion.line.keep_clear(caret, room) }
+}
+
+pub fn Motion.missed(mut motion: Motion) { if motion.stage == .Rest || motion.stage == .Returning { motion.fail() } }
+
+pub fn Motion.fail(mut motion: Motion) { motion.enter(.Blocked) }
+
+pub fn Motion.moving(motion: Motion) -> bool { motion.stage != .Rest || !motion.line.settled() }
+
+pub fn Motion.step(mut motion: Motion, seconds: f32, voice: f32, room: Place) {
+    motion.line.step(seconds, if motion.stage == .Listening { .Open } else { .Shut }, voice, motion.calm)
+    motion.alpha = 1.0
+    if motion.stage == .Blocked {
+        if motion.age() <= BLOCKED_S {
+            blocked(room, mut motion.spots, mut motion.discs)
+            motion.inside = 1.0
+            return
+        }
+        motion.line.close()
+        motion.enter(.Returning)
+    }
+    motion.line.shape(room, motion.calm, mut motion.spots)
+    motion.line.discs(motion.spots, motion.calm, mut motion.discs)
+    motion.inside = std.num.clamp(motion.line.open * 1.6 - 0.5, 0.0, 1.0)
+    if motion.stage == .Returning {
+        motion.alpha = if motion.calm { 1.0 } else { std.num.clamp(motion.age() / FADE_IN_S, 0.0, 1.0) }
+        if motion.alpha >= 1.0 { motion.enter(.Rest) }
+    }
+}
+
+pub fn window_area(room: Place) -> Area {
+    let w = std.num.min(LINE_ROOM, room.x)
+    Area { x: (room.x - w) / 2.0, y: room.y - LINE_HEIGHT, w, h: LINE_HEIGHT }
+}
+
+priv fn Motion.enter(mut motion: Motion, stage: Stage) {
+    motion.stage = stage
+    motion.since = motion.line.now()
+}
+
+priv fn Motion.age(motion: Motion) -> f32 { motion.line.now() - motion.since }

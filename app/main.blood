@@ -1,22 +1,15 @@
 namespace rakta
 
 @derive(Copy, Eq)
-priv enum Win { Pill }
+priv enum Win { Line }
 
 @derive(Copy)
 priv enum Msg { Tick }
 
-@derive(Copy)
-priv struct State { origin: Option<ui.app.Point> = .None, listening: bool = false }
+priv struct State { motion: rakta.core.Motion, screen: Option<ui.Rect> }
 
 priv fn say(line: str) needs { std.sys.Stdio } fails { std.sys.IoError } {
     std.sys.Stdio.write_out("$line\n")?
-}
-
-priv fn reason(err: [u8]) -> str {
-    let end: u64 = 0
-    while end < err.len() && err[end] != 0 { end += 1 }
-    std.text.from_utf8_slice(err[0..end]) ?? "unreadable error"
 }
 
 priv fn allowed() -> bool needs { rakta.keys.KeysLib, rakta.mic.MicLib, std.sys.Clock, std.sys.Stdio } fails { std.sys.IoError } {
@@ -31,15 +24,6 @@ priv fn allowed() -> bool needs { rakta.keys.KeysLib, rakta.mic.MicLib, std.sys.
         while !rakta.keys.KeysLib.allowed(false) { std.sys.Clock.sleep(std.time.millis(500)) }
     }
     true
-}
-
-priv fn hear(mic: rakta.mic.MicHandle, mut asr: rakta.asr.Asr) needs { rakta.mic.MicLib, rakta.asr.TinyAsr } fails { rakta.asr.Failure } {
-    let block: Vec<f32> = Vec.filled(1600, 0.0)
-    while true {
-        let n = rakta.mic.MicLib.read(mic, mut block)
-        if n == 0 { return }
-        asr.push(block.view_of()[0..n])?
-    }
 }
 
 priv fn hold_event(kind: rakta.keys.KeyKind) -> rakta.core.HoldEvent {
@@ -58,114 +42,156 @@ priv fn outcome(o: rakta.core.Outcome) -> str {
     }
 }
 
-priv struct Sent { paste: rakta.core.Paste, at_ns: u64 }
+priv fn room_of(screen: ui.Rect) -> rakta.core.Place { rakta.core.Place { x: screen.w, y: screen.h } }
 
-priv fn millis_since(at_ns: u64) -> u64 { (std.perf.now_ns() - at_ns) / 1000000 }
+priv fn on_screen(at: rakta.insert.Caret, screen: ui.Rect) -> Option<rakta.core.Place> {
+    let x = at.x.to_f32() - screen.x
+    let y = screen.h - (at.y.to_f32() - screen.y)
+    if x < 0.0 || y < 0.0 || x > screen.w || y > screen.h { .None } else { .Some(rakta.core.Place { x, y }) }
+}
 
-pub fn main() -> u8 fails { std.sys.IoError, rakta.asr.Failure } {
-    provide { std.sys.Host, ui.WindowHost, rakta.keys.KeysLib, rakta.mic.MicLib, rakta.asr.TinyAsr, rakta.insert.InsertLib, rakta.insert.Mac } {
-        let err: Vec<u8> = Vec.filled(512, 0)
-        let asr = try { rakta.asr.Asr.load("models/en-ru-uk.tzf", "models/silero_vad.onnx")? } catch {
-            rakta.asr.Failure { reason } => {
-                say("Could not load the speech model: $reason")?
-                return 1
-            }
+priv fn window_of(s: State) -> ui.app.WindowSpec {
+    let screen = s.screen ?? ui.Rect { x: 0.0, y: 0.0, w: 600.0, h: 400.0 }
+    let box = rakta.core.window_area(room_of(screen))
+    ui.app.WindowSpec {
+        kind: .OverlayHud {
+            size: ui.Size.new(box.w, box.h)
+            origin: .Some(ui.app.Point.new(screen.x + box.x, screen.y + screen.h - box.y - box.h))
+            ignores_mouse: true
+            visible: s.screen is .Some(_)
         }
-        if !allowed()? {
-            say("Rakta needs the microphone. Turn it on in System Settings > Privacy & Security > Microphone.")?
-            return 1
+        motion: .Instant
+    }
+}
+
+priv fn draw(s: State, mut v: ui.View<Msg>) {
+    let .Some(screen) = s.screen else { return }
+    let box = rakta.core.window_area(room_of(screen))
+    v.stack("line", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+        rakta.kit.draw_artery(mut v, s.motion, rakta.core.Place { x: box.x, y: box.y })
+    }
+}
+
+priv fn find_screen(mut r: ui.app.Runner<Win, Msg>, mut s: State) needs { ui.WindowHost } {
+    let _ = r.with_window(.Line) { mut w =>
+        let _ = w.set_dock_icon_visible(false)
+        if w.display_at_pointer() is .Some(d) { s.screen = .Some(d.visible_rect()) }
+    }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks, ui.WindowHost, rakta.keys.KeysLib, rakta.mic.MicLib, rakta.asr.TinyAsr, rakta.insert.InsertLib, rakta.insert.Mac, rakta.screen.ScreenLib } {
+        let orders: std.sync.Channel<Order> = std.sync.Channel.unbounded()
+        let jobs: std.sync.Channel<Job> = std.sync.Channel.unbounded()
+        let news: std.sync.Channel<News> = std.sync.Channel.unbounded()
+        let level: std.sync.Atomic<u32> = std.sync.Atomic.new(0)
+        let code: u8 = 0
+        scope {
+            let ear = fork { listen(orders, jobs, news, level) }
+            let scribe = fork { write_down(jobs, news) }
+            code = run(orders, news, level) catch { std.sys.IoError { .. } => 1 }
+            orders.close()
+            ear.join_ok()
+            scribe.join_ok()
         }
-        let .Some(keys) = rakta.keys.KeysLib.open() else { return 1 }
-        defer rakta.keys.KeysLib.close(keys)
-        if rakta.keys.KeysLib.start(keys) != 0 {
-            say("macOS refused to let Rakta watch the Fn key.")?
-            return 1
-        }
+        report_rest(news) catch { std.sys.IoError { .. } => code = 1 }
+        orders.release()
+        jobs.release()
+        news.release()
+        code
+    }
+}
 
-        let r = ui.app.Runner.open<Win, Msg>()
-        defer r.close()
-        say("Ready. Hold Fn in any app, speak, and let go. Control-C here stops.")?
+priv fn report_rest(news: std.sync.Channel<News>) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    while news.try_recv() is .Ok(.Settled { outcome: o }) { say("${outcome(o)}.")? }
+}
 
-        let s = State {}
-        let mic: Option<rakta.mic.MicHandle> = .None
-        let hold = rakta.core.Hold.new()
-        let inserter = rakta.core.Inserter.new()
-        let sent: Option<Sent> = .None
-        let running = true
-        while running {
-            running = r.next(
-                mut s,
-                { s, mut sh =>
-                    sh.window_with(.Pill, "Rakta", rakta.pill.spec(s.origin, s.listening))
-                    sh.every("tick", std.time.millis(15), .Tick)
-                },
-                { _w, _s, mut v => rakta.pill.draw(mut v) },
-                { mut _s, move _msg, mut _cmds => {} },
-            )
-            if r.has_open_error(.Pill) { return 2 }
+priv fn run(orders: std.sync.Channel<Order>, news: std.sync.Channel<News>, level: std.sync.Atomic<u32>) -> u8 needs { rakta.keys.KeysLib, rakta.mic.MicLib, rakta.screen.ScreenLib, ui.WindowHost, std.sys.Clock, std.sys.Stdio } fails { std.sys.IoError } {
+    if !allowed()? {
+        say("Rakta needs the microphone. Turn it on in System Settings > Privacy & Security > Microphone.")?
+        return 1
+    }
+    let .Some(keys) = rakta.keys.KeysLib.open() else { return 1 }
+    defer rakta.keys.KeysLib.close(keys)
+    if rakta.keys.KeysLib.start(keys) != 0 {
+        say("macOS refused to let Rakta watch the Fn key.")?
+        return 1
+    }
+    let r = ui.app.Runner.open<Win, Msg>()
+    defer r.close()
+    let s = State { motion: rakta.core.Motion.new((std.perf.now_ns() % 4294967295).to_u32()), screen: .None }
+    let hold = rakta.core.Hold.new()
+    let last = std.perf.now_ns()
+    let was_moving = true
+    let running = true
+    while running {
+        running = r.next(
+            mut s,
+            { s, mut sh =>
+                sh.window_with(.Line, "Rakta", window_of(s))
+                sh.every("tick", std.time.millis(15), .Tick)
+                if s.motion.moving() { sh.frame() }
+            },
+            { _w, s, mut v => draw(s, mut v) },
+            { mut _s, move _msg, mut _cmds => {} },
+        )
+        if r.has_open_error(.Line) { return 2 }
+        if s.screen is .None { find_screen(mut r, mut s) }
 
-            if mic is .Some(m) { hear(m, mut asr)? }
-            if sent is .Some(waiting) && waiting.paste.check(millis_since(waiting.at_ns)) is .Some(done) {
-                say("${outcome(done)}.")?
-                sent = .None
-            }
-            let .Some(event) = rakta.keys.next_event(keys, 0) else { continue }
+        while rakta.keys.next_event(keys, 0) is .Some(event) {
             match hold.on(hold_event(event.kind), event.at_ns) {
                 .Nothing => {}
                 .Start => {
-                    try { asr.start("en", "")? } catch {
-                        rakta.asr.Failure { reason } => {
-                            say("Speech did not start: $reason")?
-                            continue
-                        }
-                    }
-                    mic = rakta.mic.MicLib.start(mut err)
-                    if mic is .None {
-                        say("The microphone did not start: ${reason(err)}")?
-                        continue
-                    }
-                    r.with_window(.Pill) { mut w =>
-                        let _ = w.set_dock_icon_visible(false)
-                        if w.display_at_pointer() is .Some(d) { s.origin = .Some(rakta.pill.origin_in(d.visible_rect())) }
-                    }
-                    s.listening = true
+                    let _ = orders.send(.Start)
+                    find_screen(mut r, mut s)
+                    s.motion.press(rakta.screen.ScreenLib.reduce_motion())
                 }
                 .Discard => {
-                    if mic is .Some(m) { rakta.mic.MicLib.free(m) }
-                    mic = .None
-                    asr.stop()
-                    s.listening = false
+                    let _ = orders.send(.Discard)
+                    s.motion.release()
                 }
                 .Finish => {
-                    let .Some(m) = mic else { continue }
-                    let released = std.perf.now_ns()
-                    rakta.mic.MicLib.stop(m)
-                    hear(m, mut asr)?
-                    rakta.mic.MicLib.free(m)
-                    mic = .None
-                    s.listening = false
-                    let text = asr.finish()?
-                    if text.is_empty() {
-                        say("No speech found.")?
-                        continue
-                    }
-                    let recognised = std.perf.now_ns()
-                    if sent is .Some(waiting) {
-                        say("${outcome(waiting.paste.finish(millis_since(waiting.at_ns)))}.")?
-                        sent = .None
-                    }
-                    let delivery = inserter.insert(text)
-                    let ended = std.perf.now_ns()
-                    say("Release to text ${(ended - released) / 1000000} ms: speech ${(recognised - released) / 1000000} ms, insertion ${(ended - recognised) / 1000000} ms.")?
-                    match delivery {
-                        .Ended { outcome: done } => { say("${outcome(done)}.")? }
-                        .Pasted { paste } => { sent = .Some(Sent { paste, at_ns: ended }) }
-                    }
+                    let _ = orders.send(.Finish { released: std.perf.now_ns() })
+                    s.motion.release()
                 }
             }
         }
-        if sent is .Some(waiting) { say("${outcome(waiting.paste.finish(millis_since(waiting.at_ns)))}.")? }
-        asr.unload()
-        0
+        while news.try_recv() is .Ok(item) {
+            match item {
+                .Ready => say("Ready. Hold Fn in any app, speak, and let go. Control-C here stops.")?
+                .NoModel { reason } => {
+                    say("Could not load the speech model: $reason")?
+                    return 1
+                }
+                .Failed { reason } => {
+                    say(reason)?
+                    s.motion.fail()
+                }
+                .Aim { at } => {
+                    let screen = s.screen ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+                    s.motion.keep_clear(if at is .Some(caret) { on_screen(caret, screen) } else { .None }, room_of(screen))
+                }
+                .Silent => say("No speech found.")?
+                .Lost { reason } => {
+                    say(reason)?
+                    s.motion.missed()
+                }
+                .Placed { speech_ms, total_ms, landed } => {
+                    say("Release to text $total_ms ms: speech $speech_ms ms, insertion ${total_ms - speech_ms} ms.")?
+                    if !landed { s.motion.missed() }
+                }
+                .Settled { outcome: o } => say("${outcome(o)}.")?
+            }
+        }
+
+        let now = std.perf.now_ns()
+        let moving = s.motion.moving()
+        if s.screen is .Some(screen) && (moving || was_moving) {
+            s.motion.step((now - last).to_f32() / 1000000000.0, std.f32.from_bits(level.load(.Relaxed)), room_of(screen))
+            r.invalidate(.Line)
+            was_moving = moving
+        }
+        last = now
     }
+    0
 }

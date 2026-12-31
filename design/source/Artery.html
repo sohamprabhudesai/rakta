@@ -156,8 +156,7 @@ body[data-app=dark] .state p{color:var(--muted)}
 const $ = q => document.querySelector(q), $$ = q => [...document.querySelectorAll(q)]
 const body = document.body, main = $('main'), doc = $('#doc'), wordsEl = $('#words'), undoEl = $('#undo')
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), mix = (a, b, t) => a + (b - a) * t
-const easeOut = t => 1 - (1 - t) ** 3, easeBoth = t => t < .5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2
-const SAMPLES = 110, CROSS = 1.82, FLIGHT = .2
+const SAMPLES = 110, CROSS = 1.82, READY = .12
 
 const SAY = {
   hinglish: 'Priya, meeting Monday ko shift kar do, I want one more day with the prototype.',
@@ -285,23 +284,8 @@ class Flow {
     })
   }
 }
-function route(from, to, tail, head, bulge) {
-  const c = { x: mix(from.x, to.x, .15), y: mix(from.y, to.y, .75) }, P = []
-  for (let i = 0; i <= 60; i++) {
-    const k = i / 60, u = mix(tail, head, k), v = 1 - u
-    P.push([v * v * from.x + 2 * u * v * c.x + u * u * to.x, v * v * from.y + 2 * u * v * c.y + u * u * to.y, bulge ? 4 + k * 4 + 15 * Math.exp(-(((k - .78) / .15) ** 2)) : 9])
-  }
-  return P
-}
-function rush(g, P, t) {
-  vessel(g, P, 1, () => { for (let i = 0; i < 17; i++) place(g, P, .18 + .79 * Math.pow(i / 16, .55), { size: 6.6, lane: Math.sin(i * 2.4) }, .6 + .35 * Math.sin(i * 1.7 + t * 9), Math.sin(i * 3) * .3) })
-}
-function stream(g, P, t) {
-  vessel(g, P, 1, () => { for (let i = 0; i < 26; i++) place(g, P, ((calm ? 0 : t * .9) + i / 26) % 1, { size: 6, lane: 0 }, .7, 0) })
-}
-
 let calm = matchMedia('(prefers-reduced-motion: reduce)').matches, slow = false, late = false, lang = 'hinglish'
-let T = 0, last = 0, phase = 'ready', at = 0, said = 0, open = 0, speed = 0, caret = null, from = null, inserted = null, timer = 0, dropped = true
+let T = 0, last = 0, phase = 'ready', at = 0, said = 0, open = 0, speed = 0, inserted = null, timer = 0, dropped = true
 const flow = new Flow(), all = () => SAY[lang].split(' ')
 
 function findCaret() {
@@ -338,7 +322,6 @@ function start() {
   clearTimeout(timer)
   undoEl.classList.remove('show')
   flow.clear()
-  caret = findCaret()
   phase = 'listening'
   at = T
   said = 0
@@ -349,8 +332,6 @@ function stop() {
   $('#hold').classList.remove('on')
   wordsEl.classList.remove('show')
   if (T - at < .35) { phase = 'ready'; return }
-  caret = findCaret()
-  from = { x: main.clientWidth / 2, y: lineY() }
   phase = 'sending'
   dropped = false
   at = T
@@ -373,17 +354,8 @@ function overlay(dt) {
   if (listening) { flow.step(T, dt, voice(T)); said = Math.min(all().length, Math.floor((T - at) * 3.6)) }
   if (calm) { open = goal; speed = 0 } else for (let i = 0; i < 6; i++) { speed += ((goal - open) * 420 - speed * 36) * dt / 6; open += speed * dt / 6 }
   const o = clamp(open, 0, 1.1), full = Math.min(560, W * .7)
-  if (phase === 'sending') {
-    const age = T - at, wait = late ? 1.4 : FLIGHT, fade = 1 - clamp(age / .09)
-    if (!calm) {
-      if (fade > 0) capsule(g, W / 2 - full / 2 - 14, from.y - 2, full + 28, 92, 14, fade)
-      if (!late) { const p = age / FLIGHT, head = easeOut(clamp(p)), tail = easeBoth(clamp(p - .35)); if (head - tail > .01) rush(g, route(from, caret, tail, head, true), T) }
-      else stream(g, route(from, caret, easeBoth(clamp((age - wait + .13) / .2)), easeOut(clamp(age / FLIGHT)), false), T)
-    }
-    if (age >= wait && !dropped) land()
-    return
-  }
-  if (phase === 'done') return
+  if (phase === 'sending' && T - at >= (late ? 1.4 : READY) && !dropped) land()
+  if (phase === 'done' && open < .03) return
   const w = mix(46, full, o), x = W / 2 - w / 2, y = lineY()
   if (o > .03) capsule(g, x - 14, y - 2, w + 28, Math.max(4, 92 * o), 14, clamp(o * 1.5))
   flow.draw(g, flow.path(x, y, w, o, T), o, T)
@@ -402,7 +374,7 @@ const STATES = [
   ['ready', 'Ready', 'A short line rests at the edge.', ''],
   ['listening', 'Hold Fn', 'Your voice swells the line and releases cells.', '<div class="capsule">Priya, meeting Monday ko <b>shift</b></div>'],
   ['locked', 'Tap Fn', 'Stays on, hands-free. Tap again to stop.', '<div class="capsule">Three things for the <b>launch</b></div><div class="capsule right"><svg width="16" height="18" viewBox="0 0 16 18" style="display:inline;vertical-align:-3px;margin-right:6px" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="8" width="12" height="8" rx="2"/><path d="M5 8V5a3 3 0 0 1 6 0v3"/></svg>Tap Fn to stop</div>'],
-  ['finishing', 'Finishing', 'Cells stream to the cursor until the text lands.', ''],
+  ['finishing', 'Finishing', 'The line closes, and the words appear.', ''],
   ['inserted', 'Inserted', 'The line is gone. Undo stays for four seconds.', '<div class="over chip"><span>14 words added</span><button>Undo</button></div>'],
   ['problem', 'Problem', 'The line is blocked, and one button clears it.', '<div class="capsule">Microphone is off</div><button class="btn capsule right" style="top:62px;right:26px;color:var(--text);font-size:16px">Open Settings</button>']
 ]
@@ -419,9 +391,8 @@ function drawStates(dt) {
       f.draw(g, f.path(28, 40, W - 56, 1, T), 1, T)
     }
     if (s === 'finishing') {
-      stream(g, route({ x: W * .3, y: H - 14 }, { x: W * .7, y: 22 }, 0, 1, false), T)
-      g.fillStyle = '#CB1530'
-      g.fillRect(W * .7 + 8, 8, 2, 28)
+      const o = .5, w = mix(46, W - 56, o), f = flows.listening
+      f.draw(g, f.path(W / 2 - w / 2, H / 2, w, o, T), o, T)
     }
     if (s === 'problem') {
       capsule(g, 14, 38, W - 28, 80, 14, 1)

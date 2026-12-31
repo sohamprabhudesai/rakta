@@ -20,7 +20,8 @@
     "rest_from_bottom": 34,
     "open_from_bottom": 104,
     "drift": 2,
-    "points": 160
+    "points": 160,
+    "keep_clear_of_text": 48
   },
   "capsule": {
     "height": 92,
@@ -33,7 +34,7 @@
     "damping": 36
   },
   "voice": {
-    "level": "0 to 1, from -52 dBFS to -6 dBFS",
+    "level": "0 to 1, from just above the room's background noise to the recent loudest speech, so quiet microphones swell the line too",
     "smoothing_per_second": 30,
     "samples": 110,
     "samples_per_second": 60,
@@ -53,13 +54,7 @@
     "narrow": "Where the line is thin, cells turn along it, stretch by 1.4 and pass in single file."
   },
   "release": {
-    "flight_ms": 200,
-    "tail_starts_at": 0.35,
-    "capsule_fade_ms": 90,
-    "cells": 17,
-    "bulge_width": 15,
-    "rule": "Start on release. Insert the text the moment it is ready, never later. If the text is late, keep the line joined to the cursor and stream cells until it lands.",
-    "no_cursor_position": "Aim at the middle of the text field. If that is unknown too, fade the line where it is."
+    "rule": "The line closes where it is, with the opening spring. Nothing travels to the cursor. Insert the text the moment it is ready, even while the line is still closing."
   },
   "problem": {
     "block_at": 0.56,
@@ -69,5 +64,5 @@
     "tap_to_lock": 350,
     "undo": 4000
   },
-  "reduce_motion": "No spring, drift, flight or flowing cells. The line opens at once, its whole width follows the voice, and the cells stay still."
+  "reduce_motion": "No spring, drift or flowing cells. The line opens and closes at once, its whole width follows the voice, and the cells stay still."
 }

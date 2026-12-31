@@ -23,10 +23,20 @@ rakta/
   kit/             theme from design/tokens.json, controls, artery line, logo
   engine/          the speech process and its message format
   native/asr/      Blood bindings to tinyasr.h and tinylid.h
-  native/mac/      Objective-C: keys, microphone, insertion, downloads
+  native/mac/      Objective-C: keys, microphone, insertion, screen settings, downloads
   android/         Kotlin shell and Gradle project
   scripts/  tests/  docs/  design/
 ```
+
+## Threads in the Mac app
+
+| Thread | Work |
+| --- | --- |
+| Main | Fn events, the window and the line. It never waits for the others |
+| Ear | Starts and reads the microphone, measures the level, finds the text cursor |
+| Scribe | Runs TinyASR and inserts the text |
+
+They talk through channels. The text goes in as soon as it is ready, without waiting for a frame. Task 1.2 moves TinyASR to its own process.
 
 ## Dictation states
 

@@ -37,7 +37,7 @@ Dictation that never loses a word.
   - Done when: Killing it mid-dictation shows a problem, and the next dictation works.
 - [ ] **1.3** Show live words: settled words in white, changing words dimmed. Run the full-context pass on release.
   - Done when: The final text replaces the live text without a flicker.
-- [ ] **1.4** Build the line from `design/artery-line.json`: six states, a voice-driven swell, flowing cells and the rush to the cursor.
+- [ ] **1.4** Build the line from `design/artery-line.json`: six states, a voice-driven swell, flowing cells and a quick close on release.
   - Done when: Matches the line states screen at 60 frames a second; it never delays the text; Reduce Motion shows still cells.
 - [ ] **1.5** Build the insertion chain: Accessibility, then paste with the clipboard restored, then keep the text with a Copy button.
   - Done when: Refuses password fields; the clipboard is unchanged afterwards.

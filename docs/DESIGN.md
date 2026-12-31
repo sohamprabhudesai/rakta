@@ -1,6 +1,6 @@
 # Design
 
-Everything grows from the logo: one artery. While you speak, your voice swells a red line and releases blood cells into it. Let go, and they rush to your cursor. Around it, near-black panels and quiet type leave red for your voice and the main action.
+Everything grows from the logo: one artery. While you speak, your voice swells a red line and releases blood cells into it. Let go, and the line closes as your words appear. Around it, near-black panels and quiet type leave red for your voice and the main action.
 
 Images are in `design/screens/` at twice the real size. `design/source/Artery.html` is a working prototype of every Mac screen: open it in a browser and hold the button. Use it for exact sizes, words and motion, not as code to ship.
 
@@ -10,7 +10,6 @@ Images are in `design/screens/` at twice the real size. `design/source/Artery.ht
 | --- | --- |
 | `Main.png` | Home: a journal of what you said, each entry under its own vessel |
 | `Dictate.png` | The line and live words over another app |
-| `Release.png` | The rush to the cursor |
 | `LineStates.png` | The six states of the line |
 | `Words.png` | Dictionary and snippets |
 | `Models.png` | Choosing, downloading and connecting models. A download fills a vessel |
@@ -26,10 +25,12 @@ All dictations, names and counts in them are samples.
 `design/artery-line.json` has every size, spring and time.
 
 - **The voice is the shape.** Each new level enters at the left and travels right, so the line shows the last two seconds of speech. Louder speech releases more cells.
+- **Let go, and it closes.** The line shrinks back to rest where it is. Nothing travels to the cursor: the words appearing are the answer.
+- **Never cover the text being written.** The line opens above or below the cursor when they would meet.
 - **Cells obey the line.** They tumble where it is wide and pass in single file where it is thin.
 - **Motion never holds up the text.** Insert the text as soon as it is ready, even while the line is still moving.
 - **The skin keeps the line visible** over any background.
-- **Nothing moves without a reason.** In the main window, cells are still. They flow only while listening, finishing, downloading and on the first-run logo.
+- **Nothing moves without a reason.** In the main window, cells are still. They flow only while listening, downloading and on the first-run logo.
 
 Draw the line as a triangle strip and each cell as two small triangle fans with `View.tris`, not `v.canvas`, which stops at 128 triangles.
 

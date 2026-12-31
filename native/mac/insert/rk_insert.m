@@ -1,6 +1,7 @@
 #import "rk_insert_parts.h"
 
 static const float ANSWER_SECONDS = 0.5f;
+static const CGFloat NEAR_POINTS = 40;
 
 @interface RkClipboardLoan : NSObject
 @property(strong) NSPasteboard *board;
@@ -77,6 +78,59 @@ bool rk_insert_read(AXUIElementRef field, int64_t *count, int64_t *start, int64_
         *count = [characters longLongValue];
         *start = at.location;
         *selected = at.length;
+        return true;
+    }
+}
+
+static bool bounds_of(AXUIElementRef field, CFRange range, CGRect *bounds) {
+    AXValueRef at = AXValueCreate(kAXValueTypeCFRange, &range);
+    CFTypeRef value = NULL;
+    AXError err = AXUIElementCopyParameterizedAttributeValue(field, kAXBoundsForRangeParameterizedAttribute, at, &value);
+    CFRelease(at);
+    if (err != kAXErrorSuccess) return false;
+    id answer = CFBridgingRelease(value);
+    if (CFGetTypeID((__bridge CFTypeRef)answer) != AXValueGetTypeID()) return false;
+    return AXValueGetValue((__bridge AXValueRef)answer, kAXValueTypeCGRect, bounds) && bounds->size.height > 0;
+}
+
+static bool frame_of(AXUIElementRef field, CGRect *frame) {
+    id position, size;
+    ask(field, kAXPositionAttribute, &position);
+    ask(field, kAXSizeAttribute, &size);
+    if (!position || CFGetTypeID((__bridge CFTypeRef)position) != AXValueGetTypeID()) return false;
+    if (!size || CFGetTypeID((__bridge CFTypeRef)size) != AXValueGetTypeID()) return false;
+    return AXValueGetValue((__bridge AXValueRef)position, kAXValueTypeCGPoint, &frame->origin) &&
+           AXValueGetValue((__bridge AXValueRef)size, kAXValueTypeCGSize, &frame->size) && frame->size.height > 0;
+}
+
+bool rk_insert_caret(AXUIElementRef field, double *x, double *y) {
+    @autoreleasepool {
+        int64_t count = 0, start = 0, selected = 0;
+        CGRect found, frame;
+        CGPoint at;
+        bool framed = frame_of(field, &frame);
+        bool known = false;
+        if (rk_insert_read(field, &count, &start, &selected)) {
+            CFIndex end = (CFIndex)(start + selected);
+            if (bounds_of(field, CFRangeMake(end, 0), &found)) {
+                at = CGPointMake(CGRectGetMinX(found), CGRectGetMidY(found));
+                known = true;
+            } else if (end > 0 && bounds_of(field, CFRangeMake(end - 1, 1), &found)) {
+                at = CGPointMake(CGRectGetMaxX(found), CGRectGetMidY(found));
+                known = true;
+            }
+        }
+        if (known && framed) {
+            known = CGRectContainsPoint(CGRectInset(frame, -NEAR_POINTS, -NEAR_POINTS), at);
+            at.x = MIN(MAX(at.x, CGRectGetMinX(frame)), CGRectGetMaxX(frame));
+            at.y = MIN(MAX(at.y, CGRectGetMinY(frame)), CGRectGetMaxY(frame));
+        }
+        if (!known) {
+            if (!framed) return false;
+            at = CGPointMake(CGRectGetMidX(frame), CGRectGetMidY(frame));
+        }
+        *x = at.x;
+        *y = CGDisplayBounds(CGMainDisplayID()).size.height - at.y;
         return true;
     }
 }

@@ -1,25 +1,39 @@
 namespace rakta.mic
 
-priv fn at_db(db: f64) -> f32 {
-    level(Vec.filled(480, std.f64.pow(10.0, db / 20.0).to_f32()))
+priv fn block_at(db: f32) -> Vec<f32> { Vec.filled(160, std.f32.pow(10.0, db / 20.0)) }
+
+priv fn talk(mut meter: Meter, quiet: f32, loud: f32, seconds: u64) -> (f32, f32) {
+    let low: f32 = 1.0
+    let high: f32 = 0.0
+    for _s in 0..seconds {
+        for i in 0..100u64 {
+            let level = meter.hear(block_at(if i < 60 { loud } else { quiet }))
+            if i == 40 { high = level }
+            if i == 95 { low = level }
+        }
+    }
+    (low, high)
 }
 
-priv fn near(a: f32, b: f32) -> bool { std.f32.abs(a - b) < 0.001 }
-
-test "the level runs from -52 dBFS to -6 dBFS" {
-    assert near(at_db(-52.0), 0.0)
-    assert near(at_db(-40.5), 0.25)
-    assert near(at_db(-29.0), 0.5)
-    assert near(at_db(-6.0), 1.0)
+test "loud and quiet microphones swell the line alike" {
+    for shift in [0.0f32, -15.0, -30.0] {
+        let meter = Meter.new()
+        let (low, high) = talk(mut meter, -50.0 + shift, -22.0 + shift, 4)
+        assert low < 0.1
+        assert high > 0.8
+    }
 }
 
-test "the level stays between 0 and 1" {
-    assert at_db(-80.0) == 0.0
-    assert at_db(0.0) == 1.0
-    assert at_db(6.0) == 1.0
+test "steady background noise stays flat" {
+    let meter = Meter.new()
+    for _i in 0..400 { let _ = meter.hear(block_at(-48.0)) }
+    assert meter.hear(block_at(-48.0)) == 0.0
+    assert meter.hear(block_at(-46.0)) == 0.0
 }
 
-test "silence and no samples are level 0" {
-    assert level(Vec.filled(480, 0.0f32)) == 0.0
-    assert level([]) == 0.0
+test "silence and no samples are level 0 and teach the meter nothing" {
+    let meter = Meter.new()
+    for _i in 0..400 { assert meter.hear(Vec.filled(160, 0.0f32)) == 0.0 }
+    assert meter.hear([]) == 0.0
+    assert meter.hear(block_at(-22.0)) == 1.0
 }

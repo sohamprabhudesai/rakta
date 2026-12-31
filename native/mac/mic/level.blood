@@ -1,9 +1,33 @@
 namespace rakta.mic
 
-pub fn level(samples: [f32]) -> f32 {
+priv const SILENCE_DB: f32 = -90.0
+priv const LEAST_RANGE_DB: f32 = 20.0
+priv const NOISE_DB: f32 = 4.0
+priv const FLOOR_RISES: f32 = 3.0
+priv const PEAK_FALLS: f32 = 8.0
+priv const FLOOR_FALLS: f32 = 60.0
+
+@derive(Copy)
+pub struct Meter { priv floor: f32 = -52.0, priv peak: f32 = -32.0 }
+
+pub fn Meter.new() -> Meter { Meter {} }
+
+pub fn Meter.hear(mut meter: Meter, samples: [f32]) -> f32 {
+    let db = loudness(samples)
+    if db <= SILENCE_DB { return 0.0 }
+    let seconds = samples.len().to_f32() / 16000.0
+    meter.floor = if db < meter.floor {
+        std.num.max(db, meter.floor - FLOOR_FALLS * seconds)
+    } else {
+        std.num.min(db, meter.floor + FLOOR_RISES * seconds)
+    }
+    meter.peak = std.num.max(std.num.max(db, meter.peak - PEAK_FALLS * seconds), meter.floor + LEAST_RANGE_DB)
+    std.num.clamp((db - meter.floor - NOISE_DB) / (meter.peak - meter.floor - NOISE_DB), 0.0, 1.0)
+}
+
+priv fn loudness(samples: [f32]) -> f32 {
     let power: f64 = 0.0
     for s in samples { power += s.to_f64() * s.to_f64() }
-    if power == 0.0 { return 0.0 }
-    let db = 10.0 * std.f64.log10(power / samples.len().to_f64())
-    std.num.clamp((db + 52.0) / 46.0, 0.0, 1.0).to_f32()
+    if power == 0.0 { return SILENCE_DB }
+    (10.0 * std.f64.log10(power / samples.len().to_f64())).to_f32()
 }

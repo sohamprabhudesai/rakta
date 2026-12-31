@@ -4,7 +4,7 @@ namespace rakta.mic
 @derive(Copy)
 pub struct MicHandle { priv raw: u64 }
 
-pub extern service MicLib {
+pub shareable extern service MicLib {
     fn permission() -> i32 = "rk_mic_permission"
     fn ask() -> () = "rk_mic_ask"
     fn start(mut err: [u8]) -> Option<rakta.mic.MicHandle> = "rk_mic_start"

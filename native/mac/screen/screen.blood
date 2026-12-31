@@ -1,0 +1,5 @@
+namespace rakta.screen
+
+pub extern service ScreenLib {
+    fn reduce_motion() -> bool = "rk_screen_reduce_motion"
+}
