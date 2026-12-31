@@ -8,12 +8,12 @@ priv fn play(mut motion: Motion, frames: i32, voice: f32) { for _i in 0..frames 
 priv fn listening(calm: bool) -> Motion {
     let motion = Motion.new(3)
     motion.press(calm)
-    motion.point(.Some(CARET), ROOM)
+    motion.keep_clear(.Some(CARET), ROOM)
     play(mut motion, 90, 0.8)
     motion
 }
 
-priv fn length(motion: Motion) -> f32 { motion.main.spots[motion.main.spots.len() - 1].x - motion.main.spots[0].x }
+priv fn length(motion: Motion) -> f32 { motion.spots[motion.spots.len() - 1].x - motion.spots[0].x }
 
 priv fn near(a: f32, b: f32, by: f32) -> bool { std.f32.abs(a - b) <= by }
 
@@ -29,89 +29,55 @@ test "holding opens the line and the voice swells it" {
     let motion = listening(false)
     assert near(length(motion), 560.0, 1.0)
     let widest: f32 = 0.0
-    for spot in motion.main.spots { widest = std.num.max(widest, spot.width) }
+    for spot in motion.spots { widest = std.num.max(widest, spot.width) }
     assert widest > 25.0
-    assert motion.main.discs.len() > 20
+    assert motion.discs.len() > 20
     assert motion.moving()
 }
 
 test "cells stay inside the vessel" {
     let motion = listening(false)
-    for disc in motion.main.discs {
-        let half = half_width(motion.main.spots, disc.at, 0.0)
-        assert std.f32.abs(disc.y - motion.main.spots[disc.at].y) <= half + 0.1
+    for disc in motion.discs {
+        let half = half_width(motion.spots, disc.at, 0.0)
+        assert std.f32.abs(disc.y - motion.spots[disc.at].y) <= half + 0.1
     }
 }
 
-test "a discarded tap closes the line again" {
+test "letting go closes the line where it is, whatever the text does" {
     let motion = listening(false)
-    motion.discard()
+    motion.release()
     play(mut motion, 90, 0.0)
     assert !motion.moving()
     assert near(length(motion), 46.0, 0.01)
 }
 
-test "text that is ready early never holds the line back" {
+test "closing never leaves the middle or grows again" {
     let motion = listening(false)
     motion.release()
-    play(mut motion, 3, 0.0)
-    motion.answered(.Landed)
-    play(mut motion, 16, 0.0)
-    assert motion.stage == .Returning
-    play(mut motion, 12, 0.0)
-    assert !motion.moving()
+    let before = length(motion)
+    for _i in 0..30 {
+        motion.step(1.0 / 60.0, 0.0, ROOM)
+        let now = length(motion)
+        assert now <= before + 0.5
+        assert near((motion.spots[0].x + motion.spots[motion.spots.len() - 1].x) / 2.0, ROOM.x / 2.0, 0.5)
+        before = now
+    }
+    assert near(before, 46.0, 1.0)
 }
 
-test "late text keeps the line joined to the cursor" {
-    let motion = listening(false)
-    motion.release()
-    play(mut motion, 120, 0.0)
-    assert motion.stage == .Sending
-    let tip = motion.twin.spots[0]
-    assert near(tip.x, CARET.x, 0.5) && near(tip.y, CARET.y, 0.5)
-    motion.answered(.Landed)
-    play(mut motion, 17, 0.0)
-    assert motion.stage == .Returning
-}
-
-test "an older answer does not end a newer dictation" {
-    let motion = listening(false)
-    motion.release()
-    motion.press(false)
-    motion.point(.Some(CARET), ROOM)
-    motion.release()
-    motion.answered(.Landed)
-    play(mut motion, 60, 0.0)
-    assert motion.stage == .Sending
-    motion.answered(.Landed)
-    play(mut motion, 17, 0.0)
-    assert motion.stage == .Returning
-}
-
-test "no cursor position means a fade in place" {
-    let motion = listening(false)
-    motion.point(.None, ROOM)
-    motion.release()
-    play(mut motion, 6, 0.0)
-    assert motion.alpha == 0.0
-    assert motion.stage == .Sending
-    motion.answered(.Landed)
-    play(mut motion, 1, 0.0)
-    assert motion.stage == .Returning
-}
-
-test "Reduce Motion shows still cells and no flight" {
+test "Reduce Motion shows still cells and closes at once" {
     let motion = Motion.new(3)
     motion.press(true)
-    motion.point(.Some(CARET), ROOM)
+    motion.keep_clear(.Some(CARET), ROOM)
     play(mut motion, 1, 0.5)
     assert near(length(motion), 560.0, 0.01)
-    let first = motion.main.discs[4].x
+    let first = motion.discs[4].x
     play(mut motion, 30, 0.5)
-    assert motion.main.discs[4].x == first
+    assert motion.discs[4].x == first
     motion.release()
     play(mut motion, 1, 0.0)
-    assert motion.alpha == 0.0
+    assert near(length(motion), 46.0, 0.01)
+    assert !motion.moving()
 }
 
 test "a failure blocks the line, then it goes back to rest" {
@@ -123,109 +89,49 @@ test "a failure blocks the line, then it goes back to rest" {
     assert !motion.moving()
 }
 
-test "the window holds the line and the cursor" {
-    let motion = listening(false)
-    let box = motion.box(ROOM)
-    assert box.x <= CARET.x && box.y <= CARET.y
-    assert box.x + box.w >= 1000.0 && box.y + box.h == ROOM.y
-    assert Motion.new(3).box(ROOM) == Area { x: 420.0, y: 670.0, w: 600.0, h: 190.0 }
-}
-
 test "text that no app accepts blocks the line" {
     let motion = listening(false)
     motion.release()
-    motion.answered(.Failed)
+    motion.missed()
     assert motion.stage == .Blocked
 }
 
-test "silence brings the line straight back" {
+test "an older miss does not interrupt a newer dictation" {
     let motion = listening(false)
     motion.release()
-    motion.answered(.Silent)
-    assert motion.stage == .Returning
+    motion.press(false)
+    motion.missed()
+    assert motion.stage == .Listening
 }
 
-test "a microphone that never started leaves nothing waiting" {
-    let motion = Motion.new(3)
-    motion.press(false)
-    motion.release()
-    motion.fail()
-    assert motion.stage == .Blocked
-    motion.press(false)
-    motion.release()
-    motion.answered(.Silent)
-    assert motion.stage == .Returning
+test "the line stays inside its window" {
+    let area = window_area(ROOM)
+    assert area == Area { x: 420.0, y: 670.0, w: 600.0, h: 190.0 }
+    for y in [100.0f32, 740.0, 756.0, 790.0, 800.0, 845.0] {
+        let motion = aimed(Place { x: 620.0, y })
+        for i in 0..60 {
+            if i == 30 { motion.release() }
+            motion.step(1.0 / 60.0, 1.0, ROOM)
+            for spot in motion.spots {
+                let half = spot.width / 2.0 + 3.0
+                assert spot.x - half >= area.x && spot.x + half <= area.x + area.w
+                assert spot.y - half >= area.y && spot.y + half <= area.y + area.h
+            }
+        }
+    }
 }
-
-priv const CARETS: [Place; 5] = [CARET, Place { x: 1200.0, y: 500.0 }, Place { x: 720.0, y: 100.0 }, Place { x: 620.0, y: 740.0 }, Place { x: 900.0, y: 845.0 }]
 
 priv fn aimed(caret: Place) -> Motion {
     let motion = Motion.new(3)
     motion.press(false)
-    motion.point(.Some(caret), ROOM)
+    motion.keep_clear(.Some(caret), ROOM)
     play(mut motion, 90, 0.8)
     motion
-}
-
-priv fn height_at(spots: [Spot], x: f32) -> f32 {
-    let best = spots[0]
-    for spot in spots { if std.f32.abs(spot.x - x) < std.f32.abs(best.x - x) { best = spot } }
-    best.y
-}
-
-test "the flight starts from the shape the voice left" {
-    for caret in CARETS {
-        let motion = aimed(caret)
-        let before = motion.main.spots.clone()
-        motion.release()
-        motion.step(0.001, 0.0, ROOM)
-        let left = before[0].x
-        let right = before[before.len() - 1].x
-        let low = right
-        let high = left
-        for spots in [motion.main.spots.clone(), motion.twin.spots.clone()] {
-            for spot in spots {
-                low = std.num.min(low, spot.x)
-                high = std.num.max(high, spot.x)
-                assert near(spot.y, height_at(before, spot.x), 1.5)
-            }
-        }
-        assert near(low, left, 1.5) && near(high, right, 1.5)
-    }
-}
-
-test "the flight stays inside its window" {
-    for caret in CARETS {
-        let motion = aimed(caret)
-        motion.release()
-        motion.answered(.Landed)
-        for _i in 0..30 {
-            motion.step(1.0 / 60.0, 0.0, ROOM)
-            let box = motion.box(ROOM)
-            for spots in [motion.main.spots.clone(), motion.twin.spots.clone()] {
-                for spot in spots {
-                    assert spot.x >= box.x && spot.x <= box.x + box.w
-                    assert spot.y >= box.y && spot.y <= box.y + box.h
-                }
-            }
-        }
-        assert motion.stage != .Sending
-    }
-}
-
-test "a cursor under the line is drained from both sides" {
-    let motion = aimed(Place { x: 620.0, y: 740.0 })
-    motion.release()
-    play(mut motion, 40, 0.0)
-    let left = motion.main.spots[motion.main.spots.len() - 1]
-    let right = motion.twin.spots[0]
-    assert near(left.x, 620.0, 0.5) && near(left.y, 740.0, 0.5)
-    assert near(right.x, 620.0, 0.5) && near(right.y, 740.0, 0.5)
 }
 
 test "the open line keeps clear of the text being written" {
     for y in [740.0f32, 756.0, 790.0, 800.0] {
         let motion = aimed(Place { x: 620.0, y })
-        for spot in motion.main.spots { assert std.f32.abs(spot.y - y) > 40.0 }
+        for spot in motion.spots { assert std.f32.abs(spot.y - y) > 40.0 }
     }
 }

@@ -11,24 +11,17 @@ priv struct Spoke { x: f32, y: f32 }
 
 pub fn draw_artery<Msg>(mut v: ui.View<Msg>, motion: rakta.core.Motion, corner: rakta.core.Place) {
     let alpha = motion.alpha
-    if alpha <= 0.0 { return }
+    if alpha <= 0.0 || motion.spots.len() < 2 { return }
     let tris: Vec<ui.engine.TriInst> = Vec.with_capacity(4096)
-    layer(mut tris, motion, SKIN_OUTSET, 0x150D0F, alpha)
-    layer(mut tris, motion, 0.0, 0xE3203C, alpha)
+    vessel(mut tris, motion.spots, SKIN_OUTSET, ui.Color.from_rgb(0x150D0F, 1.0), alpha)
+    vessel(mut tris, motion.spots, 0.0, ui.Color.from_rgb(0xE3203C, 1.0), alpha)
     let inner = motion.inside * alpha
     if inner > 0.02 {
-        layer(mut tris, motion, -rakta.core.WALL, 0x5E0A18, inner)
-        for disc in motion.main.discs { cell(mut tris, motion.main.spots, disc, inner) }
-        for disc in motion.twin.discs { cell(mut tris, motion.twin.spots, disc, inner) }
+        vessel(mut tris, motion.spots, -rakta.core.WALL, ui.Color.from_rgb(0x5E0A18, 1.0), inner)
+        for disc in motion.discs { cell(mut tris, motion.spots, disc, inner) }
     }
     for i in 0..tris.len() { tris[i] = ui.canvas.tri_shifted(tris[i], -corner.x, -corner.y) }
     v.tris(tris)
-}
-
-priv fn layer(mut tris: Vec<ui.engine.TriInst>, motion: rakta.core.Motion, grow: f32, rgb: u32, alpha: f32) {
-    let ink = ui.Color.from_rgb(rgb, 1.0)
-    if motion.main.spots.len() > 1 { vessel(mut tris, motion.main.spots, grow, ink, alpha) }
-    if motion.twin.spots.len() > 1 { vessel(mut tris, motion.twin.spots, grow, ink, alpha) }
 }
 
 priv fn vessel(mut tris: Vec<ui.engine.TriInst>, spots: [rakta.core.Spot], grow: f32, ink: ui.Color, alpha: f32) {

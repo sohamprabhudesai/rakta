@@ -11,20 +11,9 @@ priv const REST_FROM_BOTTOM: f32 = 34.0
 priv const OPEN_FROM_BOTTOM: f32 = 104.0
 priv const DRIFT: f32 = 2.0
 priv const POINTS: u64 = 160
-priv const TRACK_POINTS: u64 = 48
-priv const HEAD_S: f32 = 0.22
-priv const TAIL_S: f32 = 0.24
-priv const TAIL_WAITS_S: f32 = 0.05
-priv const FLYING_WIDTH: f32 = 9.0
-priv const LATE_CELLS: f32 = 14.0
-priv const MOUTH: f32 = 70.0
-priv const END_ROOM: f32 = 50.0
-priv const CORNER: f32 = 34.0
-priv const CORNER_S: f32 = 0.16
 priv const CLEAR_OF_TEXT: f32 = 48.0
 priv const LOWEST_OPEN: f32 = 30.0
 priv const LIFT_RATE: f32 = 16.0
-pub const BEND: f32 = 140.0
 priv const SAMPLES: u64 = 110
 priv const SAMPLES_A_SECOND: f32 = 60.0
 priv const CROSSING_S: f32 = 1.82
@@ -54,9 +43,6 @@ priv struct Cell { at: f32, age: f32, lane: f32, size: f32, spin: f32, phase: f3
 
 @derive(Copy, Eq, Show)
 pub enum Pull { Open, Shut }
-
-@derive(Copy, Eq, Show)
-pub enum End { Left, Right }
 
 pub struct Line {
     pub open: f32
@@ -99,11 +85,7 @@ pub fn Line.step(mut line: Line, seconds: f32, pull: Pull, voice: f32, calm: boo
         line.newest = if line.newest == 0 { SAMPLES - 1 } else { line.newest - 1 }
         line.past[line.newest] = line.level
     }
-    line.carry_cells(dt, 1.0, QUIET_CELLS + line.level * VOICE_CELLS)
-}
-
-pub fn Line.keep_flowing(mut line: Line, seconds: f32, drain: f32) {
-    line.carry_cells(std.num.clamp(seconds, 0.0, LONGEST_STEP_S), drain, LATE_CELLS)
+    line.carry_cells(dt, QUIET_CELLS + line.level * VOICE_CELLS)
 }
 
 pub fn Line.keep_clear(mut line: Line, caret: Option<Place>, room: Place) {
@@ -146,77 +128,10 @@ pub fn Line.discs(line: Line, spots: [Spot], calm: bool, mut discs: Vec<Disc>) {
         }
         return
     }
-    line.discs_between(spots, 0.0, 1.0, mut discs)
-}
-
-pub fn Line.discs_between(line: Line, spots: [Spot], low: f32, high: f32, mut discs: Vec<Disc>) {
-    discs.clear()
-    for cell in line.cells {
-        if cell.at < low || cell.at > high { continue }
-        let u = (cell.at - low) / (high - low)
-        discs.push(place(spots, u, cell.size, cell.lane, std.f32.cos(cell.phase + cell.age * cell.spin), cell.tilt + cell.age * cell.spin * 0.25))
-    }
+    for cell in line.cells { discs.push(place(spots, cell.at, cell.size, cell.lane, std.f32.cos(cell.phase + cell.age * cell.spin), cell.tilt + cell.age * cell.spin * 0.25)) }
 }
 
 pub fn Line.now(line: Line) -> f32 { line.time }
-
-pub fn drain_of(body: [Spot], to: Place) -> f32 {
-    let first = body[0].x
-    let last = body[body.len() - 1].x
-    if to.x < first + END_ROOM { return 0.0 }
-    if to.x > last - END_ROOM { return 1.0 }
-    (to.x - first) / (last - first)
-}
-
-pub fn pull(body: [Spot], from: End, drain: f32, to: Place, age: f32, ready_at: Option<f32>, mut spots: Vec<Spot>) -> f32 {
-    let last = (body.len() - 1).to_f32()
-    let rightward = from == .Left
-    let side = if rightward { 1.0 } else { -1.0 }
-    let outer = if rightward { 0.0 } else { last }
-    let joined = drain > 0.0 && drain < 1.0
-    let mouth_at = body_at(body, drain * last)
-    let gone = std.f32.hypot(to.x - mouth_at.x, to.y - mouth_at.y)
-    let round = if joined { std.num.min(CORNER, gone * 0.5) * std.num.clamp(age / CORNER_S, 0.0, 1.0) } else { 0.0 }
-    let step = (body[body.len() - 1].x - body[0].x) / last
-    let turn_at = std.num.clamp(drain * last - side * round / step, 0.0, last)
-    let turn = body_at(body, turn_at)
-    let length = std.num.max(1.0, std.f32.abs(turn_at - outer) * step)
-    let handle = if joined { round * 0.8 } else { std.num.min(BEND, gone * 0.4) }
-    let rise = std.num.min(BEND, gone * 0.4)
-    let up = if to.y < turn.y { -1.0 } else { 1.0 }
-    let near = Place { x: to.x, y: if joined { turn.y + up * std.num.min(gone, round * 0.6) } else { to.y - up * rise } }
-    let track: Vec<Place> = []
-    let reached: Vec<f32> = []
-    let far: f32 = 0.0
-    for i in 0..TRACK_POINTS + 1 {
-        let at = bezier(turn, Place { x: turn.x + side * handle, y: turn.y }, near, to, i.to_f32() / TRACK_POINTS.to_f32())
-        if i > 0 { far += std.f32.hypot(at.x - track[i - 1].x, at.y - track[i - 1].y) }
-        track.push(at)
-        reached.push(far)
-    }
-    let whole = length + far
-    let leave = std.num.max(TAIL_WAITS_S, ready_at ?? age)
-    let thin = std.num.clamp(age / HEAD_S, 0.0, 1.0)
-    let head = mix(length, whole, ease_both(thin))
-    let tail = whole * ease_in(std.num.clamp((age - leave) / TAIL_S, 0.0, 1.0))
-    spots.clear()
-    if tail >= head - 2.0 { return 0.0 }
-    let count = body.len() - 1
-    for i in 0..count + 1 {
-        let k = i.to_f32() / last
-        let along = mix(tail, head, if rightward { k } else { 1.0 - k })
-        let was = body_at(body, if rightward { mix(0.0, drain * last, k) } else { mix(drain * last, last, k) })
-        let width = mix(was.width, FLYING_WIDTH, thin) * mix(1.0, mix(0.4, 1.0, std.f32.smoothstep(0.0, MOUTH, whole - along)), thin)
-        if along <= length {
-            let on = body_at(body, outer + side * along / step)
-            spots.push(Spot { x: on.x, y: on.y, width })
-        } else {
-            let on = track_at(track, reached, along - length)
-            spots.push(Spot { x: on.x, y: on.y, width })
-        }
-    }
-    head - tail
-}
 
 pub fn blocked(room: Place, mut spots: Vec<Spot>, mut discs: Vec<Disc>) {
     let width = open_length(room.x)
@@ -248,15 +163,14 @@ pub fn half_width(spots: [Spot], at: u64, along: f32) -> f32 {
     mix(spots[a].width, spots[std.num.min(last, a + 1)].width, i - low) / 2.0 - WALL
 }
 
-priv fn Line.carry_cells(mut line: Line, dt: f32, drain: f32, per_second: f32) {
+priv fn Line.carry_cells(mut line: Line, dt: f32, per_second: f32) {
     let ahead = dt / CROSSING_S
     let kept: u64 = 0
     for i in 0..line.cells.len() {
         let cell = line.cells[i]
-        let before = cell.at < drain
-        cell.at += if before { ahead } else { -ahead }
+        cell.at += ahead
         cell.age += dt
-        if before == (cell.at < drain) {
+        if cell.at < 1.0 {
             line.cells[kept] = cell
             kept += 1
         }
@@ -265,9 +179,8 @@ priv fn Line.carry_cells(mut line: Line, dt: f32, drain: f32, per_second: f32) {
     line.due += dt * per_second
     while line.due >= 1.0 {
         line.due -= 1.0
-        let fresh = line.random() * ahead
         let cell = Cell {
-            at: if line.random() < drain { fresh } else { 1.0 - fresh }
+            at: line.random() * ahead
             age: 0.0
             lane: line.random() * 2.0 - 1.0
             size: SMALL_CELL + line.random() * CELL_RANGE
@@ -317,31 +230,6 @@ priv fn Line.random(mut line: Line) -> f32 {
 
 priv fn open_length(room_w: f32) -> f32 { std.num.min(OPEN_LENGTH, room_w * 0.7) }
 
-priv fn bezier(a: Spot, b: Place, c: Place, d: Place, u: f32) -> Place {
-    let v = 1.0 - u
-    Place {
-        x: v * v * v * a.x + 3.0 * v * v * u * b.x + 3.0 * v * u * u * c.x + u * u * u * d.x
-        y: v * v * v * a.y + 3.0 * v * v * u * b.y + 3.0 * v * u * u * c.y + u * u * u * d.y
-    }
-}
-
-priv fn body_at(body: [Spot], at: f32) -> Spot {
-    let last = body.len() - 1
-    let i = std.num.clamp(at, 0.0, last.to_f32())
-    let low = std.f32.floor(i)
-    let a = body[low.to_u64()]
-    let b = body[std.num.min(last, low.to_u64() + 1)]
-    Spot { x: mix(a.x, b.x, i - low), y: mix(a.y, b.y, i - low), width: mix(a.width, b.width, i - low) }
-}
-
-priv fn track_at(track: [Place], reached: [f32], s: f32) -> Place {
-    let i: u64 = 1
-    while i < track.len() - 1 && reached[i] < s { i += 1 }
-    let gap = std.num.max(0.001, reached[i] - reached[i - 1])
-    let k = std.num.clamp((s - reached[i - 1]) / gap, 0.0, 1.0)
-    Place { x: mix(track[i - 1].x, track[i].x, k), y: mix(track[i - 1].y, track[i].y, k) }
-}
-
 priv fn place(spots: [Spot], u: f32, wanted: f32, lane: f32, face: f32, turn: f32) -> Disc {
     let last = spots.len() - 1
     let at = std.f32.round(std.num.clamp(u, 0.0, 1.0) * last.to_f32()).to_u64()
@@ -372,9 +260,3 @@ priv fn hill(u: f32, middle: f32, spread: f32) -> f32 {
 }
 
 priv fn mix(a: f32, b: f32, t: f32) -> f32 { a + (b - a) * t }
-
-priv fn ease_in(t: f32) -> f32 { t * t }
-
-priv fn ease_both(t: f32) -> f32 {
-    if t < 0.5 { 2.0 * t * t } else { 1.0 - (2.0 - 2.0 * t) * (2.0 - 2.0 * t) / 2.0 }
-}

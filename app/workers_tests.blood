@@ -63,7 +63,7 @@ priv fn dictate(seen: Seen, samples: [f32]) -> str needs { rakta.asr.TinyAsr } {
     while news.try_recv() is .Ok(item) {
         order.push(match item {
             .Ready => "ready "
-            .Placed { answer, .. } => if answer == .Landed { "placed " } else { "refused " }
+            .Placed { landed, .. } => if landed { "placed " } else { "refused " }
             .Silent => "silent "
             .Settled { .. } => "settled "
             _ => "other "

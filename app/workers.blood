@@ -15,7 +15,7 @@ pub enum News {
     Aim { at: Option<rakta.insert.Caret> }
     Silent
     Lost { reason: str }
-    Placed { speech_ms: u64, total_ms: u64, answer: rakta.core.Answer }
+    Placed { speech_ms: u64, total_ms: u64, landed: bool }
     Settled { outcome: rakta.core.Outcome }
 }
 
@@ -63,7 +63,6 @@ pub fn listen(orders: std.sync.Channel<Order>, jobs: std.sync.Channel<Job>, news
                 mic = .None
                 level.store(0, .Relaxed)
                 let _ = jobs.send(.Finish { released })
-                let _ = news.send(.Aim { at: rakta.insert.caret() })
             }
         }
     }
@@ -129,11 +128,11 @@ pub fn write_down(jobs: std.sync.Channel<Job>, news: std.sync.Channel<News>) nee
                 }
                 match inserter.insert(text) {
                     .Ended { outcome } => {
-                        let _ = news.send(.Placed { speech_ms, total_ms: millis_since(released), answer: answer_to(outcome) })
+                        let _ = news.send(.Placed { speech_ms, total_ms: millis_since(released), landed: outcome is .Inserted { .. } })
                         let _ = news.send(.Settled { outcome })
                     }
                     .Pasted { paste } => {
-                        let _ = news.send(.Placed { speech_ms, total_ms: millis_since(released), answer: .Landed })
+                        let _ = news.send(.Placed { speech_ms, total_ms: millis_since(released), landed: true })
                         sent = .Some(Sent { paste, at_ns: std.perf.now_ns() })
                     }
                 }

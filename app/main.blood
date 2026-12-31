@@ -42,10 +42,6 @@ priv fn outcome(o: rakta.core.Outcome) -> str {
     }
 }
 
-priv fn answer_to(o: rakta.core.Outcome) -> rakta.core.Answer {
-    match o { .Inserted { .. } => .Landed, _ => .Failed }
-}
-
 priv fn room_of(screen: ui.Rect) -> rakta.core.Place { rakta.core.Place { x: screen.w, y: screen.h } }
 
 priv fn on_screen(at: rakta.insert.Caret, screen: ui.Rect) -> Option<rakta.core.Place> {
@@ -56,7 +52,7 @@ priv fn on_screen(at: rakta.insert.Caret, screen: ui.Rect) -> Option<rakta.core.
 
 priv fn window_of(s: State) -> ui.app.WindowSpec {
     let screen = s.screen ?? ui.Rect { x: 0.0, y: 0.0, w: 600.0, h: 400.0 }
-    let box = s.motion.box(room_of(screen))
+    let box = rakta.core.window_area(room_of(screen))
     ui.app.WindowSpec {
         kind: .OverlayHud {
             size: ui.Size.new(box.w, box.h)
@@ -70,7 +66,7 @@ priv fn window_of(s: State) -> ui.app.WindowSpec {
 
 priv fn draw(s: State, mut v: ui.View<Msg>) {
     let .Some(screen) = s.screen else { return }
-    let box = s.motion.box(room_of(screen))
+    let box = rakta.core.window_area(room_of(screen))
     v.stack("line", ui.Box { w: .Fill, h: .Fill }) { mut v =>
         rakta.kit.draw_artery(mut v, s.motion, rakta.core.Place { x: box.x, y: box.y })
     }
@@ -152,7 +148,7 @@ priv fn run(orders: std.sync.Channel<Order>, news: std.sync.Channel<News>, level
                 }
                 .Discard => {
                     let _ = orders.send(.Discard)
-                    s.motion.discard()
+                    s.motion.release()
                 }
                 .Finish => {
                     let _ = orders.send(.Finish { released: std.perf.now_ns() })
@@ -173,19 +169,16 @@ priv fn run(orders: std.sync.Channel<Order>, news: std.sync.Channel<News>, level
                 }
                 .Aim { at } => {
                     let screen = s.screen ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
-                    s.motion.point(if at is .Some(caret) { on_screen(caret, screen) } else { .None }, room_of(screen))
+                    s.motion.keep_clear(if at is .Some(caret) { on_screen(caret, screen) } else { .None }, room_of(screen))
                 }
-                .Silent => {
-                    say("No speech found.")?
-                    s.motion.answered(.Silent)
-                }
+                .Silent => say("No speech found.")?
                 .Lost { reason } => {
                     say(reason)?
-                    s.motion.answered(.Failed)
+                    s.motion.missed()
                 }
-                .Placed { speech_ms, total_ms, answer } => {
+                .Placed { speech_ms, total_ms, landed } => {
                     say("Release to text $total_ms ms: speech $speech_ms ms, insertion ${total_ms - speech_ms} ms.")?
-                    s.motion.answered(answer)
+                    if !landed { s.motion.missed() }
                 }
                 .Settled { outcome: o } => say("${outcome(o)}.")?
             }

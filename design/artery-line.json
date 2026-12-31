@@ -54,13 +54,7 @@
     "narrow": "Where the line is thin, cells turn along it, stretch by 1.4 and pass in single file."
   },
   "release": {
-    "head_ms": 220,
-    "tail_ms": 240,
-    "flying_width": 9,
-    "rule": "The line itself is pulled into the cursor, starting from the shape the voice left. The cells travel with it. Insert the text the moment it is ready, never later. If the text is late, the line stays joined to the cursor and cells keep flowing until it lands.",
-    "cursor_to_one_side": "The nearer end leads and the rest follows.",
-    "cursor_above_or_below_the_line": "Both halves drain towards the cursor and join into one stem.",
-    "no_cursor_position": "Aim at the middle of the text field. If that is unknown too, fade the line where it is."
+    "rule": "The line closes where it is, with the opening spring. Nothing travels to the cursor. Insert the text the moment it is ready, even while the line is still closing."
   },
   "problem": {
     "block_at": 0.56,
@@ -70,5 +64,5 @@
     "tap_to_lock": 350,
     "undo": 4000
   },
-  "reduce_motion": "No spring, drift, flight or flowing cells. The line opens at once, its whole width follows the voice, and the cells stay still."
+  "reduce_motion": "No spring, drift or flowing cells. The line opens and closes at once, its whole width follows the voice, and the cells stay still."
 }
