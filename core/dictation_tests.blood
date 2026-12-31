@@ -1,0 +1,516 @@
+namespace rakta.core
+
+priv fn Dictation.at(mut d: Dictation, ms: u64, event: DictationEvent) -> Vec<DictationAction> { d.on(event, ms * 1000000) }
+
+priv fn when_listening() -> Dictation {
+    let d = Dictation.new()
+    let _ = d.at(0, .FnDown)
+    d
+}
+
+priv fn when_locked() -> Dictation {
+    let d = when_listening()
+    let _ = d.at(100, .FnUp)
+    d
+}
+
+priv fn when_finishing() -> Dictation {
+    let d = when_listening()
+    let _ = d.at(1000, .FnUp)
+    d
+}
+
+priv fn when_saving() -> Dictation {
+    let d = when_finishing()
+    let _ = d.at(1100, .TextReady { id: 1 })
+    d
+}
+
+priv fn when_inserting() -> Dictation {
+    let d = when_saving()
+    let _ = d.at(1110, .Saved { id: 1 })
+    d
+}
+
+priv fn when_inserted() -> Dictation {
+    let d = when_inserting()
+    let _ = d.at(1200, .Inserted { id: 1 })
+    d
+}
+
+priv fn when_refused() -> Dictation {
+    let d = when_inserting()
+    let _ = d.at(1200, .Refused { id: 1 })
+    d
+}
+
+priv fn when_timed_out() -> Dictation {
+    let d = when_finishing()
+    let _ = d.at(11000, .Tick)
+    d
+}
+
+priv fn when_two_finishing() -> Dictation {
+    let d = when_finishing()
+    let _ = d.at(1500, .FnDown)
+    let _ = d.at(2500, .FnUp)
+    d
+}
+
+priv const NOT_HEARD: DictationState = .Problem { problem: .NotHeard { id: 1 } }
+priv const NOT_SAVED: DictationState = .Problem { problem: .NotSaved { id: 1 } }
+priv const NOT_INSERTED: DictationState = .Problem { problem: .NotInserted { id: 1 } }
+priv const NO_MICROPHONE: DictationState = .Problem { problem: .Lost { what: .Microphone } }
+
+test "Ready: Fn down starts listening" {
+    let d = Dictation.new()
+    assert d.state() == .Ready
+    assert d.at(0, .FnDown) == [.Start { id: 1 }]
+    assert d.state() == .Listening { id: 1 }
+}
+
+test "Listening: letting go at 350 ms finishes" {
+    let d = when_listening()
+    assert d.at(350, .FnUp) == [.Finish { id: 1 }]
+    assert d.state() == .Finishing { id: 1 }
+}
+
+test "Listening: letting go before 350 ms locks" {
+    let d = when_listening()
+    assert d.on(.FnUp, SHORTEST_HOLD_NS - 1) == []
+    assert d.state() == .Locked { id: 1 }
+}
+
+test "Listening: another key discards" {
+    let d = when_listening()
+    assert d.at(100, .OtherKey) == [.Discard { id: 1 }]
+    assert d.state() == .Ready
+    assert d.at(200, .FnUp) == []
+    assert d.state() == .Ready
+}
+
+test "Listening and Locked: Escape discards" {
+    let held = when_listening()
+    assert held.at(500, .Escape) == [.Discard { id: 1 }]
+    assert held.state() == .Ready
+    assert held.at(600, .FnUp) == []
+    let hands_free = when_locked()
+    assert hands_free.at(500, .Escape) == [.Discard { id: 1 }]
+    assert hands_free.state() == .Ready
+}
+
+test "Locked: Fn down finishes, and its release does nothing" {
+    let d = when_locked()
+    assert d.at(5000, .FnDown) == [.Finish { id: 1 }]
+    assert d.state() == .Finishing { id: 1 }
+    assert d.at(5100, .FnUp) == []
+    assert d.state() == .Finishing { id: 1 }
+}
+
+test "Locked: Stop finishes" {
+    let d = when_locked()
+    assert d.at(5000, .Stop) == [.Finish { id: 1 }]
+    assert d.state() == .Finishing { id: 1 }
+}
+
+test "Locked: neither the release of the tap nor typing ends it" {
+    let d = when_locked()
+    assert d.at(101, .FnUp) == []
+    assert d.at(9000, .FnUp) == []
+    assert d.at(9100, .OtherKey) == []
+    assert d.at(60000, .Tick) == []
+    assert d.state() == .Locked { id: 1 }
+}
+
+test "Finishing: text is saved, then inserted" {
+    let d = when_finishing()
+    assert d.at(1100, .TextReady { id: 1 }) == [.Save { id: 1 }]
+    assert d.state() == .Finishing { id: 1 }
+    assert d.at(1110, .Saved { id: 1 }) == [.Insert { id: 1 }]
+    assert d.state() == .Finishing { id: 1 }
+    assert d.at(1200, .Inserted { id: 1 }) == []
+    assert d.state() == .Inserted { id: 1 }
+}
+
+test "Finishing: a field that refuses the text is a problem" {
+    let d = when_inserting()
+    assert d.at(1200, .Refused { id: 1 }) == []
+    assert d.state() == NOT_INSERTED
+}
+
+test "Finishing: text that cannot be saved is a problem, and is not inserted" {
+    let d = when_saving()
+    assert d.at(1200, .SaveFailed { id: 1 }) == []
+    assert d.state() == NOT_SAVED
+}
+
+test "Finishing: no speech goes back to Ready" {
+    let d = when_finishing()
+    assert d.at(1200, .NoSpeech { id: 1 }) == [.Discard { id: 1 }]
+    assert d.state() == .Ready
+}
+
+test "Finishing: 10 seconds without text keeps the audio" {
+    let d = when_finishing()
+    assert d.at(10999, .Tick) == []
+    assert d.state() == .Finishing { id: 1 }
+    assert d.at(11000, .Tick) == [.Keep { id: 1 }]
+    assert d.state() == NOT_HEARD
+}
+
+test "Finishing: 10 seconds include saving and inserting" {
+    let slow_disk = when_saving()
+    assert slow_disk.at(11000, .Tick) == []
+    assert slow_disk.state() == NOT_SAVED
+    let slow_app = when_inserting()
+    assert slow_app.at(11000, .Tick) == []
+    assert slow_app.state() == NOT_INSERTED
+}
+
+test "speech recognition failing keeps the audio" {
+    let held = when_listening()
+    assert held.at(500, .SpeechFailed { id: 1 }) == [.Keep { id: 1 }]
+    assert held.state() == NOT_HEARD
+    assert held.at(600, .FnUp) == []
+    let done = when_finishing()
+    assert done.at(1100, .SpeechFailed { id: 1 }) == [.Keep { id: 1 }]
+    assert done.state() == NOT_HEARD
+}
+
+test "Inserted: Undo within 4 seconds removes the text" {
+    let d = when_inserted()
+    assert d.at(5199, .Undo) == [.Undo { id: 1 }, .Discard { id: 1 }]
+    assert d.state() == .Ready
+    assert d.at(5199, .Undo) == []
+}
+
+test "Inserted: 4 seconds go back to Ready, and Undo is then too late" {
+    let d = when_inserted()
+    assert d.at(5199, .Tick) == []
+    assert d.state() == .Inserted { id: 1 }
+    assert d.at(5200, .Tick) == [.Discard { id: 1 }]
+    assert d.state() == .Ready
+    let late = when_inserted()
+    assert late.at(5200, .Undo) == [.Discard { id: 1 }]
+    assert late.state() == .Ready
+}
+
+test "Inserted: Fn down ends Undo and listens" {
+    let d = when_inserted()
+    assert d.at(2000, .FnDown) == [.Discard { id: 1 }, .Start { id: 2 }]
+    assert d.state() == .Listening { id: 2 }
+}
+
+test "Any: losing the microphone or a permission is a problem" {
+    let ready = Dictation.new()
+    assert ready.at(0, .Lost { what: .Accessibility }) == []
+    assert ready.state() == .Problem { problem: .Lost { what: .Accessibility } }
+    let held = when_listening()
+    assert held.at(5000, .Lost { what: .Microphone }) == [.Finish { id: 1 }]
+    assert held.state() == NO_MICROPHONE
+    let hands_free = when_locked()
+    assert hands_free.at(5000, .Lost { what: .Microphone }) == [.Finish { id: 1 }]
+    assert hands_free.state() == NO_MICROPHONE
+    let ending = when_finishing()
+    assert ending.at(1050, .Lost { what: .Microphone }) == []
+    assert ending.state() == NO_MICROPHONE
+    let done = when_inserted()
+    assert done.at(1300, .Lost { what: .Microphone }) == []
+    assert done.state() == NO_MICROPHONE
+    let stuck = when_refused()
+    assert stuck.at(1300, .Lost { what: .Microphone }) == []
+    assert stuck.state() == NO_MICROPHONE
+}
+
+test "words said before the microphone was lost are still inserted" {
+    let d = when_listening()
+    let _ = d.at(5000, .Lost { what: .Microphone })
+    assert d.at(5100, .TextReady { id: 1 }) == [.Save { id: 1 }]
+    assert d.at(5110, .Saved { id: 1 }) == [.Insert { id: 1 }]
+    let _ = d.at(5120, .Inserted { id: 1 })
+    assert d.state() == NO_MICROPHONE
+}
+
+test "Problem: a fix clears only its own problem" {
+    let d = Dictation.new()
+    let _ = d.at(0, .Lost { what: .Microphone })
+    let _ = d.at(0, .Lost { what: .Microphone })
+    let _ = d.at(1, .Fixed { what: .Accessibility })
+    assert d.state() == NO_MICROPHONE
+    assert d.at(2, .Fixed { what: .Microphone }) == []
+    assert d.state() == .Ready
+}
+
+test "Problem: dismissing lets go of what was kept" {
+    let lost = Dictation.new()
+    let _ = lost.at(0, .Lost { what: .Microphone })
+    assert lost.at(1, .Dismiss) == []
+    assert lost.state() == .Ready
+    let stuck = when_refused()
+    assert stuck.at(2000, .Dismiss) == [.Discard { id: 1 }]
+    assert stuck.state() == .Ready
+    let unheard = when_timed_out()
+    assert unheard.at(12000, .Dismiss) == [.Discard { id: 1 }]
+    assert unheard.state() == .Ready
+    assert unheard.at(12001, .Dismiss) == []
+}
+
+test "Problem: Fn down listens again" {
+    let lost = Dictation.new()
+    let _ = lost.at(0, .Lost { what: .Microphone })
+    assert lost.at(1, .FnDown) == [.Start { id: 1 }]
+    assert lost.state() == .Listening { id: 1 }
+    let stuck = when_refused()
+    assert stuck.at(2000, .FnDown) == [.Discard { id: 1 }, .Start { id: 2 }]
+    let _ = stuck.at(2100, .Escape)
+    assert stuck.state() == .Ready
+}
+
+test "Problem: words that exist nowhere else outlast the next dictation" {
+    let unheard = when_timed_out()
+    assert unheard.at(12000, .FnDown) == [.Start { id: 2 }]
+    assert unheard.state() == .Listening { id: 2 }
+    let _ = unheard.at(12100, .Escape)
+    assert unheard.state() == NOT_HEARD
+    let unsaved = when_saving()
+    let _ = unsaved.at(1200, .SaveFailed { id: 1 })
+    assert unsaved.at(12000, .FnDown) == [.Start { id: 2 }]
+    let _ = unsaved.at(12100, .Escape)
+    assert unsaved.state() == NOT_SAVED
+}
+
+test "Problem: Retry uses the kept audio and gets 10 new seconds" {
+    let d = when_timed_out()
+    assert d.at(20000, .Retry) == [.Retry { id: 1 }]
+    assert d.state() == .Finishing { id: 1 }
+    assert d.at(29999, .Tick) == []
+    assert d.at(29999, .TextReady { id: 1 }) == [.Save { id: 1 }]
+    let stuck = when_refused()
+    assert stuck.at(2000, .Retry) == []
+    assert stuck.state() == NOT_INSERTED
+}
+
+test "late text is saved and offered, not inserted" {
+    let d = when_finishing()
+    assert d.at(11000, .TextReady { id: 1 }) == [.Keep { id: 1 }, .Save { id: 1 }]
+    assert d.state() == NOT_SAVED
+    assert d.at(11010, .Saved { id: 1 }) == []
+    assert d.state() == NOT_INSERTED
+}
+
+test "late silence clears the problem" {
+    let d = when_timed_out()
+    assert d.at(12000, .NoSpeech { id: 1 }) == [.Discard { id: 1 }]
+    assert d.state() == .Ready
+}
+
+test "a late insertion clears the problem and can be undone" {
+    let d = when_inserting()
+    let _ = d.at(11000, .Tick)
+    assert d.at(11500, .Inserted { id: 1 }) == []
+    assert d.state() == .Inserted { id: 1 }
+}
+
+test "text that was refused or never sent cannot turn into Inserted" {
+    let refused = when_refused()
+    assert refused.at(1201, .Inserted { id: 1 }) == []
+    assert refused.state() == NOT_INSERTED
+    let late = when_finishing()
+    let _ = late.at(11000, .TextReady { id: 1 })
+    let _ = late.at(11010, .Saved { id: 1 })
+    assert late.at(11020, .Inserted { id: 1 }) == []
+    assert late.state() == NOT_INSERTED
+}
+
+test "saved text that ran out of time waiting its turn is offered" {
+    let d = when_two_finishing()
+    let _ = d.at(2600, .TextReady { id: 2 })
+    let _ = d.at(2610, .Saved { id: 2 })
+    assert d.at(20000, .Tick) == [.Keep { id: 1 }]
+    assert d.state() == .Problem { problem: .NotInserted { id: 2 } }
+}
+
+test "a release stamped before its press counts as a tap" {
+    let d = Dictation.new()
+    let _ = d.at(500, .FnDown)
+    assert d.at(499, .FnUp) == []
+    assert d.state() == .Locked { id: 1 }
+}
+
+test "repeated Fn events do nothing" {
+    let d = Dictation.new()
+    assert d.at(0, .FnUp) == []
+    let _ = d.at(10, .FnDown)
+    assert d.at(400, .FnDown) == []
+    assert d.at(1000, .FnUp) == [.Finish { id: 1 }]
+    assert d.at(1001, .FnUp) == []
+    let stopped = when_locked()
+    let _ = stopped.at(5000, .FnDown)
+    assert stopped.at(5001, .FnDown) == []
+    assert stopped.state() == .Finishing { id: 1 }
+}
+
+test "repeated and unknown answers do nothing" {
+    let d = when_finishing()
+    assert d.at(1050, .Saved { id: 1 }) == []
+    assert d.at(1050, .Inserted { id: 1 }) == []
+    assert d.at(1050, .TextReady { id: 9 }) == []
+    let _ = d.at(1100, .TextReady { id: 1 })
+    assert d.at(1101, .TextReady { id: 1 }) == []
+    assert d.at(1101, .NoSpeech { id: 1 }) == []
+    let _ = d.at(1110, .Saved { id: 1 })
+    assert d.at(1111, .Saved { id: 1 }) == []
+    let _ = d.at(1200, .Inserted { id: 1 })
+    assert d.at(1201, .Inserted { id: 1 }) == []
+    assert d.at(1201, .Refused { id: 1 }) == []
+    assert d.state() == .Inserted { id: 1 }
+}
+
+test "events that do not belong to a state do nothing" {
+    let ready = Dictation.new()
+    for event in [DictationEvent.OtherKey, .Escape, .Stop, .Undo, .Retry, .Dismiss, .Tick] {
+        assert ready.at(0, event) == []
+        assert ready.state() == .Ready
+    }
+    let held = when_listening()
+    assert held.at(500, .Stop) == []
+    assert held.at(500, .TextReady { id: 1 }) == []
+    assert held.state() == .Listening { id: 1 }
+    let ending = when_finishing()
+    for event in [DictationEvent.OtherKey, .Escape, .Stop, .Undo, .Retry, .Dismiss] {
+        assert ending.at(1050, event) == []
+        assert ending.state() == .Finishing { id: 1 }
+    }
+}
+
+test "a new dictation starts while the last one finishes" {
+    let d = when_finishing()
+    assert d.at(1500, .FnDown) == [.Start { id: 2 }]
+    assert d.state() == .Listening { id: 2 }
+    assert d.at(1600, .TextReady { id: 1 }) == [.Save { id: 1 }]
+    assert d.at(1610, .Saved { id: 1 }) == [.Insert { id: 1 }]
+    assert d.at(1620, .Inserted { id: 1 }) == [.Discard { id: 1 }]
+    assert d.state() == .Listening { id: 2 }
+    assert d.at(2500, .FnUp) == [.Finish { id: 2 }]
+    assert d.state() == .Finishing { id: 2 }
+}
+
+test "discarding a dictation leaves the one before it alone" {
+    let d = when_finishing()
+    let _ = d.at(1500, .FnDown)
+    assert d.at(1600, .OtherKey) == [.Discard { id: 2 }]
+    assert d.state() == .Finishing { id: 1 }
+    assert d.at(1700, .TextReady { id: 1 }) == [.Save { id: 1 }]
+}
+
+test "overlapping dictations are inserted in the order they were spoken" {
+    let d = when_two_finishing()
+    assert d.at(2600, .TextReady { id: 2 }) == [.Save { id: 2 }]
+    assert d.at(2610, .Saved { id: 2 }) == []
+    assert d.at(2700, .TextReady { id: 1 }) == [.Save { id: 1 }]
+    assert d.at(2710, .Saved { id: 1 }) == [.Insert { id: 1 }]
+    assert d.at(2720, .Inserted { id: 1 }) == [.Discard { id: 1 }, .Insert { id: 2 }]
+    assert d.at(2730, .Inserted { id: 2 }) == []
+    assert d.state() == .Inserted { id: 2 }
+}
+
+test "an earlier dictation that fails does not hold up the next" {
+    let d = when_two_finishing()
+    let _ = d.at(2600, .TextReady { id: 2 })
+    let _ = d.at(2610, .Saved { id: 2 })
+    assert d.at(11000, .Tick) == [.Keep { id: 1 }, .Insert { id: 2 }]
+    let _ = d.at(11010, .Inserted { id: 2 })
+    assert d.state() == NOT_HEARD
+}
+
+test "an older problem waits until the newer recording ends" {
+    let d = when_inserting()
+    let _ = d.at(1150, .FnDown)
+    let _ = d.at(1200, .Refused { id: 1 })
+    assert d.state() == .Listening { id: 2 }
+    let _ = d.at(2500, .FnUp)
+    assert d.state() == NOT_INSERTED
+}
+
+test "problems are shown newest first and none is dropped" {
+    let d = when_two_finishing()
+    let _ = d.at(20000, .Tick)
+    assert d.state() == .Problem { problem: .NotHeard { id: 2 } }
+    assert d.at(20001, .Dismiss) == [.Discard { id: 2 }]
+    assert d.state() == NOT_HEARD
+}
+
+priv struct Seen { recording: Option<u64>, may_insert: Vec<u64>, inserted: Vec<u64>, dropped: Vec<u64> }
+
+priv fn Seen.take(mut seen: Seen, actions: Vec<DictationAction>) -> bool {
+    for action in actions {
+        match action {
+            .Start { id } => {
+                if seen.recording is .Some(_) || id == 0 { return false }
+                seen.recording = .Some(id)
+            }
+            .Finish { id } => {
+                if seen.recording != .Some(id) { return false }
+                seen.recording = .None
+            }
+            .Insert { id } => {
+                if !seen.may_insert.contains(id) || seen.inserted.contains(id) { return false }
+                seen.inserted.push(id)
+            }
+            .Undo { id } => { if !seen.inserted.contains(id) { return false } }
+            .Keep { id } | .Discard { id } => {
+                if seen.dropped.contains(id) { return false }
+                if seen.recording == .Some(id) { seen.recording = .None }
+                if action is .Discard { .. } { seen.dropped.push(id) }
+            }
+            .Retry { id } | .Save { id } => { if seen.dropped.contains(id) { return false } }
+        }
+    }
+    true
+}
+
+priv fn random_event(pick: u64, id: u64) -> DictationEvent {
+    match pick {
+        0 | 1 | 2 | 3 => .FnDown
+        4 | 5 | 6 | 7 => .FnUp
+        8 => .OtherKey
+        9 => .Escape
+        10 => .Stop
+        11 => .Undo
+        12 => .Retry
+        13 => .Dismiss
+        14 | 15 | 16 => .TextReady { id }
+        17 => .NoSpeech { id }
+        18 => .SpeechFailed { id }
+        19 | 20 | 21 => .Saved { id }
+        22 => .SaveFailed { id }
+        23 | 24 => .Inserted { id }
+        25 => .Refused { id }
+        26 => .Lost { what: .Microphone }
+        27 => .Fixed { what: .Microphone }
+        _ => .Tick
+    }
+}
+
+test "in any order of events, text is saved first, inserted once and never forgotten" (seed: u64, mut t: std.Tape) {
+    let d = Dictation.new()
+    let seen = Seen { recording: .None, may_insert: [], inserted: [], dropped: [] }
+    let started: u64 = 0
+    let now: u64 = 0
+    for _i in 0..400 {
+        now += if t.pick(20) == 0 { 6000 } else { t.pick(400) }
+        let back = t.pick(3)
+        let event = random_event(t.pick(30), if started > back { started - back } else { 1 })
+        if event is .Saved { id } { seen.may_insert.push(id) }
+        let actions = d.at(now, event)
+        for action in actions { if action is .Start { id } { started = id } }
+        assert seen.take(actions)
+    }
+    assert seen.take(d.at(now, .Escape))
+    assert seen.take(d.at(now + 10000, .Tick))
+    assert seen.take(d.at(now + 20000, .Tick))
+    for _i in 0..started + 1 { assert seen.take(d.at(now + 20000, .Dismiss)) }
+    assert d.state() == .Ready
+    assert started > 0
+    assert seen.dropped.len() == started
+}

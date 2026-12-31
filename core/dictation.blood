@@ -1,0 +1,270 @@
+namespace rakta.core
+
+pub const LONGEST_FINISH_NS: u64 = 10000000000
+pub const UNDO_NS: u64 = 4000000000
+
+@derive(Copy, Eq, Show)
+pub enum Loss { Microphone, MicrophoneAccess, Accessibility }
+
+@derive(Copy, Eq, Show)
+pub enum Problem {
+    NotHeard { id: u64 }
+    NotSaved { id: u64 }
+    NotInserted { id: u64 }
+    Lost { what: Loss }
+}
+
+@derive(Copy, Eq, Show)
+pub enum DictationState {
+    Ready
+    Listening { id: u64 }
+    Locked { id: u64 }
+    Finishing { id: u64 }
+    Inserted { id: u64 }
+    Problem { problem: Problem }
+}
+
+@derive(Copy, Eq, Show)
+pub enum DictationEvent {
+    FnDown
+    FnUp
+    OtherKey
+    Escape
+    Stop
+    Undo
+    Retry
+    Dismiss
+    Tick
+    TextReady { id: u64 }
+    NoSpeech { id: u64 }
+    SpeechFailed { id: u64 }
+    Saved { id: u64 }
+    SaveFailed { id: u64 }
+    Inserted { id: u64 }
+    Refused { id: u64 }
+    Lost { what: Loss }
+    Fixed { what: Loss }
+}
+
+@derive(Copy, Eq, Show)
+pub enum DictationAction {
+    Start { id: u64 }
+    Finish { id: u64 }
+    Keep { id: u64 }
+    Retry { id: u64 }
+    Save { id: u64 }
+    Insert { id: u64 }
+    Undo { id: u64 }
+    Discard { id: u64 }
+}
+
+@derive(Copy)
+priv enum Recording { Off, Held { id: u64, since: u64 }, HandsFree { id: u64 } }
+
+@derive(Copy, Eq)
+priv enum WorkStage { Hearing, Saving, Waiting, Inserting }
+
+@derive(Copy)
+priv struct Work { id: u64, stage: WorkStage, since: u64 }
+
+@derive(Copy)
+priv struct Trouble { problem: Problem, may_still_land: bool = false }
+
+@derive(Copy)
+priv struct Landed { id: u64, at: u64 }
+
+pub struct Dictation {
+    priv latest: u64
+    priv fn_held: bool
+    priv recording: Recording
+    priv work: Vec<Work>
+    priv troubles: Vec<Trouble>
+    priv landed: Option<Landed>
+}
+
+pub fn Dictation.new() -> Dictation {
+    Dictation { latest: 0, fn_held: false, recording: .Off, work: [], troubles: [], landed: .None }
+}
+
+pub fn Dictation.state(d: Dictation) -> DictationState {
+    match d.recording {
+        .Held { id, .. } => { return .Listening { id } }
+        .HandsFree { id } => { return .Locked { id } }
+        .Off => {}
+    }
+    if !d.troubles.is_empty() { return .Problem { problem: d.troubles[d.troubles.len() - 1].problem } }
+    if !d.work.is_empty() { return .Finishing { id: d.work[d.work.len() - 1].id } }
+    if d.landed is .Some(landed) { .Inserted { id: landed.id } } else { .Ready }
+}
+
+pub fn Dictation.on(mut d: Dictation, event: DictationEvent, at_ns: u64) -> Vec<DictationAction> {
+    let actions: Vec<DictationAction> = []
+    d.expire(at_ns, mut actions)
+    match event {
+        .FnDown => d.press(at_ns, mut actions)
+        .FnUp => d.let_go(at_ns, mut actions)
+        .OtherKey => { if d.recording is .Held { .. } { d.cancel(mut actions) } }
+        .Escape => d.cancel(mut actions)
+        .Stop => { if d.recording is .HandsFree { .. } { d.finish(at_ns, mut actions) } }
+        .Undo => d.undo(mut actions)
+        .Retry => d.retry(at_ns, mut actions)
+        .Dismiss => d.dismiss(mut actions)
+        .Tick => {}
+        .TextReady { id } => d.text_ready(id, mut actions)
+        .NoSpeech { id } => {
+            if d.take_work(id, .Hearing) || d.take_trouble(.NotHeard { id }) { actions.push(.Discard { id }) }
+        }
+        .SpeechFailed { id } => d.speech_failed(id, mut actions)
+        .Saved { id } => {
+            if d.take_trouble(.NotSaved { id }) { d.troubles.push(.{ problem: .NotInserted { id } }) } else { d.move_on(id, .Saving, .Waiting) }
+        }
+        .SaveFailed { id } => { if d.take_work(id, .Saving) { d.troubles.push(.{ problem: .NotSaved { id } }) } }
+        .Inserted { id } => d.land(id, at_ns, mut actions)
+        .Refused { id } => { if d.take_work(id, .Inserting) { d.troubles.push(.{ problem: .NotInserted { id } }) } }
+        .Lost { what } => {
+            d.finish(at_ns, mut actions)
+            d.troubles.push(.{ problem: .Lost { what } })
+        }
+        .Fixed { what } => { let _ = d.take_trouble(.Lost { what }) }
+    }
+    if !d.work.is_empty() && d.work[0].stage == .Waiting {
+        d.work[0].stage = .Inserting
+        actions.push(.Insert { id: d.work[0].id })
+    }
+    actions
+}
+
+priv fn Dictation.press(mut d: Dictation, at_ns: u64, mut actions: Vec<DictationAction>) {
+    if d.fn_held { return }
+    d.fn_held = true
+    if d.recording is .HandsFree { .. } {
+        d.finish(at_ns, mut actions)
+        return
+    }
+    d.close_undo(mut actions)
+    for trouble in d.troubles { if trouble.problem is .NotInserted { id } { actions.push(.Discard { id }) } }
+    d.troubles.retain { trouble => trouble.problem is .NotHeard { .. } | .NotSaved { .. } }
+    d.latest += 1
+    d.recording = .Held { id: d.latest, since: at_ns }
+    actions.push(.Start { id: d.latest })
+}
+
+priv fn Dictation.let_go(mut d: Dictation, at_ns: u64, mut actions: Vec<DictationAction>) {
+    d.fn_held = false
+    let .Held { id, since } = d.recording else { return }
+    if at_ns < since || at_ns - since < SHORTEST_HOLD_NS { d.recording = .HandsFree { id } } else { d.finish(at_ns, mut actions) }
+}
+
+priv fn Dictation.recorded(d: Dictation) -> Option<u64> {
+    match d.recording {
+        .Held { id, .. } | .HandsFree { id } => .Some(id)
+        .Off => .None
+    }
+}
+
+priv fn Dictation.finish(mut d: Dictation, at_ns: u64, mut actions: Vec<DictationAction>) {
+    let .Some(id) = d.recorded() else { return }
+    d.recording = .Off
+    d.work.push(Work { id, stage: .Hearing, since: at_ns })
+    actions.push(.Finish { id })
+}
+
+priv fn Dictation.cancel(mut d: Dictation, mut actions: Vec<DictationAction>) {
+    let .Some(id) = d.recorded() else { return }
+    d.recording = .Off
+    actions.push(.Discard { id })
+}
+
+priv fn Dictation.undo(mut d: Dictation, mut actions: Vec<DictationAction>) {
+    let .Inserted { id } = d.state() else { return }
+    actions.push(.Undo { id })
+    d.close_undo(mut actions)
+}
+
+priv fn Dictation.close_undo(mut d: Dictation, mut actions: Vec<DictationAction>) {
+    if d.landed is .Some(landed) { actions.push(.Discard { id: landed.id }) }
+    d.landed = .None
+}
+
+priv fn Dictation.retry(mut d: Dictation, at_ns: u64, mut actions: Vec<DictationAction>) {
+    let .Problem { problem: .NotHeard { id } } = d.state() else { return }
+    let _ = d.take_trouble(.NotHeard { id })
+    d.work.push(Work { id, stage: .Hearing, since: at_ns })
+    actions.push(.Retry { id })
+}
+
+priv fn Dictation.dismiss(mut d: Dictation, mut actions: Vec<DictationAction>) {
+    let .Problem { problem } = d.state() else { return }
+    let _ = d.take_trouble(problem)
+    match problem {
+        .NotHeard { id } | .NotSaved { id } | .NotInserted { id } => actions.push(.Discard { id })
+        .Lost { .. } => {}
+    }
+}
+
+priv fn Dictation.text_ready(mut d: Dictation, id: u64, mut actions: Vec<DictationAction>) {
+    if d.take_trouble(.NotHeard { id }) {
+        d.troubles.push(.{ problem: .NotSaved { id } })
+        actions.push(.Save { id })
+        return
+    }
+    if d.stage_of(id) != .Some(.Hearing) { return }
+    d.move_on(id, .Hearing, .Saving)
+    actions.push(.Save { id })
+}
+
+priv fn Dictation.speech_failed(mut d: Dictation, id: u64, mut actions: Vec<DictationAction>) {
+    if d.recorded() == .Some(id) { d.recording = .Off } else if !d.take_work(id, .Hearing) { return }
+    d.troubles.push(.{ problem: .NotHeard { id } })
+    actions.push(.Keep { id })
+}
+
+priv fn Dictation.land(mut d: Dictation, id: u64, at_ns: u64, mut actions: Vec<DictationAction>) {
+    let late = d.troubles.any { trouble => trouble.may_still_land && trouble.problem == .NotInserted { id } }
+    if late { let _ = d.take_trouble(.NotInserted { id }) } else if !d.take_work(id, .Inserting) { return }
+    if d.recording is .Off && d.work.is_empty() {
+        d.close_undo(mut actions)
+        d.landed = .Some(Landed { id, at: at_ns })
+    } else {
+        actions.push(.Discard { id })
+    }
+}
+
+priv fn Dictation.expire(mut d: Dictation, at_ns: u64, mut actions: Vec<DictationAction>) {
+    if d.landed is .Some(landed) && at_ns >= landed.at + UNDO_NS { d.close_undo(mut actions) }
+    for work in d.work {
+        if at_ns < work.since + LONGEST_FINISH_NS { continue }
+        let id = work.id
+        match work.stage {
+            .Hearing => {
+                d.troubles.push(.{ problem: .NotHeard { id } })
+                actions.push(.Keep { id })
+            }
+            .Saving => d.troubles.push(.{ problem: .NotSaved { id } })
+            .Waiting => d.troubles.push(.{ problem: .NotInserted { id } })
+            .Inserting => d.troubles.push(.{ problem: .NotInserted { id }, may_still_land: true })
+        }
+    }
+    d.work.retain { work => at_ns < work.since + LONGEST_FINISH_NS }
+}
+
+priv fn Dictation.stage_of(d: Dictation, id: u64) -> Option<WorkStage> {
+    for work in d.work { if work.id == id { return .Some(work.stage) } }
+    .None
+}
+
+priv fn Dictation.move_on(mut d: Dictation, id: u64, from: WorkStage, to: WorkStage) {
+    for work in mut d.work { if work.id == id && work.stage == from { work.stage = to } }
+}
+
+priv fn Dictation.take_work(mut d: Dictation, id: u64, stage: WorkStage) -> bool {
+    let before = d.work.len()
+    d.work.retain { work => work.id != id || work.stage != stage }
+    d.work.len() < before
+}
+
+priv fn Dictation.take_trouble(mut d: Dictation, problem: Problem) -> bool {
+    let before = d.troubles.len()
+    d.troubles.retain { trouble => trouble.problem != problem }
+    d.troubles.len() < before
+}
