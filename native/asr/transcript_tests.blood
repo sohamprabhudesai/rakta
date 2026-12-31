@@ -32,3 +32,10 @@ test "an update carries each settled word once and every changing word" {
     t.apply("[{\"type\":\"replace\",\"words\":[{\"text\":\"Hello\",\"start\":0,\"end\":1}]}]")?
     assert t.update() is .None
 }
+
+test "word times leave out the silence added in front" {
+    let t = Transcript { lead: 0.5 }
+    t.apply("[{\"type\":\"commit\",\"words\":[{\"text\":\"Hello\",\"start\":0.25,\"end\":0.75}]}]")?
+    assert t.settled[0].start == 0.0
+    assert t.settled[0].end == 0.25
+}

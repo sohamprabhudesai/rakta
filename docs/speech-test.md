@@ -86,4 +86,18 @@ The accepted spellings were listed before any real recording was scored. If one 
 Two things to look for in the real recordings:
 
 - The Hindi pack may handle all three kinds of speech.
-- TinyASR can lose a whole sentence when speech begins on the very first sample. The first synthetic clips had no pause at the start, and the Hindi pack returned nothing for 4 of 100. With half a second of silence added in front, it returned text for all 100. Someone who speaks the moment they press Fn could hit this.
+- Speech that begins on the very first sample. TinyASR can lose the whole sentence, as below.
+
+### Speech from the first sample
+
+**Synthetic, not a result.** The same 100 clips, cut so that each starts on its first sound, on 31 December 2026. Before the fix the English pack returned nothing for 5 clips and the Hindi pack for 5. Rakta now feeds each session half a second of silence first, and neither pack loses any.
+
+| Speech | Pack | Before | With silence first |
+| --- | --- | --- | --- |
+| Indian English | English | 10.1% | 9.3% |
+| Indian English | Hindi | 9.9% | 7.2% |
+| Hindi | Hindi | 1.7% | 0.8% |
+| Mixed Hindi-English | English | 78.6% | 76.4% |
+| Mixed Hindi-English | Hindi | 25.0% | 9.4% |
+
+100 ms of silence still lost one clip. 200 ms lost none, but first words were steadier with 500 ms. The final pass after release took 32 ms with the silence and 36 ms without it in the English pack, and 72 ms and 67 ms in the Hindi pack: no difference beyond the noise of a busy Mac.

@@ -11,7 +11,7 @@ if ! command -v blood >/dev/null 2>&1; then
 fi
 
 scripts/build-tinyasr.sh
-scripts/get-models.sh
+scripts/get-models.sh hi-mr-ur.tzf
 
 blood check
 blood lint
