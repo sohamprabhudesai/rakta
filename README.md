@@ -25,7 +25,7 @@ Rakta is written in [Blood](https://blood-lang.org), with small native shells fo
 | --- | --- |
 | [Plan](docs/PLAN.md) | Stages, tasks and the gates between them |
 | [Architecture](docs/ARCHITECTURE.md) | Layers, dictation states and the speech engine |
-| [Design](docs/DESIGN.md) | Screens, the blob and the logo |
+| [Design](docs/DESIGN.md) | Screens, the artery line and the logo |
 | [References](docs/REFERENCES.md) | Source code worth reading first |
 
 ## Contributing

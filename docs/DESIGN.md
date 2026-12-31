@@ -1,30 +1,37 @@
 # Design
 
-Near-black panels, thin lines and blood red. The palette is close to Raycast's in spirit; nothing is copied from it. Each dictation has its own red voiceprint, and the live blob uses the same bars.
+Everything grows from the logo: one artery. While you speak, your voice swells a red line and releases blood cells into it. Let go, and they rush to your cursor. Around it, near-black panels and quiet type leave red for your voice and the main action.
 
-Images are in `design/screens/` at twice the real size. `design/source/` holds the markup behind them: use it for exact sizes and words, not as code to port.
+Images are in `design/screens/` at twice the real size. `design/source/Artery.html` is a working prototype of every Mac screen: open it in a browser and hold the button. Use it for exact sizes, words and motion, not as code to ship.
 
 ## Screens
 
 | Image | What it is |
 | --- | --- |
-| `Main.png` | Home: history on the left, the chosen dictation on the right |
-| `Dictate.png` | The blob and live words over another app. The on-screen Fn key is a prototype aid, not part of the app |
-| `PillStates.png` | The six blob states |
+| `Main.png` | Home: a journal of what you said, each entry under its own vessel |
+| `Dictate.png` | The line and live words over another app |
+| `Release.png` | The rush to the cursor |
+| `LineStates.png` | The six states of the line |
 | `Words.png` | Dictionary and snippets |
-| `Models.png` | Choosing, downloading and connecting models |
+| `Models.png` | Choosing, downloading and connecting models. A download fills a vessel |
 | `Settings.png` | Trigger, text, cleanup and privacy |
-| `Onboarding.png` | First run, step 1 of 3 |
-| `AndroidKeyboard.png`, `AndroidHome.png` | The phone |
+| `Onboarding.png` | First run, step 1 of 3. Blood flows through the logo |
+| `AndroidKeyboard.png`, `AndroidHome.png` | The phone. These still show the old blob and need redrawing |
 | `Logo.png` | Logo versions |
 
-All dictations, names and counts in them are samples. AI cleanup is shown on to demonstrate it; it is off by default.
+All dictations, names and counts in them are samples.
 
-## The blob
+## The line
 
-`design/blob.json` has every size, spring and time. `design/blob-reference.js` is the working prototype code.
+`design/artery-line.json` has every size, spring and time.
 
-Draw the body and its dark skin as triangle fans with `View.tris`, not `v.canvas`, which stops at 128 triangles. Give vertices the top or bottom gradient colour by height. The skin keeps the blob visible over any background.
+- **The voice is the shape.** Each new level enters at the left and travels right, so the line shows the last two seconds of speech. Louder speech releases more cells.
+- **Cells obey the line.** They tumble where it is wide and pass in single file where it is thin.
+- **Motion never holds up the text.** Insert the text as soon as it is ready, even while the line is still moving.
+- **The skin keeps the line visible** over any background.
+- **Nothing moves without a reason.** In the main window, cells are still. They flow only while listening, finishing, downloading and on the first-run logo.
+
+Draw the line as a triangle strip and each cell as two small triangle fans with `View.tris`, not `v.canvas`, which stops at 128 triangles.
 
 ## What Blood can draw
 
