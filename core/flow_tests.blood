@@ -115,6 +115,7 @@ test "random words settle as the finished text whatever the corrections" (seed: 
             seen.append_move(move shown.changing)
             assert joined(seen) == corrector.fix(joined(said[0..ahead]))
         }
+        assert told == said.len()
     }
 }
 
