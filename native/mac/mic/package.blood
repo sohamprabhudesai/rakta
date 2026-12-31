@@ -7,7 +7,7 @@ Package {
         macos: Link {
             c_sources: ["rk_mic.m", "rk_pipe.m"]
             c_flags: ["-fobjc-arc", "-Wall", "-Wextra", "-Werror", "-O2"]
-            frameworks: ["AVFoundation", "AVFAudio", "Foundation"]
+            frameworks: ["AVFoundation", "AVFAudio", "CoreAudio", "Foundation"]
         }
     }
 }

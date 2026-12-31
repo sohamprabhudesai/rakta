@@ -36,7 +36,7 @@ jobs:
           path: |
             native/asr/build
             models
-          key: speech-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/build-tinyasr.sh', 'scripts/models.txt') }}
+          key: speech-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/build-tinyasr.sh', 'scripts/check.sh', 'scripts/models.txt') }}
       - name: Check, lint and test
         run: scripts/check.sh
 

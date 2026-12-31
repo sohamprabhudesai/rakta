@@ -28,6 +28,34 @@ test "a known clip is transcribed" {
     }
 }
 
+test "speech that starts on the first sample is heard by both packs" {
+    provide { std.sys.Host, TinyAsr } {
+        let samples = wav_samples(std.sys.Fs.read("tests/fixtures/jfk.wav")?)
+        for (model, lang) in [("models/en-ru-uk.tzf", "en"), ("models/hi-mr-ur.tzf", "hi")] {
+            let asr = Asr.load(model, "models/silero_vad.onnx")?
+            asr.start(lang, "")?
+            for i in 60..80 { asr.push(samples[i * 1600..i * 1600 + 1600])? }
+            assert asr.finish()?.contains("can do for you")
+            asr.unload()
+        }
+    }
+}
+
+test "silence stays empty in both packs" {
+    provide { TinyAsr } {
+        let quiet: Vec<f32> = Vec.filled(16000, 0.0)
+        for (model, lang) in [("models/en-ru-uk.tzf", "en"), ("models/hi-mr-ur.tzf", "hi")] {
+            let asr = Asr.load(model, "models/silero_vad.onnx")?
+            asr.start(lang, "")?
+            assert asr.finish()?.is_empty()
+            asr.start(lang, "")?
+            asr.push(quiet)?
+            assert asr.finish()?.is_empty()
+            asr.unload()
+        }
+    }
+}
+
 test "a missing model gives a reason" {
     provide { TinyAsr } {
         let .Err(failure) = try { Asr.load("models/none.tzf", "models/silero_vad.onnx")? } else {

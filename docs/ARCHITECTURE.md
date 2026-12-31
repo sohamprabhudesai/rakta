@@ -42,6 +42,8 @@ rakta/
 
 They talk through channels. While you speak, Scribe sends Main the words that settled and the ones that may still change, numbered by dictation so late words never show in the next one. Words are never printed or logged. The text is saved and goes in as soon as it is ready, without waiting for a frame: Rules is a thread of its own for this reason. Scribe keeps the audio until it has the words, so if TinyASR fails during a recording, the whole recording is recognised once more. Task 1.2 moves TinyASR to its own process.
 
+Ear builds the microphone engine before it is needed, because building it takes about as long as starting it. The microphone itself stays off until Fn goes down. If the default microphone has changed since, Ear builds a new engine.
+
 ## The Mac app
 
 `scripts/build-app.sh` puts the program, the speech models and the icons in `build/Rakta.app`. [MAC-APP.md](MAC-APP.md) covers installing, signing and permissions.
@@ -104,6 +106,7 @@ Four ways to add a model: a TinyASR pack, a supported model file (stage 5), a se
 - Results are JSON events: `commit` (final words), `partial` (not final), `replace` (full-context text at the end) and `eou` (end of turn).
 - A session takes exactly one language. English is in `en-ru-uk` and `en-es-it-pt`; Hindi in `hi-mr-ur`; Odia in `gu-bn-pa-si-or-as`.
 - `tinyasr_session_set_context` favours vocabulary found in raw text. The Rust library also has `set_context_phrases` for exact phrases, which the C header does not expose. A small patch could add it.
+- TinyASR can lose a sentence that begins on the first sample, so `native/asr` feeds every session half a second of silence first and takes it off the word times.
 - Licence: Apache 2.0 since 29 December 2026. Do not use older copies.
 
 ## Inserting text on Mac

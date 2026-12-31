@@ -46,6 +46,7 @@ pub fn listen(orders: std.sync.Channel<Order>, jobs: std.sync.Channel<Job>, even
     let recorder: Option<Recorder> = .None
     let err: Vec<u8> = Vec.filled(512, 0)
     let meter = rakta.mic.Meter.new()
+    rakta.mic.MicLib.prepare()
     while true {
         if recorder is .Some(r) { hear(r.mic, mut meter, jobs, level) }
         let wait = if recorder is .Some(_) { POLL_NS } else { IDLE_NS }
@@ -71,10 +72,12 @@ pub fn listen(orders: std.sync.Channel<Order>, jobs: std.sync.Channel<Job>, even
                 hear(r.mic, mut meter, jobs, level)
                 hang_up(mut recorder, level)
                 let _ = jobs.send(.Finish { id, released })
+                rakta.mic.MicLib.prepare()
             }
             .Ok(.Discard { id }) => {
                 if recorder is .Some(r) && r.id == id { hang_up(mut recorder, level) }
                 let _ = jobs.send(.Discard { id })
+                rakta.mic.MicLib.prepare()
             }
         }
     }
