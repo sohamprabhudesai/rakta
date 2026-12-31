@@ -6,7 +6,7 @@ Work through the stages in order. Do not start a stage until the gate before it 
 
 The riskiest parts, as plain as possible, on real devices.
 
-- [ ] **0.1** Create the project: `workspace.blood`, `package.blood` pinned to `toolchain: "0.0.28"`, and `scripts/check.sh` that runs `blood check` and `blood test`.
+- [x] **0.1** Create the project: `workspace.blood`, `package.blood` pinned to `toolchain: "0.0.28"`, and `scripts/check.sh` that runs `blood check` and `blood test`.
   - Done when: `scripts/check.sh` passes on an empty app.
 - [ ] **0.2** Script the TinyASR build for macOS arm64 at commit `c2e03f26442ab2e4b9e14c3919a85eede2f86d84` with `cargo build --release --features c-api`. Wrap it in `native/asr/rk_asr.c`.
   - Done when: A Blood test transcribes a known WAV file.
