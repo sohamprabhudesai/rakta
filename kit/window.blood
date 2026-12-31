@@ -3,6 +3,7 @@ namespace rakta.kit
 pub const WINDOW_MIN_WIDTH: f32 = 720.0
 pub const WINDOW_MIN_HEIGHT: f32 = 480.0
 pub const TRAFFIC_LIGHTS: f32 = 70.0
+priv const TRAFFIC_LIGHTS_MIDDLE: f32 = 26.0
 
 priv const HEADER_SIDE: f32 = 22.0
 priv const LOGO_SIDE: f32 = 34.0
@@ -40,8 +41,9 @@ priv fn page_digit(page: Page) -> std.text.Char {
 
 pub fn draw_window<Msg: std.Storable>(mut v: ui.View<Msg>, page: Page, lead: f32, go: |Page| -> Msg, body: |mut ui.View<Msg>| -> ()) {
     let panel = v.style(ui.Style { bg: .Some(paint(PANEL)) })
-    let column = column_width(v.vp().w)
-    let side = (v.vp().w - column) / 2.0
+    let window = v.width()
+    let column = column_width(window)
+    let side = (window - column) / 2.0
     v.col("window", ui.Box { w: .Fill, h: .Fill, style: panel }) { mut v =>
         draw_header(mut v, page, lead, go)
         v.scroll("page", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: side, top: PAGE_TOP, right: side, bottom: PAGE_BOTTOM } }) { mut v =>
@@ -54,7 +56,8 @@ priv fn column_width(window: f32) -> f32 { std.num.min(COLUMN, window * COLUMN_S
 
 priv fn draw_header<Msg>(mut v: ui.View<Msg>, page: Page, lead: f32, go: |Page| -> Msg) {
     let command = ui.Mods { cmd: true }
-    v.row("header", ui.Box { h: .Fixed { pt: HEADER_HEIGHT }, align: .Center, justify: .SpaceBetween, pad: ui.Insets { left: HEADER_SIDE + lead, right: HEADER_SIDE } }) { mut v =>
+    let below = if lead > 0.0 { HEADER_HEIGHT - TRAFFIC_LIGHTS_MIDDLE * 2.0 } else { 0.0 }
+    v.row("header", ui.Box { h: .Fixed { pt: HEADER_HEIGHT }, align: .Center, justify: .SpaceBetween, pad: ui.Insets { left: HEADER_SIDE + lead, right: HEADER_SIDE, bottom: below } }) { mut v =>
         v.row("brand", ui.Box { w: .Hug, align: .Center, gap: BRAND_GAP }) { mut v =>
             draw_logo(mut v, "logo", LOGO_SIDE)
             write(mut v, "name", "Rakta", SECTION_PT, .Bold, TEXT, 29.0)

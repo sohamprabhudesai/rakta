@@ -195,3 +195,29 @@ test "every entry has its own print" {
     let more = opened(sample(2), 1080.0, 700.0).slab.shown.tris.len()
     assert more > few + 1000
 }
+
+test "the page stays in the middle when the window is resized" {
+    let s = sample(2)
+    let w = opened(s, 1080.0, 700.0)
+    for (width, wanted) in [(1300.0f32, 760.0f32), (800.0, 704.0), (1080.0, 760.0)] {
+        w.input_with(mut s, .Resize { width, height: 700.0 }, show_all, react)
+        frame(mut w, s)
+        let page = area(w, column())
+        assert std.f32.abs(page.w - wanted) < 1.0
+        assert std.f32.abs(page.x - (width - wanted) / 2.0) < 1.0
+    }
+}
+
+test "the logo and menu line up with the Mac's window buttons" {
+    let w = ui.Scene.open<Did>(256, 1080.0, 700.0)
+    let sh = ui.FakeShell {}
+    let s = sample(1)
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}) { _s, mut v => draw_window(mut v, .Home, TRAFFIC_LIGHTS, { page => .Go { page } }) { mut _v => } }
+    let header = ui.key("window").child("header")
+    let logo = area(w, header.child("brand").child("logo"))
+    let home = area(w, header.child("nav").child("Home"))
+    assert logo.y + logo.h / 2.0 == 26.0
+    assert home.y + home.h / 2.0 == 26.0
+    assert logo.x > 76.0
+    assert area(w, header).h == HEADER_HEIGHT
+}

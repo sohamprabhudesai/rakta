@@ -53,7 +53,7 @@ priv fn draw_entry<Msg>(mut v: ui.View<Msg>, entry: JournalEntry, chosen: bool, 
         v.describe_label(entry.text)
         v.stack("print", ui.Box { h: .Fixed { pt: rakta.core.PRINT_HEIGHT } }) { mut v =>
             v.decorative()
-            draw_print(mut v, entry.print, column_width(v.vp().w) / rakta.core.PRINT_WIDTH)
+            draw_print(mut v, entry.print, column_width(v.width()) / rakta.core.PRINT_WIDTH)
         }
         write(mut v, "say", rakta.core.keep_together(entry.text), READING_PT, .Regular, TEXT, SAY_PITCH)
         v.row("foot", ui.Box { h: .Fixed { pt: CONTROL_HEIGHT }, align: .Center, justify: .SpaceBetween }) { mut v =>

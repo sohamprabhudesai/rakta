@@ -2,7 +2,7 @@ namespace rakta.window
 
 priv const FONTS: str = "kit/fonts"
 
-priv enum Msg { Go { page: rakta.kit.Page }, Home { act: rakta.kit.HomeAct }, Remove { list: List, at: u64 }, Nothing }
+priv enum Msg { Go { page: rakta.kit.Page }, Home { act: rakta.kit.HomeAct }, Remove { list: List, name: str }, Nothing }
 
 @derive(Copy, Eq)
 priv enum List { Words, Snippets }
@@ -67,15 +67,15 @@ priv fn draw_words(mut v: ui.View<Msg>, s: State) {
 }
 
 priv fn rows(mut v: ui.View<Msg>, pairs: [Pair], list: List) {
-    for i in 0..pairs.len() { rakta.kit.list_row(mut v, i, pairs[i].name, pairs[i].about, .Remove { list, at: i }) }
+    for i in 0..pairs.len() { rakta.kit.list_row(mut v, i, pairs[i].name, pairs[i].about, .Remove { list, name: pairs[i].name.clone() }) }
 }
 
 priv fn on(mut s: State, move msg: Msg) {
     match move msg {
         .Go { page } => s.page = page
-        .Remove { list, at } => match list {
-            .Words => if at < s.words.len() { s.words.remove(at) }
-            .Snippets => if at < s.snippets.len() { s.snippets.remove(at) }
+        .Remove { list, name } => match list {
+            .Words => s.words.retain { pair => pair.name != name }
+            .Snippets => s.snippets.retain { pair => pair.name != name }
         }
         .Home { act } => match move act {
             .Search { text } => {
