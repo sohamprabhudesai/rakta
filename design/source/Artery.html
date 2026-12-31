@@ -41,7 +41,7 @@ body[data-app=dark] .other{background:#17171A;color:#EDEDEF}
 .doc .new{animation:lit .7s ease-out}
 @keyframes lit{from{color:var(--red)}}
 #air{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:3}
-#words{position:absolute;z-index:4;left:0;top:0;pointer-events:none;font-size:19px;line-height:1.4;font-weight:500;opacity:0;transition:opacity .12s}
+#words{position:absolute;z-index:4;left:0;top:0;pointer-events:none;font-size:16px;line-height:19px;font-weight:500;opacity:0;transition:opacity .12s}
 #words.show{opacity:1}
 #words b,.capsule b{font-weight:500;color:var(--muted)}
 #undo{position:absolute;z-index:4;left:0;top:0;visibility:hidden;opacity:0;transition:opacity .16s var(--out),visibility .16s}
@@ -122,8 +122,8 @@ body[data-app=dark] #states{background:var(--bg);color:var(--text)}
 .state canvas{width:600px;height:130px;max-width:100%}
 .state .hold-c{position:relative;width:600px;max-width:100%;height:130px;align-self:end}
 .state .over{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);color:var(--text)}
-.state .capsule{position:absolute;left:34px;top:72px;color:var(--text);font-size:19px;font-weight:500}
-.state .capsule.right{left:auto;right:34px;color:var(--muted);font-size:15px;top:75px}
+.state .capsule{position:absolute;left:82px;top:62px;color:var(--text);font-size:16px;font-weight:500}
+.state .capsule.right{left:auto;right:82px;color:var(--muted);font-size:14px;top:64px}
 .state h3{font-size:20px;font-weight:600;margin-top:2px}
 .state p{color:#5F5054;margin-bottom:12px}
 body[data-app=dark] .state p{color:var(--muted)}
@@ -213,15 +213,15 @@ function cell(g, x, y, size, face, angle, stretch) {
   }
   g.restore()
 }
-function vessel(g, P, open, draw, skin = '#150D0F') {
-  if (skin) { trace(g, P, 3); g.fillStyle = skin; g.fill() }
+function vessel(g, P, open, draw, skin = '#150D0F', edge = 2.4) {
+  if (skin) { trace(g, P, edge); g.fillStyle = skin; g.fill() }
   trace(g, P)
   g.fillStyle = '#E3203C'
   g.fill()
   if (open <= .02 || !draw) return
   g.save()
   g.globalAlpha *= open
-  trace(g, P, -1.6)
+  trace(g, P, -1.3)
   g.fillStyle = '#5E0A18'
   g.fill()
   g.clip()
@@ -230,8 +230,8 @@ function vessel(g, P, open, draw, skin = '#150D0F') {
 }
 function place(g, P, u, c, spin, turn) {
   const n = P.length - 1, i = Math.round(clamp(u) * n), q = P[i], a = P[Math.max(0, i - 1)], b = P[Math.min(n, i + 1)]
-  const along = Math.atan2(b[1] - a[1], b[0] - a[0]), half = q[2] / 2 - 1.6
-  const size = Math.min(c.size, Math.max(2.4, half * .92)), wide = clamp((half - 4) / 7), off = c.lane * Math.max(0, half - size * .8)
+  const along = Math.atan2(b[1] - a[1], b[0] - a[0]), half = q[2] / 2 - 1.3
+  const size = Math.min(c.size, Math.max(1.9, half * .92)), wide = clamp((half - 3.2) / 5.6), off = c.lane * Math.max(0, half - size * .8)
   cell(g, q[0] - Math.sin(along) * off, q[1] + Math.cos(along) * off, size, mix(.62, spin, wide), along + turn * wide, mix(1.4, 1, wide))
 }
 function capsule(g, x, y, w, h, r, alpha) {
@@ -262,7 +262,7 @@ class Flow {
     this.carry += dt * 60
     while (this.carry >= 1) { this.carry--; this.past.unshift(this.level); this.past.length = SAMPLES }
     this.due += dt * (1.5 + this.level * 34)
-    while (this.due >= 1) { this.due--; this.cells.push({ born: t - Math.random() * dt, lane: Math.random() * 2 - 1, size: 6.6 + Math.random() * 1.8, spin: Math.random() * 10 - 5, phase: Math.random() * 6, tilt: Math.random() * .9 - .45 }) }
+    while (this.due >= 1) { this.due--; this.cells.push({ born: t - Math.random() * dt, lane: Math.random() * 2 - 1, size: 5.3 + Math.random() * 1.4, spin: Math.random() * 10 - 5, phase: Math.random() * 6, tilt: Math.random() * .9 - .45 }) }
     this.cells = this.cells.filter(c => t - c.born < CROSS)
   }
   at(u) {
@@ -273,15 +273,19 @@ class Flow {
     const P = []
     for (let i = 0; i <= 160; i++) {
       const u = i / 160, taper = Math.pow(Math.sin(Math.PI * u), .4), h = calm ? this.level * .5 : this.at(u)
-      P.push([x + u * w, y + (calm ? 0 : Math.sin(u * 9 - t * 5) * 2 * open * taper), mix(5, 10 + h * 26 * taper, open)])
+      P.push([x + u * w, y + (calm ? 0 : Math.sin(u * 9 - t * 5) * 1.6 * open * taper), mix(7.5 + 1.5 * Math.sin(Math.PI * u), 8 + h * 21 * taper, open)])
     }
     return P
   }
   draw(g, P, open, t) {
-    vessel(g, P, clamp(open * 1.6 - .5), () => {
-      if (calm) for (let i = 0; i < 24; i++) place(g, P, (i + .5) / 24, { size: 6.6, lane: Math.sin(i * 2.4) * .8 }, .55 + .4 * Math.sin(i * 1.9), Math.sin(i * 3.1) * .5)
+    vessel(g, P, 1, () => {
+      const alpha = g.globalAlpha
+      g.globalAlpha = alpha * clamp(1 - open * 2)
+      if (open < .5) for (let i = 0; i < 4; i++) { const p = P[Math.round((i + .5) * 40)]; cell(g, p[0], p[1], 2.9, .68 + .2 * Math.sin(i * 2.1), Math.sin(i * 3 + .6) * .5, 1) }
+      g.globalAlpha = alpha * clamp(open * 2 - .6)
+      if (calm) for (let i = 0; i < 24; i++) place(g, P, (i + .5) / 24, { size: 5.3, lane: Math.sin(i * 2.4) * .8 }, .55 + .4 * Math.sin(i * 1.9), Math.sin(i * 3.1) * .5)
       else for (const c of this.cells) { const age = t - c.born; place(g, P, age / CROSS, c, Math.cos(c.phase + age * c.spin), c.tilt + age * c.spin * .25) }
-    })
+    }, undefined, mix(1.5, 2.4, clamp(open)))
   }
 }
 let calm = matchMedia('(prefers-reduced-motion: reduce)').matches, slow = false, late = false, lang = 'hinglish'
@@ -347,58 +351,58 @@ function land() {
   timer = setTimeout(() => { undoEl.classList.remove('show'); phase = 'ready' }, 4000)
 }
 undoEl.querySelector('button').onclick = () => { inserted?.remove(); undoEl.classList.remove('show'); clearTimeout(timer); phase = 'ready'; doc.focus() }
-const lineY = () => main.clientHeight - 34 - open * 70
+const lineY = () => main.clientHeight - 28 - open * 56
 
 function overlay(dt) {
   const [g, W] = fit($('#air')), listening = phase === 'listening', goal = listening ? 1 : 0
   if (listening) { flow.step(T, dt, voice(T)); said = Math.min(all().length, Math.floor((T - at) * 3.6)) }
   if (calm) { open = goal; speed = 0 } else for (let i = 0; i < 6; i++) { speed += ((goal - open) * 420 - speed * 36) * dt / 6; open += speed * dt / 6 }
-  const o = clamp(open, 0, 1.1), full = Math.min(560, W * .7)
+  const o = clamp(open, 0, 1.1), full = Math.min(448, W * .7)
   if (phase === 'sending' && T - at >= (late ? 1.4 : READY) && !dropped) land()
   if (phase === 'done' && open < .03) return
-  const w = mix(46, full, o), x = W / 2 - w / 2, y = lineY()
-  if (o > .03) capsule(g, x - 14, y - 2, w + 28, Math.max(4, 92 * o), 14, clamp(o * 1.5))
+  const w = mix(40, full, o), x = W / 2 - w / 2, y = lineY()
+  if (o > .03) capsule(g, x - 11, y - 2, w + 22, Math.max(4, 74 * o), 10, clamp(o * 1.5))
   flow.draw(g, flow.path(x, y, w, o, T), o, T)
   if (listening) {
     const now = all().slice(0, said), b = document.createElement('b')
     wordsEl.textContent = now.length ? now.slice(0, -1).join(' ') + ' ' : 'Listening'
     b.textContent = now.at(-1) || ''
     wordsEl.append(b)
-    wordsEl.style.width = full - 16 + 'px'
-    wordsEl.style.transform = `translate(${x + 8}px,${y + 29}px)`
+    wordsEl.style.width = full - 12 + 'px'
+    wordsEl.style.transform = `translate(${x + 6}px,${y + 23}px)`
     wordsEl.classList.add('show')
   }
 }
 
 const STATES = [
-  ['ready', 'Ready', 'A short line rests at the edge.', ''],
+  ['ready', 'Ready', 'A sliver of artery rests at the edge.', ''],
   ['listening', 'Hold Fn', 'Your voice swells the line and releases cells.', '<div class="capsule">Priya, meeting Monday ko <b>shift</b></div>'],
   ['locked', 'Tap Fn', 'Stays on, hands-free. Tap again to stop.', '<div class="capsule">Three things for the <b>launch</b></div><div class="capsule right"><svg width="16" height="18" viewBox="0 0 16 18" style="display:inline;vertical-align:-3px;margin-right:6px" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="8" width="12" height="8" rx="2"/><path d="M5 8V5a3 3 0 0 1 6 0v3"/></svg>Tap Fn to stop</div>'],
   ['finishing', 'Finishing', 'The line closes, and the words appear.', ''],
   ['inserted', 'Inserted', 'The line is gone. Undo stays for four seconds.', '<div class="over chip"><span>14 words added</span><button>Undo</button></div>'],
-  ['problem', 'Problem', 'The line is blocked, and one button clears it.', '<div class="capsule">Microphone is off</div><button class="btn capsule right" style="top:62px;right:26px;color:var(--text);font-size:16px">Open Settings</button>']
+  ['problem', 'Problem', 'The line is blocked, and one button clears it.', '<div class="capsule">Microphone is off</div><button class="btn capsule right" style="top:60px;right:73px;color:var(--text);font-size:16px">Open Settings</button>']
 ]
 $('#states').innerHTML = STATES.map(s => `<div class="state"><div class="hold-c"><canvas data-s="${s[0]}"></canvas>${s[3]}</div><div><h3>${s[1]}</h3><p>${s[2]}</p></div></div>`).join('')
 const flows = { listening: new Flow(), locked: new Flow() }
 function drawStates(dt) {
   for (const c of $$('#states canvas')) {
     const [g, W, H] = fit(c), s = c.dataset.s
-    if (s === 'ready') vessel(g, [[W / 2 - 23, H / 2, 5], [W / 2, H / 2, 5], [W / 2 + 23, H / 2, 5]], 0)
+    if (s === 'ready') flow.draw(g, flow.path(W / 2 - 20, H / 2, 40, 0, T), 0, T)
     if (flows[s]) {
       const f = flows[s]
       f.step(T, dt, voice(T + (s === 'locked' ? 9 : 0)))
-      capsule(g, 14, 38, W - 28, 80, 14, 1)
-      f.draw(g, f.path(28, 40, W - 56, 1, T), 1, T)
+      capsule(g, W / 2 - 235, 38, 470, 74, 10, 1)
+      f.draw(g, f.path(W / 2 - 224, 40, 448, 1, T), 1, T)
     }
     if (s === 'finishing') {
-      const o = .5, w = mix(46, W - 56, o), f = flows.listening
+      const o = .5, w = mix(40, 448, o), f = flows.listening
       f.draw(g, f.path(W / 2 - w / 2, H / 2, w, o, T), o, T)
     }
     if (s === 'problem') {
-      capsule(g, 14, 38, W - 28, 80, 14, 1)
+      capsule(g, W / 2 - 235, 38, 470, 74, 10, 1)
       const P = [], stuck = .56
-      for (let i = 0; i <= 160; i++) { const u = i / 160, gap = Math.exp(-(((u - stuck) / .018) ** 2)); P.push([28 + u * (W - 56), 40, (u < stuck ? 10 + 18 * Math.exp(-(((u - stuck + .07) / .06) ** 2)) : 7) * (1 - gap * .8)]) }
-      vessel(g, P, 1, () => { for (let i = 0; i < 22; i++) { const k = i / 21; place(g, P, stuck - .035 - Math.pow(k, 1.9) * .5, { size: 7.4, lane: Math.sin(i * 2.4) }, .55 + .4 * Math.sin(i * 1.9), Math.sin(i * 5) * .8) } })
+      for (let i = 0; i <= 160; i++) { const u = i / 160, gap = Math.exp(-(((u - stuck) / .018) ** 2)); P.push([W / 2 - 224 + u * 448, 40, (u < stuck ? 8 + 14.4 * Math.exp(-(((u - stuck + .07) / .06) ** 2)) : 5.6) * (1 - gap * .8)]) }
+      vessel(g, P, 1, () => { for (let i = 0; i < 22; i++) { const k = i / 21; place(g, P, stuck - .035 - Math.pow(k, 1.9) * .5, { size: 5.9, lane: Math.sin(i * 2.4) }, .55 + .4 * Math.sin(i * 1.9), Math.sin(i * 5) * .8) } })
     }
   }
 }
