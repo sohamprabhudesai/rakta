@@ -1,0 +1,227 @@
+#include "rk_menu.h"
+
+#import <AppKit/AppKit.h>
+#import <ServiceManagement/ServiceManagement.h>
+
+static const CGFloat ICON_PT = 18;
+static int32_t picked[RK_MENU_GROUPS] = {-1, -1};
+
+static NSString *string_of(const uint8_t *text, size_t len) {
+    NSString *string = [[NSString alloc] initWithBytes:text length:len encoding:NSUTF8StringEncoding];
+    return string ? string : @"";
+}
+
+@interface RkNote : NSObject
+@property(nonatomic) NSAlert *box;
+@end
+
+static RkNote *note;
+
+@implementation RkNote
+- (void)close:(id)sender {
+    (void)sender;
+    [self.box.window orderOut:nil];
+    if (note == self) note = nil;
+}
+@end
+
+static void alert(NSString *title, NSString *text) {
+    [NSApplication sharedApplication];
+    if (NSApp.activationPolicy == NSApplicationActivationPolicyProhibited) {
+        [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
+    }
+    [note close:nil];
+    RkNote *next = [[RkNote alloc] init];
+    next.box = [[NSAlert alloc] init];
+    next.box.messageText = title;
+    next.box.informativeText = text;
+    NSButton *button = [next.box addButtonWithTitle:@"OK"];
+    button.target = next;
+    button.action = @selector(close:);
+    [next.box layout];
+    note = next;
+    NSWindow *window = next.box.window;
+    window.level = NSModalPanelWindowLevel;
+    [window center];
+    [NSApp activateIgnoringOtherApps:YES];
+    [window makeKeyAndOrderFront:nil];
+}
+
+@interface RkMenu : NSObject <NSMenuDelegate>
+@property(nonatomic) NSStatusItem *item;
+@property(nonatomic) NSMenuItem *status;
+@property(nonatomic) NSMenuItem *settings;
+@property(nonatomic) NSMenuItem *login;
+@property(nonatomic) NSMenuItem *tail;
+@property(nonatomic) NSMutableArray<NSMenu *> *groups;
+@property(nonatomic) uint32_t pane;
+@end
+
+@implementation RkMenu
+- (void)menuNeedsUpdate:(NSMenu *)menu {
+    (void)menu;
+    switch (SMAppService.mainAppService.status) {
+        case SMAppServiceStatusEnabled:
+            self.login.state = NSControlStateValueOn;
+            break;
+        case SMAppServiceStatusRequiresApproval:
+            self.login.state = NSControlStateValueMixed;
+            break;
+        default:
+            self.login.state = NSControlStateValueOff;
+    }
+}
+
+- (void)openSettings:(id)sender {
+    (void)sender;
+    NSString *name = self.pane == RK_MENU_MICROPHONE ? @"Privacy_Microphone" : @"Privacy_Accessibility";
+    NSString *link = [@"x-apple.systempreferences:com.apple.preference.security?" stringByAppendingString:name];
+    [NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:link]];
+}
+
+- (void)pick:(NSMenuItem *)sender {
+    NSUInteger group = [self.groups indexOfObject:sender.menu];
+    if (group < RK_MENU_GROUPS) picked[group] = (int32_t)[sender.menu indexOfItem:sender];
+}
+
+- (void)toggleLogin:(id)sender {
+    (void)sender;
+    SMAppService *service = SMAppService.mainAppService;
+    if (service.status == SMAppServiceStatusRequiresApproval) {
+        [SMAppService openSystemSettingsLoginItems];
+        return;
+    }
+    NSError *error = nil;
+    bool on = service.status == SMAppServiceStatusEnabled;
+    bool done = on ? [service unregisterAndReturnError:&error] : [service registerAndReturnError:&error];
+    if (service.status == SMAppServiceStatusRequiresApproval) {
+        [SMAppService openSystemSettingsLoginItems];
+    } else if (!done) {
+        alert(@"Open at Login could not be changed", error.localizedDescription);
+    }
+}
+@end
+
+static RkMenu *shown;
+
+bool rk_menu_open(const uint8_t *icon, size_t icon_len, bool can_open_at_login) {
+    @autoreleasepool {
+        if (shown) return true;
+        RkMenu *owner = [[RkMenu alloc] init];
+        owner.item = [NSStatusBar.systemStatusBar statusItemWithLength:NSVariableStatusItemLength];
+        NSStatusBarButton *button = owner.item.button;
+        if (!button) return false;
+        NSImage *image = [[NSImage alloc] initWithContentsOfFile:string_of(icon, icon_len)];
+        if (image.valid) {
+            image.size = NSMakeSize(ICON_PT, ICON_PT);
+            image.template = YES;
+            image.accessibilityDescription = @"Rakta";
+            button.image = image;
+        } else {
+            button.title = @"Rakta";
+        }
+        button.toolTip = @"Rakta";
+
+        NSMenu *menu = [[NSMenu alloc] init];
+        menu.delegate = owner;
+        owner.status = [menu addItemWithTitle:@"Starting" action:nil keyEquivalent:@""];
+        owner.settings = [menu addItemWithTitle:@"Open System Settings…"
+                                         action:@selector(openSettings:)
+                                  keyEquivalent:@""];
+        owner.settings.target = owner;
+        owner.settings.hidden = YES;
+        [menu addItem:NSMenuItem.separatorItem];
+        owner.groups = [NSMutableArray array];
+        owner.tail = NSMenuItem.separatorItem;
+        [menu addItem:owner.tail];
+        if (can_open_at_login) {
+            owner.login = [menu addItemWithTitle:@"Open at Login" action:@selector(toggleLogin:) keyEquivalent:@""];
+            owner.login.target = owner;
+        }
+        NSMenuItem *quit = [menu addItemWithTitle:@"Quit Rakta" action:@selector(terminate:) keyEquivalent:@"q"];
+        quit.target = NSApp;
+        owner.item.menu = menu;
+        shown = owner;
+        return true;
+    }
+}
+
+void rk_menu_show(const uint8_t *text, size_t len, bool problem, uint32_t pane) {
+    @autoreleasepool {
+        if (!shown) return;
+        NSString *line = string_of(text, len);
+        shown.status.title = line;
+        shown.pane = pane;
+        shown.settings.hidden = pane == RK_MENU_NO_PANE;
+        NSStatusBarButton *button = shown.item.button;
+        button.toolTip = [@"Rakta: " stringByAppendingString:line];
+        button.imagePosition = NSImageLeading;
+        if (button.image) button.title = problem ? @"!" : @"";
+    }
+}
+
+void rk_menu_offer(uint32_t group, const uint8_t *title, size_t len) {
+    @autoreleasepool {
+        if (!shown || group != shown.groups.count || group >= RK_MENU_GROUPS) return;
+        NSString *name = string_of(title, len);
+        NSMenuItem *item = [[NSMenuItem alloc] initWithTitle:name action:nil keyEquivalent:@""];
+        item.submenu = [[NSMenu alloc] initWithTitle:name];
+        [shown.groups addObject:item.submenu];
+        NSMenu *menu = shown.item.menu;
+        [menu insertItem:item atIndex:[menu indexOfItem:shown.tail]];
+    }
+}
+
+void rk_menu_choice(uint32_t group, const uint8_t *name, size_t len) {
+    @autoreleasepool {
+        if (!shown || group >= shown.groups.count) return;
+        NSMenuItem *item = [shown.groups[group] addItemWithTitle:string_of(name, len)
+                                                         action:@selector(pick:)
+                                                  keyEquivalent:@""];
+        item.target = shown;
+    }
+}
+
+void rk_menu_tick(uint32_t group, uint32_t choice, bool on) {
+    @autoreleasepool {
+        if (!shown || group >= shown.groups.count) return;
+        NSMenuItem *item = [shown.groups[group] itemAtIndex:choice];
+        item.state = on ? NSControlStateValueOn : NSControlStateValueOff;
+    }
+}
+
+int32_t rk_menu_chosen(uint32_t group) {
+    if (group >= RK_MENU_GROUPS) return -1;
+    int32_t choice = picked[group];
+    picked[group] = -1;
+    return choice;
+}
+
+void rk_menu_alert(const uint8_t *title, size_t title_len, const uint8_t *text, size_t text_len, bool wait) {
+    @autoreleasepool {
+        alert(string_of(title, title_len), string_of(text, text_len));
+        while (wait && note) {
+            @autoreleasepool {
+                NSEvent *event = [NSApp nextEventMatchingMask:NSEventMaskAny
+                                                    untilDate:NSDate.distantFuture
+                                                       inMode:NSDefaultRunLoopMode
+                                                      dequeue:YES];
+                if (event) [NSApp sendEvent:event];
+            }
+        }
+    }
+}
+
+void rk_menu_dismiss(void) {
+    @autoreleasepool {
+        [note close:nil];
+    }
+}
+
+void rk_menu_close(void) {
+    @autoreleasepool {
+        if (!shown) return;
+        [NSStatusBar.systemStatusBar removeStatusItem:shown.item];
+        shown = nil;
+    }
+}

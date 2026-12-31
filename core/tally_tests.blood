@@ -1,0 +1,9 @@
+namespace rakta.core
+
+test "word counts are easy to read" {
+    assert tally(0) == "0 words"
+    assert tally(1) == "1 word"
+    assert tally(984) == "984 words"
+    assert tally(1284) == "1,284 words"
+    assert tally(1000007) == "1,000,007 words"
+}

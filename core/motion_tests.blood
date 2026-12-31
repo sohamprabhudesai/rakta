@@ -17,12 +17,57 @@ priv fn length(motion: Motion) -> f32 { motion.spots[motion.spots.len() - 1].x -
 
 priv fn near(a: f32, b: f32, by: f32) -> bool { std.f32.abs(a - b) <= by }
 
-test "the line rests short and asks for no frames" {
+test "the line rests short, then hides and asks for no frames" {
     let motion = Motion.new(3)
     play(mut motion, 1, 0.0)
     assert near(length(motion), 40.0, 0.01)
     assert motion.discs.len() == 4
-    assert !motion.moving()
+    play(mut motion, 170, 0.0)
+    assert motion.alpha == 1.0 && motion.moving()
+    let before = motion.alpha
+    for _i in 0..40 {
+        motion.step(1.0 / 60.0, 0.0, ROOM)
+        assert motion.alpha <= before
+        before = motion.alpha
+    }
+    assert motion.alpha == 0.0 && !motion.moving()
+}
+
+test "a hidden line is back in full the moment Fn goes down" {
+    for calm in [false, true] {
+        let motion = Motion.new(3)
+        play(mut motion, 240, 0.0)
+        assert motion.alpha == 0.0
+        motion.press(calm)
+        play(mut motion, 1, 0.5)
+        assert motion.alpha == 1.0
+        play(mut motion, 600, 0.0)
+        assert motion.alpha == 1.0
+        motion.release()
+        play(mut motion, 120, 0.0)
+        assert motion.alpha == 1.0
+        play(mut motion, 120, 0.0)
+        assert motion.alpha == 0.0
+    }
+}
+
+test "a problem shows on a hidden line" {
+    let motion = Motion.new(3)
+    play(mut motion, 240, 0.0)
+    motion.missed()
+    play(mut motion, 1, 0.0)
+    assert motion.stage == .Blocked && motion.alpha == 1.0
+}
+
+test "Reduce Motion hides the line without a fade" {
+    let motion = Motion.new(3)
+    motion.press(true)
+    motion.release()
+    for _i in 0..240 {
+        motion.step(1.0 / 60.0, 0.0, ROOM)
+        assert motion.alpha == 1.0 || motion.alpha == 0.0
+    }
+    assert motion.alpha == 0.0
 }
 
 test "holding opens the line and the voice swells it" {
@@ -47,8 +92,9 @@ test "letting go closes the line where it is, whatever the text does" {
     let motion = listening(false)
     motion.release()
     play(mut motion, 90, 0.0)
-    assert !motion.moving()
     assert near(length(motion), 40.0, 0.01)
+    play(mut motion, 120, 0.0)
+    assert !motion.moving()
 }
 
 test "closing never leaves the middle or grows again" {
@@ -77,7 +123,6 @@ test "Reduce Motion shows still cells and closes at once" {
     motion.release()
     play(mut motion, 1, 0.0)
     assert near(length(motion), 40.0, 0.01)
-    assert !motion.moving()
 }
 
 test "a failure blocks the line, then it goes back to rest" {
@@ -85,6 +130,8 @@ test "a failure blocks the line, then it goes back to rest" {
     motion.fail()
     play(mut motion, 1, 0.0)
     assert motion.stage == .Blocked
+    play(mut motion, 200, 0.0)
+    assert motion.stage == .Rest && motion.alpha == 1.0
     play(mut motion, 200, 0.0)
     assert !motion.moving()
 }

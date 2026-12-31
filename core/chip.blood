@@ -29,6 +29,14 @@ pub fn Chip.step(mut chip: Chip, seconds: f32, calm: bool) {
     chip.alpha = std.num.clamp(chip.goal(), chip.alpha - change, chip.alpha + change)
 }
 
+pub fn overlay_busy(motion: Motion, chip: Chip) -> bool { motion.moving() || chip.visible() }
+
+pub fn step_overlay(mut motion: Motion, mut chip: Chip, seconds: f32, voice: f32, room: Place) {
+    motion.step(seconds, voice, room)
+    chip.step(seconds, motion.calm)
+    motion.alpha *= 1.0 - chip.alpha
+}
+
 pub fn chip_text(words: u64) -> str { if words == 1 { "1 word added" } else { "$words words added" } }
 
 priv fn Chip.goal(chip: Chip) -> f32 { if chip.wanted { 1.0 } else { 0.0 } }

@@ -70,7 +70,7 @@ priv fn dictate(seen: Seen, settings: rakta.core.Settings, samples: [f32], root:
     let _ = jobs.send(.Insert { id: 2 })
     let _ = jobs.send(.Finish { id: 3, released: std.perf.now_ns() })
     jobs.close()
-    provide { Fake(seen) } { write_down(root, settings, jobs, events, news) }
+    provide { Fake(seen) } { write_down(root, ["models"], settings, jobs, events, news) }
     let order = ""
     let live = ["", "", "", ""]
     let guesses: u64 = 0
@@ -221,7 +221,7 @@ test "a dictation uses the corrections on disk" {
         let _ = jobs.send(.Finish { id: 1, released: std.perf.now_ns() })
         let _ = jobs.send(.Save { id: 1 })
         jobs.close()
-        provide { Fake(fresh_seen("")) } { write_down(tmp.path(), rakta.core.Settings {}, jobs, events, news) }
+        provide { Fake(fresh_seen("")) } { write_down(tmp.path(), ["models"], rakta.core.Settings {}, jobs, events, news) }
         let live = ""
         while news.try_recv() is .Ok(item) {
             if item is .Words { fresh, changing, .. } { live.push("${rakta.asr.text_of(fresh)} ${rakta.asr.text_of(changing)} ") }
@@ -258,5 +258,15 @@ test "each dictation picks up the latest corrections, and an unreadable file is 
         }
         assert news.try_recv() is .Ok(.Failed { .. })
         assert news.try_recv().is_err()
+    }
+}
+
+test "a missing speech pack is named, and the second folder is tried" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("rakta-models")?
+        defer tmp.close() ?? ()
+        let folder = tmp.path()
+        assert file_in([folder.clone(), "models"], VAD_FILE) == .Some("models/$VAD_FILE")
+        assert file_in([folder.clone()], VAD_FILE) == .None
     }
 }

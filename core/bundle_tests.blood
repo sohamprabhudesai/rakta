@@ -1,0 +1,24 @@
+namespace rakta.core
+
+test "an app looks inside itself first, then in the support folder" {
+    let folders = model_folders("/Applications/Rakta.app/Contents/MacOS/Rakta", "/Users/me/Support")
+    assert folders.len() == 2
+    assert folders[0] == "/Applications/Rakta.app/Contents/Resources/models"
+    assert folders[1] == "/Users/me/Support/models"
+}
+
+test "a build run from the repository uses the folder it is in" {
+    let folders = model_folders("build/rakta", "/Users/me/Support")
+    assert folders[0] == "models"
+    assert folders[1] == "/Users/me/Support/models"
+}
+
+test "a folder that only resembles a bundle is not one" {
+    assert resources_of("/tmp/Contents/MacOS/Rakta") is .None
+    assert resources_of("/tmp/Rakta.app/Rakta") is .None
+}
+
+test "the menu bar icon comes from the bundle when there is one" {
+    assert menu_icon("/A/Rakta.app/Contents/MacOS/Rakta") == "/A/Rakta.app/Contents/Resources/menubar.svg"
+    assert menu_icon("build/rakta") == "design/logo/menubar-ra.svg"
+}

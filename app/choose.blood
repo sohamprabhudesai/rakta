@@ -1,0 +1,64 @@
+namespace rakta
+
+priv const PACKS: u32 = 0
+priv const LETTERS: u32 = 1
+
+priv fn offer_choices(settings: rakta.core.Settings) needs { rakta.menu.MenuLib } {
+    rakta.menu.offer(PACKS, "Speech Pack", [pack.name() for pack in rakta.core.packs()])
+    rakta.menu.offer(LETTERS, "Letters for Hindi", [letters(script) for script in rakta.core.scripts()])
+    tick_choices(settings)
+}
+
+priv fn letters(script: rakta.core.Script) -> str { match script { .Latin => "English letters", .Devanagari => "Devanagari" } }
+
+priv fn tick_choices(settings: rakta.core.Settings) needs { rakta.menu.MenuLib } {
+    let packs = rakta.core.packs()
+    for i in 0..packs.len() { rakta.menu.MenuLib.tick(PACKS, i.to_u32(), packs[i] == settings.pack) }
+    let scripts = rakta.core.scripts()
+    for i in 0..scripts.len() { rakta.menu.MenuLib.tick(LETTERS, i.to_u32(), scripts[i] == settings.script) }
+}
+
+priv fn ready(mut s: State) needs { rakta.menu.MenuLib, std.sys.Stdio } fails { std.sys.IoError } {
+    tell(mut s, "Ready for ${s.settings.pack.name()}. Hold Fn and speak", false, .None)?
+}
+
+priv fn hear_choice(mut s: State, root: str) needs { rakta.menu.MenuLib, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let wanted = s.settings
+    if rakta.menu.chosen(PACKS) is .Some(i) { wanted.pack = rakta.core.packs()[i] }
+    if rakta.menu.chosen(LETTERS) is .Some(i) { wanted.script = rakta.core.scripts()[i] }
+    if wanted == s.settings { return }
+    let same_words = wanted.writes_like(s.settings)
+    s.settings = wanted
+    tick_choices(wanted)
+    let saved: Option<()> = try rakta.store.save_settings(root, wanted)
+    if saved is .None { rakta.menu.alert("Your choice could not be saved", "Rakta uses it until it closes, then goes back to the one before.") }
+    if same_words { return }
+    s.reload = true
+    if !(s.now is .Ready) { tell(mut s, "${wanted.pack.name()} starts after the next dictation", false, .None)? }
+}
+
+priv fn choose_again(mut r: ui.app.Runner<Win, Msg>, mut s: State, root: str, reason: str, in_app: bool) -> bool needs { rakta.menu.MenuLib, std.sys.Fs, std.sys.Stdio, ui.WindowHost } fails { std.sys.IoError } {
+    let pack = s.settings.pack
+    let fix = if in_app { "run scripts/build-app.sh and update Rakta" } else { "run scripts/get-models.sh ${pack.file()} and start Rakta again" }
+    s.waiting = true
+    s.reload = false
+    s.now = .Ready
+    tell(mut s, "The ${pack.name()} speech pack could not be loaded", true, .None)?
+    rakta.menu.alert("Rakta cannot use the ${pack.name()} speech pack", "$reason\n\nChoose another speech pack in Rakta's menu, or $fix.")
+    say(reason)?
+    while !s.reload {
+        if !turn(mut r, mut s) { return false }
+        hear_choice(mut s, root)?
+    }
+    rakta.menu.MenuLib.dismiss()
+    s.trouble = false
+    true
+}
+
+priv fn settings_problem(root: str) -> Option<str> needs { std.sys.Fs } {
+    try { let _ = rakta.store.load_settings(root)? } catch {
+        rakta.core.BadEntry.Newer => { return .Some("The settings are from a newer Rakta, so English is used") }
+        rakta.core.BadEntry.Damaged | std.sys.IoError { .. } => { return .Some("The settings could not be read, so English is used") }
+    }
+    .None
+}

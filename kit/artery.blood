@@ -1,6 +1,11 @@
 namespace rakta.kit
 
 priv const RIM: f32 = 0.14
+priv const WALL_RED: u32 = 0xE3203C
+priv const PLASMA: u32 = 0x5E0A18
+priv const CELL: u32 = 0xF2354E
+priv const CELL_RIM: u32 = 0xFF97A1
+priv const CELL_CENTRE: u32 = 0xA30D25
 priv const PI: f32 = 3.1415927
 priv const CAP_SLICES: u64 = 10
 priv const CELL_SLICES: u64 = 18
@@ -12,9 +17,9 @@ pub fn draw_artery<Msg>(mut v: ui.View<Msg>, motion: rakta.core.Motion, corner: 
     let alpha = motion.alpha
     if alpha <= 0.0 || motion.spots.len() < 2 { return }
     let tris: Vec<ui.engine.TriInst> = Vec.with_capacity(4096)
-    vessel(mut tris, motion.spots, motion.skin, ui.Color.from_rgb(0x150D0F, 1.0), alpha)
-    vessel(mut tris, motion.spots, 0.0, ui.Color.from_rgb(0xE3203C, 1.0), alpha)
-    vessel(mut tris, motion.spots, -rakta.core.WALL, ui.Color.from_rgb(0x5E0A18, 1.0), alpha)
+    vessel(mut tris, motion.spots, motion.skin, paint(OVERLAY), alpha)
+    vessel(mut tris, motion.spots, 0.0, paint(WALL_RED), alpha)
+    vessel(mut tris, motion.spots, -rakta.core.WALL, paint(PLASMA), alpha)
     for disc in motion.discs { cell(mut tris, motion.spots, disc, alpha * disc.alpha) }
     for i in 0..tris.len() { tris[i] = ui.canvas.tri_shifted(tris[i], -corner.x, -corner.y) }
     v.tris(tris)
@@ -60,22 +65,22 @@ priv fn cap(mut tris: Vec<ui.engine.TriInst>, end: rakta.core.Spot, inner: rakta
 
 priv fn cell(mut tris: Vec<ui.engine.TriInst>, spots: [rakta.core.Spot], disc: rakta.core.Disc, alpha: f32) {
     let rim = std.num.max(disc.long, disc.short) * RIM / 2.0
-    fan(mut tris, spots, disc, disc.long + rim, disc.short + rim, ui.Color.from_rgb(0xFF97A1, 1.0), alpha)
-    fan(mut tris, spots, disc, disc.long - rim, disc.short - rim, ui.Color.from_rgb(0xF2354E, 1.0), alpha)
-    if disc.hollow { fan(mut tris, spots, disc, disc.long * 0.46, disc.short * 0.42, ui.Color.from_rgb(0xA30D25, 1.0), alpha) }
+    fan(mut tris, spots, disc, disc.long + rim, disc.short + rim, paint(CELL_RIM), alpha, rakta.core.WALL)
+    fan(mut tris, spots, disc, disc.long - rim, disc.short - rim, paint(CELL), alpha, rakta.core.WALL)
+    if disc.hollow { fan(mut tris, spots, disc, disc.long * 0.46, disc.short * 0.42, paint(CELL_CENTRE), alpha, rakta.core.WALL) }
 }
 
-priv fn fan(mut tris: Vec<ui.engine.TriInst>, spots: [rakta.core.Spot], disc: rakta.core.Disc, long: f32, short: f32, ink: ui.Color, alpha: f32) {
+priv fn fan(mut tris: Vec<ui.engine.TriInst>, spots: [rakta.core.Spot], disc: rakta.core.Disc, long: f32, short: f32, ink: ui.Color, alpha: f32, wall: f32) {
     let middle = Spoke { x: disc.x, y: disc.y }
-    let from = edge(spots, disc, long, short, 0.0)
+    let from = edge(spots, disc, long, short, 0.0, wall)
     for i in 1..CELL_SLICES + 1 {
-        let to = edge(spots, disc, long, short, 2.0 * PI * i.to_f32() / CELL_SLICES.to_f32())
+        let to = edge(spots, disc, long, short, 2.0 * PI * i.to_f32() / CELL_SLICES.to_f32(), wall)
         tris.push(tri(middle, from, to, ink, alpha, ui.engine.TRI_SHARP_AB | ui.engine.TRI_SHARP_CA))
         from = to
     }
 }
 
-priv fn edge(spots: [rakta.core.Spot], disc: rakta.core.Disc, long: f32, short: f32, turn: f32) -> Spoke {
+priv fn edge(spots: [rakta.core.Spot], disc: rakta.core.Disc, long: f32, short: f32, turn: f32, wall: f32) -> Spoke {
     let a = std.f32.cos(turn) * long
     let b = std.f32.sin(turn) * short
     let x = a * std.f32.cos(disc.angle) - b * std.f32.sin(disc.angle)
@@ -91,7 +96,7 @@ priv fn edge(spots: [rakta.core.Spot], disc: rakta.core.Disc, long: f32, short: 
     let dy = disc.y + y - spot.y
     let along = dx * tx + dy * ty
     let across = dy * tx - dx * ty
-    let half = std.num.max(0.1, rakta.core.half_width(spots, disc.at, along))
+    let half = std.num.max(0.1, rakta.core.half_width(spots, disc.at, along) + rakta.core.WALL - wall)
     let held = std.num.clamp(across, -half, half)
     Spoke { x: spot.x + tx * along - ty * held, y: spot.y + ty * along + tx * held }
 }

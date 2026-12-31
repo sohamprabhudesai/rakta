@@ -1,0 +1,10 @@
+namespace rakta.core
+
+priv const LONGEST_KEPT: u64 = 20
+
+pub fn keep_together(text: str) -> str {
+    let space = text.rfind(" ") ?? return text.clone()
+    let last = text[space + 1..text.len()]
+    if last.is_empty() || std.text.char_count(last) > LONGEST_KEPT { return text.clone() }
+    "${text[0..space]}\u{a0}$last"
+}

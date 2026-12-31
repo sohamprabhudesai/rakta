@@ -36,7 +36,7 @@ priv const CELL_RANGE: f32 = 1.4
 priv const BLOCK_AT: f32 = 0.56
 priv const PI: f32 = 3.1415927
 
-@derive(Copy, Show)
+@derive(Copy, Eq, Show)
 pub struct Spot { pub x: f32, pub y: f32, pub width: f32 }
 
 @derive(Copy, Eq, Show)

@@ -1,0 +1,70 @@
+namespace rakta.kit
+
+priv const SEARCH_WIDTH: f32 = 280.0
+priv const SEARCH: str = "Search what you said"
+priv const ENTRY_BELOW: f32 = 30.0
+priv const ACT_GAP: f32 = 4.0
+priv const SAY_GAP: f32 = 4.0
+priv const SAY_PITCH: f32 = 35.5
+
+pub struct JournalEntry {
+    pub id: u64
+    pub place: str
+    pub text: str
+    priv print: rakta.core.Print
+}
+
+pub struct Journal {
+    pub title: str
+    pub note: str
+    pub search: str
+    pub chosen: Option<u64>
+    pub entries: Vec<JournalEntry>
+}
+
+pub enum HomeAct { Search { text: str }, Choose { id: u64 }, Copy { id: u64 }, Fix { id: u64 }, Delete { id: u64 } }
+
+pub fn JournalEntry.new(id: u64, place: str, text: str) -> JournalEntry {
+    JournalEntry { id, place: place.clone(), text: text.clone(), print: rakta.core.Print.new(id) }
+}
+
+pub fn draw_home<Msg: std.Storable>(mut v: ui.View<Msg>, journal: Journal, send: |move HomeAct| -> Msg) {
+    v.col("home", ui.Box {}) { mut v =>
+        page_head(mut v, journal.title, journal.note) { mut v =>
+            text_input(mut v, "search", SEARCH, journal.search, SEARCH_WIDTH, { move text => send(.Search { text: move text }) })
+        }
+        if journal.entries.is_empty() {
+            if journal.search.is_empty() {
+                write(mut v, "empty", "Hold Fn in any app and speak. What you say is kept here.", READING_PT, .Regular, MUTED, SAY_PITCH)
+            } else {
+                write(mut v, "nothing", "Nothing you said matches.", READING_PT, .Regular, MUTED, SAY_PITCH)
+            }
+        }
+        for entry in journal.entries { draw_entry(mut v, entry, journal.chosen == .Some(entry.id), send) }
+    }
+}
+
+priv fn draw_entry<Msg>(mut v: ui.View<Msg>, entry: JournalEntry, chosen: bool, send: |move HomeAct| -> Msg) {
+    let key = "entry${entry.id}"
+    let shown = v.hover_within(v.scope_id().child(key)) || chosen
+    let clear = v.style(ui.Style { bg: .Some(ui.Color.clear()), hover_bg: .Some(ui.Color.clear()), pressed_bg: .Some(ui.Color.clear()), radius: CONTROL_RADIUS })
+    v.col(key, ui.Box { pad: ui.Insets { bottom: ENTRY_BELOW }, gap: SAY_GAP, style: clear }) { mut v =>
+        v.on_click(send(.Choose { id: entry.id }))
+        v.describe_label(entry.text)
+        v.stack("print", ui.Box { h: .Fixed { pt: rakta.core.PRINT_HEIGHT } }) { mut v =>
+            v.decorative()
+            draw_print(mut v, entry.print, column_width(v.width()) / rakta.core.PRINT_WIDTH)
+        }
+        write(mut v, "say", rakta.core.keep_together(entry.text), READING_PT, .Regular, TEXT, SAY_PITCH)
+        v.row("foot", ui.Box { h: .Fixed { pt: CONTROL_HEIGHT }, align: .Center, justify: .SpaceBetween }) { mut v =>
+            write(mut v, "place", entry.place, LABEL_PT, .Regular, MUTED, 21.75)
+            if shown {
+                v.row("acts", ui.Box { w: .Hug, gap: ACT_GAP, style: v.style(ui.Style { fade_enter: true }) }) { mut v =>
+                    quiet_button(mut v, "copy", "Copy text", send(.Copy { id: entry.id }))
+                    quiet_button(mut v, "fix", "Fix a word", send(.Fix { id: entry.id }))
+                    delete_button(mut v, "delete", "Delete this dictation", send(.Delete { id: entry.id }))
+                }
+            }
+        }
+    }
+}
