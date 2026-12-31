@@ -47,3 +47,12 @@ test "only the Hindi pack in English letters is converted" {
     assert !Settings { pack: .Hindi, script: .Devanagari }.converts()
     assert !Settings { pack: .English }.converts()
 }
+
+test "the letters matter only with the Hindi pack" {
+    let english = Settings { pack: .English, script: .Latin }
+    let hindi = Settings { pack: .Hindi, script: .Latin }
+    assert english.writes_like(Settings { pack: .English, script: .Devanagari })
+    assert !hindi.writes_like(Settings { pack: .Hindi, script: .Devanagari })
+    assert !hindi.writes_like(english)
+    assert hindi.writes_like(hindi)
+}

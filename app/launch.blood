@@ -1,0 +1,37 @@
+namespace rakta
+
+priv fn tell(mut s: State, line: str, problem: bool, pane: rakta.menu.Pane) needs { rakta.menu.MenuLib, std.sys.Stdio } fails { std.sys.IoError } {
+    s.trouble = problem
+    rakta.menu.show(line, problem, pane)
+    say("$line.")?
+}
+
+priv fn give_up(title: str, text: str) -> u8 needs { rakta.menu.MenuLib, std.sys.Stdio } fails { std.sys.IoError } {
+    say("$title. $text")?
+    rakta.menu.last_words(title, text)
+    1
+}
+
+priv fn program_path() -> str needs { std.sys.Env } {
+    let .Some(path) = std.sys.Env.arg0_bytes() else { return "" }
+    std.text.from_utf8_slice(path.view_of()) ?? ""
+}
+
+priv fn allowed(mut r: ui.app.Runner<Win, Msg>, mut s: State) -> bool needs { rakta.keys.KeysLib, rakta.menu.MenuLib, rakta.mic.MicLib, std.sys.Stdio, ui.WindowHost } fails { std.sys.IoError } {
+    if rakta.mic.MicLib.permission() == 0 {
+        tell(mut s, "Waiting for the Microphone permission", false, .None)?
+        rakta.mic.MicLib.ask()
+        while rakta.mic.MicLib.permission() == 0 { if !turn(mut r, mut s) { return false } }
+    }
+    if rakta.mic.MicLib.permission() != 1 {
+        tell(mut s, "Rakta needs the Microphone permission", true, .Microphone)?
+        rakta.menu.alert("Rakta cannot hear you", "Turn on Rakta in System Settings > Privacy & Security > Microphone. Its menu bar icon has a shortcut.")
+        while rakta.mic.MicLib.permission() != 1 { if !turn(mut r, mut s) { return false } }
+        rakta.menu.MenuLib.dismiss()
+    }
+    if !rakta.keys.KeysLib.allowed(true) {
+        tell(mut s, "Rakta needs the Accessibility permission", true, .Accessibility)?
+        while !rakta.keys.KeysLib.allowed(false) { if !turn(mut r, mut s) { return false } }
+    }
+    true
+}

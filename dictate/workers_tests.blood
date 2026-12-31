@@ -70,7 +70,7 @@ priv fn dictate(seen: Seen, settings: rakta.core.Settings, samples: [f32], root:
     let _ = jobs.send(.Insert { id: 2 })
     let _ = jobs.send(.Finish { id: 3, released: std.perf.now_ns() })
     jobs.close()
-    provide { Fake(seen) } { write_down(root, settings, jobs, events, news) }
+    provide { Fake(seen) } { write_down(root, ["models"], settings, jobs, events, news) }
     let order = ""
     let live = ["", "", "", ""]
     let guesses: u64 = 0
@@ -180,5 +180,15 @@ test "a recording whose live session broke is heard again from the start" {
         let text = words_of(mut asr, "en", Recording { id: .Some(1), samples: clip()?, whole: false })?
         asr.unload()
         assert text == SPOKEN
+    }
+}
+
+test "a missing speech pack is named, and the second folder is tried" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("rakta-models")?
+        defer tmp.close() ?? ()
+        let folder = tmp.path()
+        assert file_in([folder.clone(), "models"], VAD_FILE) == .Some("models/$VAD_FILE")
+        assert file_in([folder.clone()], VAD_FILE) == .None
     }
 }

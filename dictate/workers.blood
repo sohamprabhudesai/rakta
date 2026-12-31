@@ -3,6 +3,7 @@ namespace rakta.dictate
 priv const POLL_NS: u64 = 8000000
 priv const PASTE_POLL_NS: u64 = 20000000
 priv const IDLE_NS: u64 = 1000000000
+priv const VAD_FILE: str = "silero_vad.onnx"
 
 @derive(Copy)
 pub enum Order { Start { id: u64 }, Finish { id: u64, released: u64 }, Discard { id: u64 } }
@@ -102,16 +103,19 @@ priv fn hear(mic: rakta.mic.MicHandle, mut meter: rakta.mic.Meter, jobs: std.syn
     }
 }
 
-pub fn write_down(root: str, settings: rakta.core.Settings, jobs: std.sync.Channel<Job>, events: std.sync.Channel<Heard>, news: std.sync.Channel<News>) needs { rakta.asr.TinyAsr, rakta.core.Desktop, std.sys.Fs, std.sys.Clock } {
+pub fn write_down(root: str, folders: [str], settings: rakta.core.Settings, jobs: std.sync.Channel<Job>, events: std.sync.Channel<Heard>, news: std.sync.Channel<News>) needs { rakta.asr.TinyAsr, rakta.core.Desktop, std.sys.Fs, std.sys.Clock } {
     let keeper = Keeper.new(root)
     keeper.open() catch { std.sys.IoError { .. } => { let _ = news.send(.Failed { reason: "The history folder could not be opened. Words are inserted only once they can be saved." }) } }
     let pack = settings.pack
-    let model = "models/${pack.file()}"
-    if !(std.sys.Fs.exists(model) ?? false) {
-        let _ = news.send(.NoModel { reason: "The ${pack.name()} speech pack is not on this Mac. Run scripts/get-models.sh ${pack.file()} to download it." })
+    let .Some(model) = file_in(folders, pack.file()) else {
+        let _ = news.send(.NoModel { reason: "The ${pack.name()} speech pack is not on this Mac." })
         return
     }
-    let asr = try { rakta.asr.Asr.load(model, "models/silero_vad.onnx")? } catch {
+    let .Some(vad) = file_in(folders, VAD_FILE) else {
+        let _ = news.send(.NoModel { reason: "The file that finds speech, $VAD_FILE, is not on this Mac." })
+        return
+    }
+    let asr = try { rakta.asr.Asr.load(model, vad)? } catch {
         rakta.asr.Failure { reason } => {
             let _ = news.send(.NoModel { reason })
             return
@@ -169,6 +173,14 @@ pub fn write_down(root: str, settings: rakta.core.Settings, jobs: std.sync.Chann
     }
     keeper.close(news)
     asr.unload()
+}
+
+priv fn file_in(folders: [str], name: str) -> Option<str> needs { std.sys.Fs } {
+    for folder in folders {
+        let path = "$folder/$name"
+        if std.sys.Fs.exists(path) ?? false { return .Some(path) }
+    }
+    .None
 }
 
 priv fn keep_spelled(mut keeper: Keeper, writer: rakta.core.Writer, id: u64, text: str, released: u64) {
