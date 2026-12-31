@@ -18,3 +18,4 @@ blood lint
 blood test
 scripts/test-get-models.sh
 scripts/test-store.sh
+scripts/test-quit.sh

@@ -22,6 +22,7 @@ priv layer Fake(world: World, first: Focus, writes: Writes, pastes: Pastes, kept
         if first is .On { .. } { let _ = world.fields.fetch_add(1, .SeqCst) }
         first
     }
+    fn front() -> App { App { id: "test.app", name: "Test" } }
     fn release(_field: Field) -> () { let _ = world.fields.fetch_add(-1, .SeqCst) }
     fn owner(field: Field) -> i64 { field.id.to_i64() }
     fn writable(_field: Field) -> bool { writes != .Locked }

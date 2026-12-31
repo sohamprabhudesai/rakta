@@ -95,3 +95,10 @@ test "the clipboard is restored" {
         assert Fixture.newer_copy_stays()
     }
 }
+
+test "the app in front has a name" {
+    provide { InsertLib } {
+        let app = app_in_front()
+        assert !app.id.is_empty() || !app.name.is_empty()
+    }
+}

@@ -20,6 +20,7 @@ Decisions and screens live in Blood. Anything that talks to the operating system
 rakta/
   core/            pure Blood: states, words, history, text cleanup, insertion rules
   app/             Mac windows, overlay line, menu bar
+  dictate/         the threads that carry out a dictation, from Fn to saved and inserted text
   kit/             theme from design/tokens.json, controls, artery line, logo
   engine/          the speech process and its message format
   store/           reads and writes the history files
@@ -33,11 +34,13 @@ rakta/
 
 | Thread | Work |
 | --- | --- |
-| Main | Fn events, the window and the line. It never waits for the others |
+| Main | The window and the line. It never holds up the others |
+| Keys | Waits for Fn events |
+| Rules | Runs the dictation states and tells the others what to do |
 | Ear | Starts and reads the microphone, measures the level, finds the text cursor |
-| Scribe | Runs TinyASR and inserts the text |
+| Scribe | Runs TinyASR, saves the text, inserts it and records what happened |
 
-They talk through channels. While you speak, Scribe sends Main the words that settled and the ones that may still change, numbered by dictation so late words never show in the next one. Words are never printed or logged. The text goes in as soon as it is ready, without waiting for a frame. Task 1.2 moves TinyASR to its own process.
+They talk through channels. While you speak, Scribe sends Main the words that settled and the ones that may still change, numbered by dictation so late words never show in the next one. Words are never printed or logged. The text is saved and goes in as soon as it is ready, without waiting for a frame: Rules is a thread of its own for this reason. Scribe keeps the audio until it has the words, so if TinyASR fails during a recording, the whole recording is recognised once more. Task 1.2 moves TinyASR to its own process.
 
 ## Dictation states
 
@@ -66,6 +69,8 @@ After a tap locks dictation, the matching Fn release must not end it.
 - **Overlap.** Fn down while Finishing or Inserted starts a new dictation. The earlier one carries on behind it, and texts go in in the order they were spoken. Only the newest can be undone.
 - **Late text.** Text that arrives after the 10 seconds is saved and offered with Copy. It is not inserted, because the cursor may have moved.
 - **Lost microphone or permission.** Recording stops, and the words already said are still finished.
+- **Not saved.** Words that could not be saved are held in memory and tried again every second. Once saved, they are in history but are not inserted.
+- **Clearing a problem** lets go of the words in memory. It never deletes them from history.
 - **Several problems.** The newest shows first. Fn down clears a problem unless it holds audio or text that is saved nowhere else; that one returns after the new recording.
 
 ## Speech engine

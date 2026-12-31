@@ -1,0 +1,68 @@
+namespace rakta.dictate
+
+priv const SECOND: u64 = 1000000000
+
+priv struct Sent { orders: str, jobs: str, states: str }
+
+priv fn decided(heard: [Heard]) -> Sent {
+    let events: std.sync.Channel<Heard> = std.sync.Channel.unbounded()
+    let orders: std.sync.Channel<Order> = std.sync.Channel.unbounded()
+    let jobs: std.sync.Channel<Job> = std.sync.Channel.unbounded()
+    let news: std.sync.Channel<News> = std.sync.Channel.unbounded()
+    for h in heard { let _ = events.send(h) }
+    events.close()
+    decide(events, orders, jobs, news)
+    let sent = Sent { orders: "", jobs: "", states: "" }
+    while orders.try_recv() is .Ok(order) {
+        sent.orders.push(match order {
+            .Start { id } => "start$id "
+            .Finish { id, .. } => "finish$id "
+            .Discard { id } => "discard$id "
+        })
+    }
+    while jobs.try_recv() is .Ok(job) {
+        sent.jobs.push(match job {
+            .Save { id } => "save$id "
+            .Insert { id } => "insert$id "
+            _ => "other "
+        })
+    }
+    while news.try_recv() is .Ok(item) {
+        if item is .Now { state } { sent.states.push("${std.text.show(state)} ") }
+    }
+    events.release()
+    orders.release()
+    jobs.release()
+    news.release()
+    sent
+}
+
+priv fn at(event: rakta.core.DictationEvent, seconds: u64) -> Heard { Heard { event, at_ns: seconds * SECOND } }
+
+test "holding Fn records, and the text is saved before it is inserted" {
+    let hold = [at(.FnDown, 1), at(.FnUp, 3), at(.TextReady { id: 1 }, 3)]
+    let waiting = decided(hold)
+    assert waiting.orders == "start1 finish1 "
+    assert waiting.jobs == "save1 "
+    let saved = decided([at(.FnDown, 1), at(.FnUp, 3), at(.TextReady { id: 1 }, 3), at(.Saved { id: 1 }, 3)])
+    assert saved.jobs == "save1 insert1 "
+}
+
+test "a failed save never reaches insertion" {
+    let sent = decided([at(.FnDown, 1), at(.FnUp, 3), at(.TextReady { id: 1 }, 3), at(.SaveFailed { id: 1 }, 3)])
+    assert sent.jobs == "save1 "
+}
+
+test "a quick tap throws the recording away" {
+    let sent = decided([Heard { event: .FnDown, at_ns: SECOND }, Heard { event: .FnUp, at_ns: SECOND + 200000000 }])
+    assert sent.orders == "start1 discard1 "
+}
+
+test "another key with Fn throws the recording away" {
+    assert decided([at(.FnDown, 1), at(.OtherKey, 2), at(.FnUp, 3)]).orders == "start1 discard1 "
+}
+
+test "each change of state is told once" {
+    let sent = decided([at(.FnDown, 1), at(.FnDown, 1), at(.FnUp, 3), at(.NoSpeech { id: 1 }, 3)])
+    assert sent.states == "${std.text.show(rakta.core.DictationState.Listening { id: 1 })} ${std.text.show(rakta.core.DictationState.Finishing { id: 1 })} ${std.text.show(rakta.core.DictationState.Ready)} "
+}

@@ -20,11 +20,13 @@ priv const PRIVATE_SOURCE: i32 = -1
 priv const SESSION_TAP: u32 = 1
 priv const V_KEY: u16 = 9
 priv const COMMAND: u64 = 0x100000
+priv const LONGEST_NAME: u64 = 512
 
 pub shareable extern service InsertLib {
     fn trusted() -> bool = "AXIsProcessTrusted"
     fn secure_input() -> bool = "IsSecureEventInputEnabled"
     fn focused() -> Option<rakta.insert.Element> = "rk_insert_focused"
+    fn front(mut id: [u8], mut name: [u8]) -> () = "rk_insert_front"
     fn is_secure(field: rakta.insert.Element) -> bool = "rk_insert_is_secure"
     fn writable(field: rakta.insert.Element) -> bool = "rk_insert_writable"
     fn read(field: rakta.insert.Element, mut count: i64, mut start: i64, mut selected: i64) -> bool = "rk_insert_read"
@@ -67,6 +69,7 @@ pub layer Mac: rakta.core.Desktop needs { InsertLib, std.sys.Clock } {
         }
         .On { field: rakta.core.Field { id: field.raw } }
     }
+    fn front() -> rakta.core.App { app_in_front() }
     fn release(field: rakta.core.Field) -> () { InsertLib.release(Element { raw: field.id }) }
     fn owner(field: rakta.core.Field) -> i64 {
         let pid: i32 = 0
@@ -94,6 +97,19 @@ pub layer Mac: rakta.core.Desktop needs { InsertLib, std.sys.Clock } {
     fn return_clipboard(loan: rakta.core.Loan) -> bool { InsertLib.give_back(Lent { raw: loan.id }) }
     fn press_paste() -> bool { press_command_v() }
     fn wait(ms: u64) -> () { std.sys.Clock.sleep(std.time.millis(ms.to_i64())) }
+}
+
+priv fn app_in_front() -> rakta.core.App needs { InsertLib } {
+    let id: Vec<u8> = Vec.filled(LONGEST_NAME, 0)
+    let name: Vec<u8> = Vec.filled(LONGEST_NAME, 0)
+    InsertLib.front(mut id, mut name)
+    rakta.core.App { id: text_in(id), name: text_in(name) }
+}
+
+priv fn text_in(bytes: [u8]) -> str {
+    let end: u64 = 0
+    while end < bytes.len() && bytes[end] != 0 { end += 1 }
+    std.text.from_utf8_slice(bytes[0..end]) ?? ""
 }
 
 priv fn press_command_v() -> bool needs { InsertLib } {

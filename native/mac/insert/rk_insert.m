@@ -48,6 +48,18 @@ AXUIElementRef rk_insert_focused(void) {
     }
 }
 
+static void copy_name(NSString *from, uint8_t *to, size_t len) {
+    if (![from getCString:(char *)to maxLength:len encoding:NSUTF8StringEncoding]) to[0] = 0;
+}
+
+void rk_insert_front(uint8_t *id, size_t id_len, uint8_t *name, size_t name_len) {
+    @autoreleasepool {
+        NSRunningApplication *front = NSWorkspace.sharedWorkspace.frontmostApplication;
+        copy_name(front.bundleIdentifier ?: @"", id, id_len);
+        copy_name(front.localizedName ?: @"", name, name_len);
+    }
+}
+
 void rk_insert_release(AXUIElementRef field) {
     CFRelease(field);
 }

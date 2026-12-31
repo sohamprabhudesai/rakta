@@ -4,7 +4,7 @@ namespace rakta.keys
 @derive(Copy)
 pub struct KeysHandle { priv raw: u64 }
 
-pub extern service KeysLib {
+pub shareable extern service KeysLib {
     fn allowed(ask: bool) -> bool = "rk_keys_allowed"
     fn open() -> Option<rakta.keys.KeysHandle> = "rk_keys_open"
     fn start(keys: rakta.keys.KeysHandle) -> i32 = "rk_keys_start"

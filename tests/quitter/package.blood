@@ -1,0 +1,11 @@
+Package {
+    name: "rakta.quitter"
+    version: "0.0.0"
+    entry: "rakta.quitter.main"
+    caps: [.Clock, .Env, .Fs, .Scheduler, .Stdio]
+    deps: [
+        Dep { name: "rakta.dictate", caps: [.Clock, .Fs], allow_ffi: true },
+        Dep { name: "rakta.asr", caps: [], allow_ffi: true },
+        Dep { name: "rakta.core", caps: [] },
+    ]
+}
