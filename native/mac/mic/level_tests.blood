@@ -1,0 +1,26 @@
+namespace rakta.mic
+
+/// The level of steady samples at this many dBFS.
+priv fn at_db(db: f64) -> f32 {
+    level(Vec.filled(480, std.f64.pow(10.0, db / 20.0).to_f32()))
+}
+
+priv fn near(a: f32, b: f32) -> bool { std.f32.abs(a - b) < 0.001 }
+
+test "the level runs from -52 dBFS to -6 dBFS" {
+    assert near(at_db(-52.0), 0.0)
+    assert near(at_db(-40.5), 0.25)
+    assert near(at_db(-29.0), 0.5)
+    assert near(at_db(-6.0), 1.0)
+}
+
+test "the level stays between 0 and 1" {
+    assert at_db(-80.0) == 0.0
+    assert at_db(0.0) == 1.0
+    assert at_db(6.0) == 1.0
+}
+
+test "silence and no samples are level 0" {
+    assert level(Vec.filled(480, 0.0f32)) == 0.0
+    assert level([]) == 0.0
+}

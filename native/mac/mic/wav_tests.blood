@@ -1,0 +1,20 @@
+namespace rakta.mic
+
+test "a WAV file has the right header and samples" {
+    let bytes = wav([0.0, 0.5, -0.5, 2.0, -2.0])
+    assert bytes.len() == 54
+    assert bytes[0..4] == std.bytes.of_str("RIFF")
+    assert std.bytes.load_u32_le(bytes, 4) == 46
+    assert bytes[8..16] == std.bytes.of_str("WAVEfmt ")
+    assert std.bytes.load_u32_le(bytes, 16) == 16
+    assert std.bytes.load_u16_le(bytes, 20) == 1
+    assert std.bytes.load_u16_le(bytes, 22) == 1
+    assert std.bytes.load_u32_le(bytes, 24) == 16000
+    assert std.bytes.load_u32_le(bytes, 28) == 32000
+    assert std.bytes.load_u16_le(bytes, 32) == 2
+    assert std.bytes.load_u16_le(bytes, 34) == 16
+    assert bytes[36..40] == std.bytes.of_str("data")
+    assert std.bytes.load_u32_le(bytes, 40) == 10
+    let got = [std.bytes.load_i16_le(bytes, 44 + i * 2) for i in 0u64..5u64]
+    assert got == [0i16, 16384i16, -16384i16, 32767i16, -32767i16]
+}

@@ -1,0 +1,17 @@
+/// The Mac microphone as 16 kHz mono samples. See `native/mac/mic/rk_mic.h`.
+namespace rakta.mic
+
+@repr(transparent)
+@derive(Copy)
+pub struct MicHandle { priv raw: u64 }
+
+pub extern service MicLib {
+    fn permission() -> i32 = "rk_mic_permission"
+    fn ask() -> () = "rk_mic_ask"
+    fn start(mut err: [u8]) -> Option<rakta.mic.MicHandle> = "rk_mic_start"
+    fn read(mic: rakta.mic.MicHandle, mut out: [f32]) -> u64 = "rk_mic_read"
+    fn running(mic: rakta.mic.MicHandle) -> i32 = "rk_mic_running"
+    fn lost(mic: rakta.mic.MicHandle) -> u64 = "rk_mic_lost"
+    fn stop(mic: rakta.mic.MicHandle) -> () = "rk_mic_stop"
+    fn free(mic: rakta.mic.MicHandle) -> () = "rk_mic_free"
+}

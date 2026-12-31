@@ -1,0 +1,85 @@
+/// Records five seconds from the microphone to a new WAV file, showing the level.
+/// Run from the repository root: `blood run rakta.mic.demo.main -- clip.wav`
+namespace rakta.mic.demo
+
+priv const SECONDS: u64 = 5
+
+priv fn say(line: str) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out("$line\n")?
+}
+
+/// Waits up to a minute for an answer to the permission prompt.
+priv fn allowed() -> bool needs { rakta.mic.MicLib, std.sys.Clock, std.sys.Stdio } fails { std.sys.IoError } {
+    if rakta.mic.MicLib.permission() == 0 {
+        say("Waiting for you to answer the microphone prompt...")?
+        rakta.mic.MicLib.ask()
+        for _ in 0..600 {
+            if rakta.mic.MicLib.permission() != 0 { break }
+            std.sys.Clock.sleep(std.time.millis(100))
+        }
+    }
+    rakta.mic.MicLib.permission() == 1
+}
+
+/// Moves everything the microphone has ready into the clip.
+priv fn collect(mic: rakta.mic.MicHandle, mut clip: Vec<f32>) needs { rakta.mic.MicLib } {
+    let block: Vec<f32> = Vec.filled(1600, 0.0)
+    while true {
+        let n = rakta.mic.MicLib.read(mic, mut block)
+        if n == 0 { return }
+        for i in 0..n { clip.push(block[i]) }
+    }
+}
+
+priv fn bar(level: f32) -> str {
+    let out = ""
+    for _ in 0u64..(level * 40.0).to_u64() { out.push("#") }
+    out
+}
+
+pub fn main() fails { std.sys.IoError } {
+    provide { std.sys.Host, rakta.mic.MicLib } {
+        let args = std.os.args()
+        if args.len() != 1 {
+            say("Usage: blood run rakta.mic.demo.main -- clip.wav")?
+            return
+        }
+        let path = args[0].clone()
+        if std.sys.Fs.exists(path)? {
+            say("$path already exists. Choose a new name.")?
+            return
+        }
+        if !allowed()? {
+            say("The microphone is not allowed. Turn it on for this terminal in System Settings, Privacy & Security, Microphone.")?
+            return
+        }
+        let err: Vec<u8> = Vec.filled(512, 0)
+        let .Some(mic) = rakta.mic.MicLib.start(mut err) else {
+            let end: u64 = 0
+            while err[end] != 0 { end += 1 }
+            say("Could not start: ${std.text.from_utf8_slice(err[0..end]) ?? "unreadable error"}")?
+            return
+        }
+
+        say("Recording for $SECONDS seconds. Speak now.")?
+        let clip: Vec<f32> = []
+        for _ in 0..SECONDS * 20 {
+            std.sys.Clock.sleep(std.time.millis(50))
+            let before = clip.len()
+            collect(mic, mut clip)
+            let level = rakta.mic.level(clip.view_of()[before..clip.len()])
+            say("${(level * 100.0).to_u64()}% ${bar(level)}")?
+            if rakta.mic.MicLib.running(mic) == 0 {
+                say("The microphone stopped or changed. Keeping what was recorded.")?
+                break
+            }
+        }
+        rakta.mic.MicLib.stop(mic)
+        collect(mic, mut clip)
+        let lost = rakta.mic.MicLib.lost(mic)
+        rakta.mic.MicLib.free(mic)
+
+        std.sys.Fs.write(path, rakta.mic.wav(clip))?
+        say("Saved ${clip.len()} samples (${clip.len() / 16} ms) to $path. Lost: $lost.")?
+    }
+}
