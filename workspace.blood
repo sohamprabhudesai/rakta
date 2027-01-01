@@ -1,4 +1,4 @@
 Workspace {
-    members: ["app", "core", "dictate", "kit", "native/asr", "native/mac/*", "store", "tests/quitter", "tests/saver", "tools/*"]
+    members: ["android/clip", "android/native", "android/probe", "app", "core", "dictate", "kit", "native/asr", "native/mac/*", "store", "tests/quitter", "tests/saver", "tools/*"]
     toolchain: "0.0.28"
 }
