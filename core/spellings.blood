@@ -1,0 +1,53 @@
+namespace rakta.core
+
+@derive(Eq, Show)
+pub struct Spelling { pub written: str, pub heard: Vec<str> }
+
+pub struct WordForm { pub written: str, pub heard: str, pub old: Vec<str>, priv was: str }
+
+pub fn Words.spellings(words: Words) -> Vec<Spelling> {
+    let last: Map<str, u64> = Map.new()
+    for i in 0..words.corrections.len() { last.insert(words.corrections[i].written.clone(), i) }
+    let list: Vec<Spelling> = []
+    let i = words.corrections.len()
+    while i > 0 {
+        i -= 1
+        let written = words.corrections[i].written.clone()
+        if last.lookup(written) != .Some(i) { continue }
+        list.push(Spelling { heard: [c.heard.clone() for c in words.corrections if c.written == written], written })
+    }
+    list
+}
+
+pub fn Words.respell(mut words: Words, old: [str], heard: [str], written: str) {
+    for one in old { words.forget(one) }
+    for one in heard { let _ = words.correct(one, written) }
+}
+
+pub fn Spelling.heard_text(spelling: Spelling) -> str { std.text.join(spelling.heard, ", ") }
+
+pub fn WordForm.new() -> WordForm { WordForm { written: "", heard: "", old: [], was: "" } }
+
+pub fn WordForm.of(spelling: Spelling) -> WordForm {
+    WordForm { written: spelling.written.clone(), heard: spelling.heard_text(), old: spelling.heard.clone(), was: spelling.written.clone() }
+}
+
+pub fn WordForm.all_heard(form: WordForm) -> Vec<str> {
+    let left = form.heard.clone()
+    let found: Vec<str> = []
+    for one in form.old {
+        if one.contains(",") && left.contains(one) {
+            found.push(one.clone())
+            left = left.replace(one, "")
+        }
+    }
+    for part in left.split(",") {
+        if correction_of(part, form.written) is .Some(c) && c.heard != c.written && !found.contains(c.heard) { found.push(c.heard.clone()) }
+    }
+    found
+}
+
+pub fn WordForm.ready(form: WordForm) -> bool {
+    let heard = form.all_heard()
+    !form.written.trim().is_empty() && !heard.is_empty() && !(form.written.trim() == form.was && heard == form.old)
+}

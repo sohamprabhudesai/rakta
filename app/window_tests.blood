@@ -1,0 +1,72 @@
+namespace rakta
+
+priv fn shelved(root: str, errand: Errand) -> str needs { std.sys.Clock, std.sys.Fs } {
+    match do_errand(root, errand) {
+        .Read { lines, damaged } => "read ${lines.len()} $damaged"
+        .Unread => "unread"
+        .Erased { id } => "erased $id"
+        .NotErased { id } => "not erased $id"
+        .Fixed { line, remembered } => "fixed ${line.text} $remembered"
+        .NotFixed => "not fixed"
+        .Words { spellings } => std.text.join(["${s.written}: ${s.heard_text()}" for s in spellings], "; ")
+        .NoWords { reason } => reason.clone()
+    }
+}
+
+test "the window's changes reach the history and the corrected words" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("rakta-window")?
+        defer tmp.close() ?? ()
+        let root = tmp.path()
+        let store = rakta.store.Store.open(root)?
+        let entry = store.save("The basic blocars.", rakta.core.App { id: "a", name: "A" }, 1000)?
+        let _ = store.save("Other words.", rakta.core.App { id: "a", name: "A" }, 2000)?
+        assert shelved(root, .Read) == "read 2 0"
+        assert shelved(root, .Change { change: .Fix { id: entry.id, heard: "blocars", written: "blockers" } }) == "fixed The basic blockers. true"
+        assert rakta.store.load_words(root)?.corrections.len() == 1
+        assert shelved(root, .Change { change: .Fix { id: entry.id, heard: "blocars", written: "blockers" } }) == "not fixed"
+        assert shelved(root, .Change { change: .Erase { id: entry.id } }) == "erased 1000"
+        assert shelved(root, .Read) == "read 1 0"
+        std.sys.write_text("$root/words.json", "{\"version\":2}")?
+        assert shelved(root, .Change { change: .Fix { id: 2000, heard: "Other", written: "Those" } }) == "fixed Those words. false"
+    }
+}
+
+test "changes asked for just before Rakta closes are still made" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let tmp = std.r#test.TempDir.with_prefix("rakta-window")?
+        defer tmp.close() ?? ()
+        let root = tmp.path()
+        let store = rakta.store.Store.open(root)?
+        for i in 1..6 { let _ = store.save("Words.", rakta.core.App { id: "a", name: "A" }, i * 1000)? }
+        let asks: std.sync.Channel<Errand> = std.sync.Channel.unbounded()
+        let answers: std.sync.Channel<Shelved> = std.sync.Channel.unbounded()
+        scope {
+            let reader = fork { mind_shelf(root, asks, answers) }
+            for i in 1..5 { let _ = asks.send(.Change { change: .Erase { id: i * 1000 } }) }
+            asks.close()
+            reader.join_ok()
+        }
+        asks.release()
+        answers.release()
+        assert store.load()?.entries.len() == 1
+    }
+}
+
+test "the Words page reads and changes the corrected words" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("rakta-window")?
+        defer tmp.close() ?? ()
+        let root = tmp.path()
+        assert shelved(root, .Change { change: .Words }) == ""
+        assert shelved(root, .Change { change: .Respell { old: [], heard: ["pria", "preeya"], written: "Priya" } }) == "Priya: pria, preeya"
+        assert shelved(root, .Change { change: .Words }) == "Priya: pria, preeya"
+        assert shelved(root, .Change { change: .Respell { old: ["pria", "preeya"], heard: [], written: "" } }) == ""
+        std.sys.write_text("$root/words.json", "first {")?
+        assert shelved(root, .Change { change: .Words }) == WORDS_DAMAGED
+        assert shelved(root, .Change { change: .Respell { old: [], heard: ["nita"], written: "Neeto" } }) == "Neeto: nita"
+        std.sys.write_text("$root/words.json", "{\"version\":2}")?
+        assert shelved(root, .Change { change: .Words }) == WORDS_NEWER
+        assert shelved(root, .Change { change: .Respell { old: [], heard: ["nita"], written: "Neeto" } }) == WORDS_NEWER
+    }
+}

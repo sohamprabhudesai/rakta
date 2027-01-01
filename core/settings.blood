@@ -9,10 +9,10 @@ pub enum Pack { English, Hindi }
 pub enum Script { Latin, Devanagari }
 
 @derive(Copy, Eq, Show)
-pub struct Settings { pub pack: Pack = .English, pub script: Script = .Latin }
+pub struct Settings { pub pack: Pack = .English, pub script: Script = .Latin, pub home: Option<Home> = .None }
 
 @derive(std.Json)
-priv struct SettingsPage { version: u64, pack: str, script: str = "latin" }
+priv struct SettingsPage { version: u64, pack: str, script: str = "latin", @std.Json(omit_empty) line: Option<Home> = .None }
 
 pub fn packs() -> Vec<Pack> { [Pack.English, Pack.Hindi] }
 
@@ -44,7 +44,7 @@ pub fn Settings.writes_like(settings: Settings, other: Settings) -> bool {
 }
 
 pub fn Settings.encode(settings: Settings) -> str {
-    std.json.encode(SettingsPage { version: SETTINGS_VERSION, pack: pack_id(settings.pack), script: std.text.lower(settings.script.name()) })
+    std.json.encode(SettingsPage { version: SETTINGS_VERSION, pack: pack_id(settings.pack), script: std.text.lower(settings.script.name()), line: settings.home })
 }
 
 pub fn Settings.decode(text: str) -> Settings fails { BadEntry } {
@@ -58,7 +58,7 @@ pub fn Settings.decode(text: str) -> Settings fails { BadEntry } {
     }
     for pack in packs() {
         if pack_id(pack) != page.pack { continue }
-        for script in scripts() { if std.text.lower(script.name()) == page.script { return Settings { pack, script } } }
+        for script in scripts() { if std.text.lower(script.name()) == page.script { return Settings { pack, script, home: page.line } } }
     }
     fail .Damaged
 }

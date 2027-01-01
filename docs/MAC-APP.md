@@ -4,7 +4,11 @@
 scripts/build-app.sh
 ```
 
-This builds `build/Rakta.app` for this Mac and prints the commands that install or update it. The app has no Dock icon: look for र in the menu bar.
+This builds `build/Rakta.app` for this Mac and prints the commands that install or update it. Rakta lives in the menu bar: look for र.
+
+## The window
+
+Choose Open Rakta in the menu, or open the app again. Rakta has a Dock icon while the window is open. Closing the window leaves Rakta running.
 
 ## Speech packs
 

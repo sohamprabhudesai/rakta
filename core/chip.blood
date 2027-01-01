@@ -2,7 +2,7 @@ namespace rakta.core
 
 pub const CHIP_HEIGHT: f32 = 52.0
 
-priv const CHIP_FROM_BOTTOM: f32 = 20.0
+priv const CHIP_FROM_EDGE: f32 = 20.0
 priv const CHIP_FADE_S: f32 = 0.16
 
 priv const HIDDEN: Area = Area { x: 0.0, y: 0.0, w: CHIP_HEIGHT, h: CHIP_HEIGHT }
@@ -12,9 +12,9 @@ pub struct Chip { pub words: u64 = 0, pub area: Area = HIDDEN, pub alpha: f32 = 
 
 pub fn Chip.new() -> Chip { Chip {} }
 
-pub fn Chip.show(mut chip: Chip, words: u64, width: f32, caret: Option<Place>, room: Place) {
+pub fn Chip.show(mut chip: Chip, words: u64, width: f32, caret: Option<Place>, home: Option<Home>, room: Place) {
     chip.words = words
-    chip.area = chip_area(width, caret, room)
+    chip.area = chip_area(width, caret, home, room)
     chip.wanted = true
 }
 
@@ -31,6 +31,8 @@ pub fn Chip.step(mut chip: Chip, seconds: f32, calm: bool) {
 
 pub fn overlay_busy(motion: Motion, chip: Chip) -> bool { motion.moving() || chip.visible() }
 
+pub fn grip_area(motion: Motion, chip: Chip, room: Place) -> Option<Area> { if chip.visible() { .None } else { motion.grip(room) } }
+
 pub fn step_overlay(mut motion: Motion, mut chip: Chip, seconds: f32, voice: f32, room: Place) {
     motion.step(seconds, voice, room)
     chip.step(seconds, motion.calm)
@@ -41,10 +43,16 @@ pub fn chip_text(words: u64) -> str { if words == 1 { "1 word added" } else { "$
 
 priv fn Chip.goal(chip: Chip) -> f32 { if chip.wanted { 1.0 } else { 0.0 } }
 
-priv fn chip_area(width: f32, caret: Option<Place>, room: Place) -> Area {
-    let area = Area { x: (room.x - width) / 2.0, y: room.y - CHIP_FROM_BOTTOM - CHIP_HEIGHT, w: width, h: CHIP_HEIGHT }
+priv fn chip_area(width: f32, caret: Option<Place>, home: Option<Home>, room: Place) -> Area {
+    let rest = rest_place(home, room)
+    let area = Area {
+        x: held(rest.x - width / 2.0, CHIP_FROM_EDGE, room.x - CHIP_FROM_EDGE - width)
+        y: held(rest.y - CHIP_HEIGHT / 2.0, CHIP_FROM_EDGE, room.y - CHIP_FROM_EDGE - CHIP_HEIGHT)
+        w: width
+        h: CHIP_HEIGHT
+    }
     let .Some(at) = caret else { return area }
-    if std.f32.abs(at.x - room.x / 2.0) > width / 2.0 + CLEAR_OF_TEXT || at.y < area.y - CLEAR_OF_TEXT { return area }
-    area.y = at.y - CLEAR_OF_TEXT - CHIP_HEIGHT
+    if at.x < area.x - CLEAR_OF_TEXT || at.x > area.x + width + CLEAR_OF_TEXT { return area }
+    area.y = clear_of(area.y, CHIP_HEIGHT, at.y, CHIP_FROM_EDGE)
     area
 }

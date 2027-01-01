@@ -68,6 +68,8 @@ draw_icon app-icon 512 512x512
 draw_icon app-icon 1024 512x512@2x
 iconutil -c icns "$tmp/Rakta.iconset" -o "$resources/Rakta.icns"
 cp design/logo/menubar-ra.svg "$resources/menubar.svg"
+mkdir "$resources/fonts"
+cp kit/fonts/*.ttf kit/fonts/OFL.txt "$resources/fonts/"
 
 version="$(sed -n 's/^ *"\([0-9][0-9.]*\)"$/\1/p' core/version.blood)"
 if [[ -z "$version" ]]; then

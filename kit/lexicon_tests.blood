@@ -1,0 +1,121 @@
+namespace rakta.kit
+
+priv fn page_words() -> ui.Id { ui.key("all").child("window").child("page").child("column").child("lexicon") }
+
+priv fn lex(mut desk: Desk, move act: LexAct) {
+    let cmds = ui.Cmds.new<DeskMsg>()
+    desk.on(.Lex { act: move act }, mut cmds, { move msg => move msg })
+}
+
+priv fn lex_desk() -> Desk {
+    let desk = filled_desk()
+    let cmds = ui.Cmds.new<DeskMsg>()
+    desk.on(.Go { page: .Words }, mut cmds, { move msg => move msg })
+    assert desk.take_changes() == [Change.Words]
+    desk.words_are([rakta.core.Spelling { written: "Priya", heard: ["pria", "preeya"] }, .{ written: "OAuth", heard: ["oh auth"] }])
+    desk
+}
+
+test "Words lists what was corrected, and says so when there is nothing" {
+    let desk = lex_desk()
+    let w = desk_scene(desk)
+    assert w.rect_of(page_words().child("row0")) is .Some(_) && w.rect_of(page_words().child("row1")) is .Some(_)
+    assert w.rect_of(page_words().child("empty")) is .None
+    desk.words_are([])
+    desk_frame(mut w, desk)
+    assert w.rect_of(page_words().child("row0")) is .None && w.rect_of(page_words().child("empty")) is .Some(_)
+}
+
+test "nothing claims to be empty before the words have been read" {
+    let desk = filled_desk()
+    desk.page = .Words
+    assert desk_scene(desk).rect_of(page_words().child("empty")) is .None
+}
+
+test "a word is added with the keyboard alone" {
+    let desk = lex_desk()
+    let w = desk_scene(desk)
+    press(mut w, mut desk, page_words().child("head").child("add"))
+    desk_frame(mut w, desk)
+    w.input_with(mut desk, .Commit { text: "Neeto" }, show_desk, change_desk)
+    desk_frame(mut w, desk)
+    w.input_with(mut desk, .Key { key: .Enter, mods: ui.Mods {} }, show_desk, change_desk)
+    assert desk.take_changes().is_empty()
+    w.input_with(mut desk, .Key { key: .Tab, mods: ui.Mods {} }, show_desk, change_desk)
+    desk_frame(mut w, desk)
+    w.input_with(mut desk, .Commit { text: "nita" }, show_desk, change_desk)
+    desk_frame(mut w, desk)
+    w.input_with(mut desk, .Key { key: .Enter, mods: ui.Mods {} }, show_desk, change_desk)
+    assert desk.take_changes() == [Change.Respell { old: [], heard: ["nita"], written: "Neeto" }]
+    lex(mut desk, .Save)
+    assert desk.take_changes().is_empty() && desk.lexicon.form is .Some(_)
+    desk.words_are([rakta.core.Spelling { written: "Neeto", heard: ["nita"] }])
+    assert desk.lexicon.form is .None
+}
+
+test "a word is changed in its own row" {
+    let desk = lex_desk()
+    let w = desk_scene(desk)
+    press(mut w, mut desk, page_words().child("row1").child("line"))
+    assert w.rect_of(page_words().child("row1")) is .None && w.rect_of(page_words().child("form")) is .Some(_)
+    lex(mut desk, .Hear { text: "oh auth, o off" })
+    lex(mut desk, .Save)
+    assert desk.take_changes() == [Change.Respell { old: ["oh auth"], heard: ["oh auth", "o off"], written: "OAuth" }]
+}
+
+test "Escape closes the form and changes nothing" {
+    let desk = lex_desk()
+    lex(mut desk, .Change { at: 0 })
+    let w = desk_scene(desk)
+    w.input_with(mut desk, .Key { key: .Escape, mods: ui.Mods {} }, show_desk, change_desk)
+    assert desk.lexicon.form is .None && desk.take_changes().is_empty()
+}
+
+test "a removed word can be brought back" {
+    let desk = lex_desk()
+    let w = desk_scene(desk)
+    press(mut w, mut desk, page_words().child("row0").child("line").child("delete"))
+    assert desk.take_changes() == [Change.Respell { old: ["pria", "preeya"], heard: [], written: "" }]
+    assert w.rect_of(page_words().child("removed")) is .None
+    desk.words_are([rakta.core.Spelling { written: "OAuth", heard: ["oh auth"] }])
+    desk_frame(mut w, desk)
+    press(mut w, mut desk, page_words().child("removed").child("undo"))
+    assert desk.take_changes() == [Change.Respell { old: [], heard: ["pria", "preeya"], written: "Priya" }]
+}
+
+test "a change that could not be saved keeps the form and says so" {
+    let desk = lex_desk()
+    lex(mut desk, .Change { at: 0 })
+    lex(mut desk, .Hear { text: "pria" })
+    lex(mut desk, .Save)
+    let _ = desk.take_changes()
+    desk.no_words("That change could not be saved.")
+    let w = desk_scene(desk)
+    assert w.rect_of(page_words().child("trouble")) is .Some(_) && w.rect_of(page_words().child("form")) is .Some(_)
+    lex(mut desk, .Save)
+    assert desk.take_changes().len() == 1
+}
+
+test "the form fits a narrow window, and long rows grow" {
+    let desk = lex_desk()
+    let long: Vec<str> = [std.text.join(["something$i" for i in 0..30], " ")]
+    desk.words_are([rakta.core.Spelling { written: "Priya", heard: long.clone() }, .{ written: "OAuth", heard: ["oh auth"] }])
+    let w = ui.Scene.open<DeskMsg>(256, WINDOW_MIN_WIDTH, WINDOW_MIN_HEIGHT)
+    w.prefer(.Instant)
+    desk_frame(mut w, desk)
+    let none = ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+    let first = w.rect_of(page_words().child("row0")) ?? none
+    let second = w.rect_of(page_words().child("row1")) ?? none
+    assert first.h > 56.0 && second.h == 56.0 && second.y >= first.y + first.h
+    lex(mut desk, .Add)
+    desk_frame(mut w, desk)
+    let cancel = w.rect_of(page_words().child("form").child("fields").child("cancel")) ?? none
+    assert cancel.w > 0.0 && cancel.x + cancel.w <= first.x + first.w + 0.5
+}
+
+test "an open form stays on the page when the list gets shorter" {
+    let desk = lex_desk()
+    lex(mut desk, .Change { at: 1 })
+    desk.words_are([rakta.core.Spelling { written: "Priya", heard: ["pria"] }])
+    assert desk_scene(desk).rect_of(page_words().child("form")) is .Some(_)
+}

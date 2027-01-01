@@ -1,0 +1,190 @@
+namespace rakta.core
+
+priv const PART: u64 = 40
+priv const ON_ITS_WAY_MS: u64 = 5000
+priv const MINUTES_IN_DAY: u64 = 1440
+
+@derive(Copy, Eq, Show)
+pub struct When { pub day: i64, pub minute: u64 }
+
+@derive(Eq, Show)
+pub struct DiaryLine {
+    pub id: u64
+    pub text: str
+    pub place: str
+    pub binned: bool
+    pub settled: bool
+    priv at_ms: u64
+    priv day: i64
+    priv words: u64
+    priv unsent: bool
+    priv waiting: bool
+}
+
+pub struct DiaryDay { pub title: str, pub note: str, pub lines: Vec<DiaryLine> }
+
+pub struct Diary {
+    pub search: str
+    pub ready: bool
+    priv lines: Vec<DiaryLine>
+    priv gone: Vec<u64>
+    priv parts: u64
+    priv today: i64
+    priv now_ms: u64
+    priv alone: bool
+}
+
+pub fn When.of(at: std.time.DateTime) -> When {
+    When { day: std.time.days_from_civil(at.date), minute: at.time.hour.to_u64() * 60 + at.time.minute.to_u64() }
+}
+
+pub fn DiaryLine.new(entry: Entry, at: When) -> DiaryLine {
+    let time = clock_text(at.minute)
+    DiaryLine {
+        id: entry.id
+        text: entry.text.clone()
+        place: if entry.app.name.is_empty() { time } else { "${entry.app.name}, $time" }
+        binned: false
+        settled: true
+        at_ms: entry.at_ms
+        day: at.day
+        words: words_in(entry.text)
+        unsent: entry.fate == .NotInserted
+        waiting: entry.fate == .Waiting
+    }
+}
+
+pub fn Diary.new() -> Diary { Diary { search: "", ready: false, lines: [], gone: [], parts: 1, today: 0, now_ms: 0, alone: false } }
+
+pub fn Diary.look(mut diary: Diary, today: i64, now_ms: u64) -> bool {
+    let before = diary.now_ms
+    let changed = today != diary.today || diary.lines.any(|line| line.stuck(now_ms) && !line.stuck(before))
+    diary.today = today
+    diary.now_ms = now_ms
+    changed
+}
+
+pub fn Diary.fill(mut diary: Diary, lines: [DiaryLine]) {
+    let newer = std.Set.new<u64>()
+    for line in diary.lines { let _ = newer.insert(line.id) }
+    for id in diary.gone { let _ = newer.insert(id) }
+    for line in lines { if !newer.contains(line.id) { diary.lines.push(line.clone()) } }
+    diary.lines.sort_by(|a, b| a.id.cmp(b.id))
+    diary.gone.clear()
+    diary.ready = true
+}
+
+pub fn Diary.put(mut diary: Diary, move said: DiaryLine) {
+    let line = move said
+    let id = line.id
+    line.binned = diary.binned().contains(id)
+    diary.lines.retain { old => old.id != id }
+    let late = diary.lines.any(|old| old.id > id)
+    diary.lines.push(move line)
+    if late { diary.lines.sort_by(|a, b| a.id.cmp(b.id)) }
+}
+
+pub fn Diary.drop(mut diary: Diary, id: u64) {
+    if !diary.ready { diary.gone.push(id) }
+    diary.lines.retain { line => line.id != id }
+    if !diary.lines.any(|line| line.unsent_at(diary.now_ms)) { diary.alone = false }
+}
+
+pub fn Diary.bin(mut diary: Diary, id: u64) { diary.mark(id, true) }
+
+pub fn Diary.unbin(mut diary: Diary, id: u64) { diary.mark(id, false) }
+
+pub fn Diary.binned(diary: Diary) -> Vec<u64> { [line.id for line in diary.lines if line.binned] }
+
+pub fn Diary.unsent(diary: Diary) -> u64 {
+    let count: u64 = 0
+    for line in diary.lines { if line.unsent_at(diary.now_ms) && !line.binned { count += 1 } }
+    count
+}
+
+pub fn Diary.alone(diary: Diary) -> bool { diary.alone }
+
+pub fn Diary.only_unsent(mut diary: Diary, alone: bool) {
+    diary.alone = alone
+    diary.parts = 1
+}
+
+pub fn Diary.text_of(diary: Diary, id: u64) -> Option<str> {
+    for line in diary.lines { if line.id == id { return .Some(line.text.clone()) } }
+    .None
+}
+
+pub fn Diary.look_for(mut diary: Diary, move words: str) {
+    diary.search = move words
+    diary.parts = 1
+}
+
+pub fn Diary.show_more(mut diary: Diary) { diary.parts += 1 }
+
+pub fn Diary.more(diary: Diary) -> bool {
+    let wanted = Wanted.new(diary.search)
+    let found: u64 = 0
+    for line in diary.lines {
+        if diary.wants(line, wanted) { found += 1 }
+        if found > diary.parts * PART { return true }
+    }
+    false
+}
+
+pub fn Diary.days(diary: Diary) -> Vec<DiaryDay> {
+    let wanted = Wanted.new(diary.search)
+    let days: Vec<DiaryDay> = []
+    let shown: u64 = 0
+    let words: u64 = 0
+    let day: i64 = 0
+    let i = diary.lines.len()
+    while i > 0 {
+        i -= 1
+        if !diary.wants(diary.lines[i], wanted) { continue }
+        if days.is_empty() || diary.lines[i].day != day {
+            if shown == diary.parts * PART { break }
+            day = diary.lines[i].day
+            words = 0
+            days.push(DiaryDay { title: day_title(day, diary.today), note: "", lines: [] })
+        }
+        if !diary.lines[i].binned { words += diary.lines[i].words }
+        let last = days.len() - 1
+        days[last].note = tally(words)
+        if shown < diary.parts * PART {
+            days[last].lines.push(diary.lines[i].shown(diary.now_ms))
+            shown += 1
+        }
+    }
+    days
+}
+
+priv fn Diary.wants(diary: Diary, line: DiaryLine, wanted: Wanted) -> bool { (!diary.alone || line.unsent_at(diary.now_ms)) && wanted.is_in(line.text) }
+
+priv fn Diary.mark(mut diary: Diary, id: u64, binned: bool) { for line in mut diary.lines { if line.id == id { line.binned = binned } } }
+
+priv fn DiaryLine.unsent_at(line: DiaryLine, now_ms: u64) -> bool { line.unsent || line.stuck(now_ms) }
+
+priv fn DiaryLine.stuck(line: DiaryLine, now_ms: u64) -> bool { line.waiting && line.at_ms + ON_ITS_WAY_MS < now_ms }
+
+priv fn DiaryLine.shown(line: DiaryLine, now_ms: u64) -> DiaryLine {
+    let shown = line.clone()
+    shown.settled = !line.waiting || line.stuck(now_ms)
+    if line.unsent_at(now_ms) { shown.place.push(", not inserted") }
+    shown
+}
+
+priv fn clock_text(minute: u64) -> str {
+    let hour = minute % MINUTES_IN_DAY / 60
+    let past = minute % 60
+    let face = if hour % 12 == 0 { 12 } else { hour % 12 }
+    "$face:${if past < 10 { "0" } else { "" }}$past ${if hour < 12 { "am" } else { "pm" }}"
+}
+
+priv fn day_title(day: i64, today: i64) -> str {
+    if day == today { return "Today" }
+    if day == today - 1 { return "Yesterday" }
+    let date = std.time.civil_from_days(day)
+    let month = std.time.format_civil(std.time.DateTime { date, time: std.time.TimeOfDay { hour: 0, minute: 0, second: 0, nano: 0 } }, "%B")
+    let name = "${std.time.weekday_long(std.time.weekday(date))}, ${date.day.to_u64()} $month"
+    if date.year == std.time.civil_from_days(today).year { name } else { "$name ${date.year}" }
+}

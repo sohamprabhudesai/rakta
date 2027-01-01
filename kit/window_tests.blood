@@ -17,7 +17,7 @@ priv fn show_all(s: Opened, mut v: ui.View<Did>) {
         if s.page == .Home { draw_home(mut v, s.journal, { move act => .Home { act: move act } }) }
         if s.page == .Words {
             page_head(mut v, "Dictionary", "Names and terms, spelled your way.") { mut v => main_button(mut v, "add", "Add word", .Pressed) }
-            list_row(mut v, 0, "Priya", "when it hears pria, preeya", .Removed)
+            list_row(mut v, 0, "Priya", "when it hears pria, preeya", .Pressed, .Removed)
         }
     }
 }
@@ -33,6 +33,8 @@ priv fn react(mut s: Opened, move msg: Did, move cmds: ui.Cmds<Did>) -> ui.Cmds<
             .Copy { id } => s.copied = .Some(id)
             .Fix { id } => s.fixed = .Some(id)
             .Delete { id } => s.deleted = .Some(id)
+            .More => s.pressed += 1
+            _ => {}
         }
     }
     move cmds
@@ -41,11 +43,8 @@ priv fn react(mut s: Opened, move msg: Did, move cmds: ui.Cmds<Did>) -> ui.Cmds<
 priv fn sample(count: u64) -> Opened {
     Opened {
         journal: Journal {
-            title: "Today"
-            note: "1,284 words"
-            search: ""
-            chosen: .None
-            entries: [JournalEntry.new(i + 10, "Notes, 2:40 pm", "Sample sentence number $i.") for i in 0..count]
+            days: if count == 0 { [] } else { [JournalDay { title: "Today", note: "1,284 words", entries: [JournalEntry.new(i + 10, "Notes, 2:40 pm", "Sample sentence number $i.") for i in 0..count] }] }
+            ready: true
         }
     }
 }
@@ -78,7 +77,9 @@ priv fn area(w: ui.Scene<Did>, id: ui.Id) -> ui.Rect { w.rect_of(id) ?? ui.Rect 
 
 priv fn column() -> ui.Id { ui.key("window").child("page").child("column") }
 
-priv fn entry_id(id: u64) -> ui.Id { column().child("home").child("entry$id") }
+priv fn home() -> ui.Id { column().child("home") }
+
+priv fn entry_id(id: u64) -> ui.Id { home().child("entry$id") }
 
 priv fn act_id(id: u64, name: str) -> ui.Id { entry_id(id).child("foot").child("acts").child(name) }
 
@@ -109,7 +110,7 @@ test "the page has the design's measures" {
     assert area(w, ui.key("window").child("header")).h == 64.0
     let page = area(w, column())
     assert page.x == 160.0 && page.w == 760.0
-    let search = area(w, column().child("home").child("head").child("search"))
+    let search = area(w, home().child("head").child("search"))
     assert search.w == 280.0 && search.h == 44.0 && search.x + search.w == 920.0
     assert area(w, entry_id(11)).x == 160.0
 }
@@ -161,7 +162,7 @@ test "copy, fix and delete name their own entry" {
 test "typing in the search field reports the text" {
     let s = sample(1)
     let w = opened(s, 1080.0, 700.0)
-    w.input_with(mut s, .Focus { id: column().child("home").child("head").child("search") }, show_all, react)
+    w.input_with(mut s, .Focus { id: home().child("head").child("search") }, show_all, react)
     frame(mut w, s)
     w.input_with(mut s, .Commit { text: "launch" }, show_all, react)
     assert s.journal.search == "launch"
@@ -170,11 +171,37 @@ test "typing in the search field reports the text" {
 test "an empty day says what to do" {
     let s = sample(0)
     let w = opened(s, 1080.0, 700.0)
-    assert area(w, column().child("home").child("empty")).h > 0.0
+    assert area(w, home().child("empty")).h > 0.0
     s.journal.search = "launch"
     w.invalidate()
     frame(mut w, s)
-    assert area(w, column().child("home").child("nothing")).h > 0.0
+    assert area(w, home().child("nothing")).h > 0.0
+}
+
+test "each day has its own heading, and only the first has the search field" {
+    let s = sample(1)
+    s.journal.days.push(JournalDay { title: "Yesterday", note: "3 words", entries: [JournalEntry.new(5, "Notes, 2:40 pm", "Three words here.")] })
+    let w = opened(s, 1080.0, 700.0)
+    let later = area(w, home().child("block1"))
+    assert later.y > area(w, entry_id(10)).y && later.y < area(w, entry_id(5)).y
+    assert area(w, home().child("head").child("search")).w == 280.0
+    assert area(w, home().child("block1").child("search")).w < 0.0
+}
+
+test "nothing claims to be empty before history has been read" {
+    let s = sample(0)
+    s.journal.ready = false
+    let w = opened(s, 1080.0, 700.0)
+    assert area(w, home().child("empty")).h < 0.0
+}
+
+test "a long history offers more, and a short one does not" {
+    let s = sample(1)
+    assert area(opened(s, 1080.0, 700.0), home().child("more")).h < 0.0
+    s.journal.more = true
+    let w = opened(s, 1080.0, 700.0)
+    tap(mut w, mut s, home().child("more"))
+    assert s.pressed == 1
 }
 
 test "buttons and list rows work and are big enough" {

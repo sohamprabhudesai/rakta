@@ -15,7 +15,7 @@ priv fn on(mut s: Pressed, move _msg: Press, move cmds: ui.Cmds<Press>) -> ui.Cm
 
 priv fn shown_chip() -> Pressed {
     let chip = rakta.core.Chip.new()
-    chip.show(14, 220.0, .None, ROOM)
+    chip.show(14, 220.0, .None, .None, ROOM)
     chip.step(1.0, false)
     Pressed { chip, count: 0 }
 }

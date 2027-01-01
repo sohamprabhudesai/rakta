@@ -1,0 +1,30 @@
+namespace rakta.kit
+
+priv struct Holding { heard: Vec<rakta.core.Hold> }
+
+priv fn draw_holding(_s: Holding, mut v: ui.View<rakta.core.Hold>) { draw_grip(mut v, { hold => hold }) }
+
+priv fn on_hold(mut s: Holding, move msg: rakta.core.Hold, move cmds: ui.Cmds<rakta.core.Hold>) -> ui.Cmds<rakta.core.Hold> {
+    s.heard.push(msg)
+    move cmds
+}
+
+priv fn heard(inputs: [ui.Input]) -> Vec<rakta.core.Hold> {
+    let s = Holding { heard: [] }
+    let w = ui.Scene.open<rakta.core.Hold>(64, 52.0, 16.0)
+    w.prefer(.Instant)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw_holding)
+    for input in inputs { w.input_with(mut s, input, draw_holding, on_hold) }
+    move s.heard
+}
+
+test "the grip tells when the pointer comes and goes" {
+    assert heard([ui.Input.Move { x: 20.0, y: 8.0 }, ui.Input.Move { x: -1.0, y: -1.0 }]) == [rakta.core.Hold.Over, rakta.core.Hold.Away]
+}
+
+test "a press and a move drag the line, even far outside the grip" {
+    let all = heard([ui.Input.Down { x: 20.0, y: 8.0 }, ui.Input.Move { x: -180.0, y: -92.0 }, ui.Input.Up { x: -180.0, y: -92.0 }])
+    let drags = [hold for hold in all if !(hold is .Over || hold is .Away)]
+    assert drags == [rakta.core.Hold.Grab, rakta.core.Hold.Drag { dx: -200.0, dy: -100.0 }, rakta.core.Hold.Drop { dx: -200.0, dy: -100.0 }]
+}

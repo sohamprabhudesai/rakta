@@ -1,0 +1,148 @@
+namespace rakta.core
+
+priv const NOW: u64 = 1800000000000
+priv const TODAY: i64 = 20818
+
+priv fn told(id: u64, day: i64, minute: u64, text: str, fate: Fate = .Inserted) -> DiaryLine {
+    DiaryLine.new(Entry { id, at_ms: id, text: text.clone(), app: App { id: "com.apple.Notes", name: "Notes" }, fate }, When { day, minute })
+}
+
+priv fn filled(lines: Vec<DiaryLine>) -> Diary {
+    let diary = Diary.new()
+    diary.look(TODAY, NOW)
+    diary.fill(lines)
+    diary
+}
+
+priv fn shape(diary: Diary) -> Vec<str> {
+    let out: Vec<str> = []
+    for day in diary.days() {
+        out.push("${day.title}, ${day.note}")
+        for line in day.lines { out.push("${line.place}: ${line.text}") }
+    }
+    out
+}
+
+priv fn lines_shown(diary: Diary) -> u64 {
+    let sum: u64 = 0
+    for day in diary.days() { sum += day.lines.len() }
+    sum
+}
+
+test "the newest day and the newest words come first" {
+    let diary = filled([told(3, TODAY, 952, "third one"), told(1, TODAY - 9, 0, "first"), told(4, TODAY, 1439, "fourth"), told(2, TODAY - 1, 725, "second")])
+    assert shape(diary) == [
+        "Today, 3 words", "Notes, 11:59 pm: fourth", "Notes, 3:52 pm: third one",
+        "Yesterday, 1 word", "Notes, 12:05 pm: second",
+        "Tuesday, 22 December, 1 word", "Notes, 12:00 am: first",
+    ]
+}
+
+test "a day of another year says so" {
+    assert shape(filled([told(1, TODAY - 365, 60, "old")])) == ["Wednesday, 31 December 2025, 1 word", "Notes, 1:00 am: old"]
+}
+
+test "the day names move on at midnight" {
+    let diary = filled([told(1, TODAY, 60, "hello")])
+    assert !diary.look(TODAY, NOW + 1000)
+    assert diary.look(TODAY + 1, NOW + 2000)
+    assert shape(diary)[0] == "Yesterday, 1 word"
+}
+
+test "words said while history is being read are kept once, with their newest state" {
+    let diary = Diary.new()
+    diary.look(TODAY, NOW)
+    assert !diary.ready
+    diary.put(told(5, TODAY, 60, "new", .Inserted))
+    diary.put(told(4, TODAY, 59, "refused"))
+    diary.drop(4)
+    diary.fill([told(4, TODAY, 59, "refused"), told(5, TODAY, 60, "new", .Waiting), told(2, TODAY, 58, "old")])
+    assert diary.ready
+    assert shape(diary) == ["Today, 2 words", "Notes, 1:00 am: new", "Notes, 12:58 am: old"]
+}
+
+test "words that changed take the place of the old ones" {
+    let diary = filled([told(1, TODAY, 60, "one"), told(2, TODAY, 61, "two")])
+    diary.put(told(1, TODAY, 60, "one fixed"))
+    assert shape(diary) == ["Today, 3 words", "Notes, 1:01 am: two", "Notes, 1:00 am: one fixed"]
+    diary.drop(2)
+    assert diary.text_of(2) == .None && diary.text_of(1) == .Some("one fixed")
+    assert shape(diary).len() == 2
+}
+
+test "words that never reached an app say so, but not while they are on their way" {
+    let diary = filled([told(NOW - 100, TODAY, 60, "on its way", .Waiting), told(NOW - 60000, TODAY, 59, "cut off", .Waiting), told(1, TODAY, 58, "refused", .NotInserted), told(0, TODAY, 57, "maybe", .Unconfirmed)])
+    assert shape(diary)[1..5] == ["Notes, 1:00 am: on its way", "Notes, 12:59 am, not inserted: cut off", "Notes, 12:58 am, not inserted: refused", "Notes, 12:57 am: maybe"]
+    assert !diary.look(TODAY, NOW + 1000)
+    assert diary.look(TODAY, NOW + 10000)
+    assert shape(diary)[1] == "Notes, 1:00 am, not inserted: on its way"
+    assert !diary.look(TODAY, NOW + 11000)
+}
+
+test "words from an unknown app show only the time" {
+    let entry = Entry { id: 1, at_ms: 1, text: "hello", app: App { id: "", name: "" }, fate: .Inserted }
+    assert shape(filled([DiaryLine.new(entry, When { day: TODAY, minute: 60 })]))[1] == "1:00 am: hello"
+}
+
+test "a long history opens a part at a time" {
+    let diary = filled([told(i + 1, TODAY - (i / 30).to_i64(), 60, "word") for i in 0..100])
+    assert lines_shown(diary) == 40 && diary.more()
+    assert shape(filled([told(i + 1, TODAY, 60, "word") for i in 0..100]))[0] == "Today, 100 words"
+    diary.show_more()
+    assert lines_shown(diary) == 80 && diary.more()
+    diary.show_more()
+    assert lines_shown(diary) == 100 && !diary.more()
+}
+
+test "a search shows only the words that match, from the first part again" {
+    let diary = filled([told(i + 1, TODAY - 1, 60, if i % 2 == 0 { "Call Priya" } else { "नमस्ते" }) for i in 0..200])
+    diary.show_more()
+    diary.look_for(" priya")
+    assert diary.search == " priya"
+    let days = diary.days()
+    assert days.len() == 1 && days[0].title == "Yesterday" && days[0].note == "200 words" && days[0].lines.len() == 40
+    diary.put(told(500, TODAY, 60, "priya again"))
+    diary.put(told(501, TODAY, 61, "something else"))
+    assert shape(diary)[0..2] == ["Today, 2 words", "Notes, 1:00 am: priya again"]
+    diary.look_for("nobody said this")
+    assert diary.days().is_empty() && !diary.more()
+    diary.look_for("  ")
+    assert diary.days()[0].title == "Today" && diary.more()
+}
+
+test "the local time of a moment gives its day and minute" {
+    let at = When.of(std.time.at_offset(std.time.Timestamp { ns: 1798646340000000000 }, 19800))
+    assert at == When { day: 20817, minute: 1289 }
+}
+
+test "deleted words keep their place until they are gone, and can come back" {
+    let diary = filled([told(1, TODAY, 60, "one"), told(2, TODAY, 61, "two")])
+    diary.bin(2)
+    assert diary.days()[0].lines[0].binned && !diary.days()[0].lines[1].binned
+    assert diary.days()[0].note == "1 word"
+    diary.put(told(2, TODAY, 61, "two"))
+    assert diary.binned() == [2u64]
+    diary.unbin(2)
+    assert diary.binned().is_empty() && diary.days()[0].note == "2 words"
+}
+
+test "the words that never reached an app can be shown alone" {
+    let diary = filled([told(1, TODAY - 1, 60, "sent"), told(2, TODAY - 1, 61, "cut off", .Waiting), told(3, TODAY, 62, "stuck", .NotInserted)])
+    assert diary.unsent() == 2 && lines_shown(diary) == 3
+    diary.only_unsent(true)
+    assert lines_shown(diary) == 2 && diary.days()[0].lines[0].text == "stuck"
+    diary.bin(2)
+    diary.bin(3)
+    assert diary.unsent() == 0
+    diary.drop(2)
+    diary.drop(3)
+    assert lines_shown(diary) == 1
+}
+
+test "words still on their way cannot be changed yet" {
+    let diary = filled([told(NOW - 100, TODAY, 60, "on its way", .Waiting), told(1, TODAY, 59, "there")])
+    let lines = diary.days()[0].lines.clone()
+    assert !lines[0].settled && lines[1].settled
+    let _ = diary.look(TODAY, NOW + 10000)
+    assert diary.days()[0].lines[0].settled
+}
