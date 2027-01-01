@@ -122,7 +122,7 @@ priv fn pack_line(rack: rakta.core.Rack, cell: rakta.core.PackCell) -> str {
     let line = "${cell.pack.speaks()}. "
     line.push(match cell.state {
         .Unseen => "Looking for it on this Mac."
-        .Absent => "$all MB to download."
+        .Absent => if cell.pack == rack.used { "Chosen, but not on this Mac. $all MB to download." } else { "$all MB to download." }
         .Fetching { .. } => "$part."
         .Retrying { .. } => "$part. The download was interrupted. Rakta keeps trying."
         .Paused { .. } => "Paused at $part."
@@ -139,7 +139,7 @@ priv fn pack_line(rack: rakta.core.Rack, cell: rakta.core.PackCell) -> str {
 priv fn used_line(rack: rakta.core.Rack, cell: rakta.core.PackCell) -> str {
     if rack.loaded == .Some(cell.pack) { return "In use" }
     if rack.loaded is .Some(_) { return "Starts after this dictation" }
-    if cell.state.usable() { "Chosen" } else { "Chosen, not ready" }
+    "Chosen"
 }
 
 pub fn draw_models<Msg: std.Storable>(mut v: ui.View<Msg>, page: PackPage, send: |rakta.core.Pack, PackAct| -> Msg) {
@@ -196,7 +196,7 @@ priv fn draw_pack_acts<Msg>(mut v: ui.View<Msg>, rack: rakta.core.Rack, cell: ra
         named_button(mut v, "undo", "Undo", "Undo deleting $title", false, send(cell.pack, .Restore))
         return
     }
-    if used && !(cell.state.arriving() || cell.state is .Paused { .. }) {
+    if used && (cell.state.usable() || cell.state == .Unseen) {
         v.row("used", ui.Box { w: .Hug, h: .Fixed { pt: CONTROL_HEIGHT }, align: .Center }) { mut v => write(mut v, "text", used_line(rack, cell), BODY_PT, .Semibold, TEXT, 23.0) }
     }
     match cell.state {

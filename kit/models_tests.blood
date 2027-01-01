@@ -126,3 +126,13 @@ test "the page fits a narrow window" {
     let pause = w.rect_of(pack_button("pause")) ?? none
     assert about.x + about.w <= pause.x + 0.5
 }
+
+test "a chosen pack that is missing can be downloaded and is not called in use" {
+    for state in [rakta.core.PackState.Absent, .Damaged] {
+        let desk = packs_desk(state, .Absent)
+        desk.packs.rack.loaded = .None
+        let w = desk_scene(desk)
+        let acts = page_models().child("pack-en").child("line").child("acts")
+        assert w.rect_of(acts.child("fetch")) is .Some(_) && w.rect_of(acts.child("used")) is .None
+    }
+}

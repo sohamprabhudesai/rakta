@@ -18,7 +18,7 @@ trap cleanup EXIT
 
 blood build rakta.loader.main -o "$tmp/loader"
 
-serve() { # folder, port
+serve() {
     mkdir -p "$1"
     rm -f "$1/port"
     python3 tests/loader/server.py "$1" "${2:-0}" &
@@ -37,7 +37,7 @@ base="http://127.0.0.1:$port"
 read -r -a facts < "$tmp/server/facts"
 sum="${facts[3]}"
 
-load() { # kind of server, name, wish
+load() {
     "$tmp/loader" "$tmp/$2" "$base/$1-$2" "${facts[@]}" "$3" >> "$tmp/$2.out"
 }
 
