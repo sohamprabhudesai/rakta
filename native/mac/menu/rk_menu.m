@@ -6,6 +6,8 @@
 static const CGFloat ICON_PT = 18;
 static bool open_asked;
 static bool login_offered;
+static const double FROM_RIGHT_PT = 300;
+static NSString *const ICON_NAME = @"Rakta";
 static int32_t picked[RK_MENU_GROUPS] = {-1, -1};
 static int32_t acted = -1;
 
@@ -145,12 +147,20 @@ void rk_menu_open_settings(uint32_t pane) {
 
 static RkMenu *shown;
 
+static void ask_for_place(void) {
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    NSString *key = [@"NSStatusItem Preferred Position " stringByAppendingString:ICON_NAME];
+    if (![defaults objectForKey:key]) [defaults setDouble:FROM_RIGHT_PT forKey:key];
+}
+
 bool rk_menu_open(const uint8_t *icon, size_t icon_len, bool can_open_at_login) {
     @autoreleasepool {
         if (shown) return true;
         login_offered = can_open_at_login;
         RkMenu *owner = [[RkMenu alloc] init];
+        ask_for_place();
         owner.item = [NSStatusBar.systemStatusBar statusItemWithLength:NSVariableStatusItemLength];
+        owner.item.autosaveName = ICON_NAME;
         NSStatusBarButton *button = owner.item.button;
         if (!button) return false;
         NSImage *image = [[NSImage alloc] initWithContentsOfFile:string_of(icon, icon_len)];
