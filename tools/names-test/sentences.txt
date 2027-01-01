@@ -1,0 +1,277 @@
+design|Claude|name|I asked Claude to write the letter.
+design|Claude|name|Claude found the mistake in my code.
+design|Claude|similar|There is a dark cloud over the hill.
+design|Claude|similar|We moved the files to the cloud last week.
+design|Neeto|name|I work at Neeto on the calendar team.
+design|Neeto|name|Neeto released a new version today.
+design|Neeto|similar|Her desk is always neat and clean.
+design|Neeto|similar|That was a neat trick.
+design|Rakta|name|I wrote this message with Rakta.
+design|Rakta|name|Rakta runs on my laptop.
+design|Rakta|similar|The rocket reached space in ten minutes.
+design|Rakta|similar|They built a small rocket at school.
+design|Redis|name|Store the session in Redis.
+design|Redis|name|Redis went down last night.
+design|Redis|similar|Measure the radius of the circle.
+design|Redis|similar|The radius is about ten metres.
+design|Vercel|name|We deploy the site on Vercel.
+design|Vercel|name|Vercel sent us a new invoice.
+design|Vercel|similar|The vessel left the harbour at noon.
+design|Vercel|similar|Blood flows through the vessel.
+design|JSON|name|Send the answer as JSON please.
+design|JSON|name|The file is written in JSON.
+design|JSON|similar|Jason is coming to dinner tonight.
+design|JSON|similar|I met Jason at the station.
+design|Meera|name|We watched the film with Meera.
+design|Meera|name|Meera called me this morning.
+design|Meera|similar|We watched the film with Myra.
+design|Meera|similar|Myra called me this morning.
+design|Postgres|name|We keep the orders in Postgres.
+design|Postgres|name|Postgres is faster than before.
+design|Postgres|similar|The children sat on the grass.
+design|Postgres|similar|Please cut the grass on Sunday.
+design|Prisma|name|We read the table with Prisma.
+design|Prisma|name|Prisma has a new release.
+design|Prisma|similar|He spent two years in prison.
+design|Prisma|similar|The old prison is a museum now.
+design|Kula|name|We are meeting the Kula team today.
+design|Kula|name|Kula makes hiring software.
+design|Kula|similar|The evening is cooler than the morning.
+design|Kula|similar|Put the drinks in the cooler.
+design|Supabase|name|The login uses Supabase now.
+design|Supabase|name|Supabase has a free plan.
+design|Supabase|similar|The soup is too hot to eat.
+design|Supabase|similar|I made tomato soup for lunch.
+design|Ankur|name|Ankur will join the call at five.
+design|Ankur|name|Please send the report to Ankur.
+design|Ankur|similar|Drop the anchor near the beach.
+design|Ankur|similar|The anchor weighs fifty kilos.
+design|Shweta|name|Shweta will join the call at five.
+design|Shweta|name|Please send the report to Shweta.
+design|Shweta|similar|She wore a red sweater to work.
+design|Shweta|similar|This sweater is too small for me.
+design|Nikhil|name|Nikhil will join the call at five.
+design|Nikhil|name|Please send the report to Nikhil.
+design|Nikhil|similar|The coin is made of nickel.
+design|Nikhil|similar|Nickel is a hard metal.
+design|Tailwind|name|The page is styled with Tailwind.
+design|Tailwind|name|Tailwind makes this easy.
+design|Tailwind|similar|She told us a long tale about the sea.
+design|Tailwind|similar|It was a sad tale.
+new|Kavya|name|Kavya is leading the design review.
+new|Kavya|name|I shared the notes with Kavya.
+new|Kavya|name|Ask Kavya about the budget.
+new|Kavya|similar|They served caviar at the party.
+new|Kavya|similar|Caviar is far too salty for me.
+new|Kavya|similar|She ordered caviar on toast.
+new|Rohan|name|Rohan fixed the login page.
+new|Rohan|name|The next turn goes to Rohan.
+new|Rohan|name|Can Rohan join us on Friday?
+new|Rohan|similar|The Roman road is still in use.
+new|Rohan|similar|We studied Roman history at school.
+new|Rohan|similar|He loves old Roman coins.
+new|Zerodha|name|I opened an account with Zerodha.
+new|Zerodha|name|Zerodha sent the yearly statement.
+new|Zerodha|name|Is Zerodha down this morning?
+new|Zerodha|similar|The score is zero to two.
+new|Zerodha|similar|There is zero chance of rain.
+new|Zerodha|similar|Count down from ten to zero.
+new|Figma|name|The new screens are in Figma.
+new|Figma|name|Figma is open on my other screen.
+new|Figma|name|Share the Figma file with the team.
+new|Figma|similar|There is still a stigma around it.
+new|Figma|similar|The stigma of a flower holds pollen.
+new|Figma|similar|They want to end the stigma.
+new|Ishaan|name|Ishaan wrote the first draft.
+new|Ishaan|name|Send the invite to Ishaan.
+new|Ishaan|name|Did Ishaan approve the change?
+new|Ishaan|similar|The ocean was calm at dawn.
+new|Ishaan|similar|They crossed the ocean by boat.
+new|Ishaan|similar|We could hear the ocean at night.
+new|Swiggy|name|I ordered lunch on Swiggy.
+new|Swiggy|name|Swiggy was late again today.
+new|Swiggy|name|Check Swiggy for the offer.
+new|Swiggy|similar|The child sat on the swing.
+new|Swiggy|similar|He took a swing at the ball.
+new|Swiggy|similar|The swing in the garden is broken.
+new|Kafka|name|The events go through Kafka.
+new|Kafka|name|Kafka is running on three machines.
+new|Kafka|name|We moved the queue to Kafka.
+new|Kafka|similar|I need a cup of coffee.
+new|Kafka|similar|Coffee keeps me awake.
+new|Kafka|similar|The coffee here is very good.
+new|Nginx|name|Restart Nginx after the change.
+new|Nginx|name|The proxy runs on Nginx.
+new|Nginx|name|Nginx returned an error.
+new|Nginx|similar|The engine makes a strange noise.
+new|Nginx|similar|Turn the engine off first.
+new|Nginx|similar|This engine needs more oil.
+new|Aditi|name|Aditi booked the meeting room.
+new|Aditi|name|The slides came from Aditi.
+new|Aditi|name|Please ask Aditi to review it.
+new|Aditi|similar|He sang a silly little ditty.
+new|Aditi|similar|That ditty is stuck in my head.
+new|Aditi|similar|The ditty has only two verses.
+new|Razorpay|name|Payments go through Razorpay.
+new|Razorpay|name|Razorpay refunded the order.
+new|Razorpay|name|We use Razorpay for the shop.
+new|Razorpay|similar|He cut himself with a razor.
+new|Razorpay|similar|Buy a new razor tomorrow.
+new|Razorpay|similar|The razor is in the drawer.
+hinglish|Meera|name|कल Meera मेरे घर आई थी.
+hinglish|Meera|name|ये file Meera को भेज दो.
+hinglish|Rakta|name|मैं Rakta से message लिखता हूँ.
+hinglish|Rakta|name|आज Rakta बहुत अच्छा चल रहा है.
+hinglish|Neeto|name|हम Neeto में काम करते हैं.
+hinglish|Neeto|name|कल Neeto का नया version आएगा.
+hinglish|Claude|name|मैंने Claude से code लिखवाया.
+hinglish|Claude|name|ये सवाल Claude से पूछो.
+hinglish|Vercel|name|Website को Vercel पर डाल दो.
+hinglish|Vercel|name|इस महीने Vercel का bill ज़्यादा है.
+hinglish|Ankur|name|कल Ankur से मिलना है.
+hinglish|Ankur|name|ये report Ankur ने बनाई है.
+hinglish|Shweta|name|आज Shweta छुट्टी पर है.
+hinglish|Shweta|name|मैंने Shweta को call किया था.
+hinglish|Nikhil|name|क्या Nikhil आज office आएगा?
+hinglish|Nikhil|name|ये काम Nikhil को दे दो.
+hinglish|Kavya|name|आज Kavya का जन्मदिन है.
+hinglish|Kavya|name|मैंने Kavya को सब बता दिया.
+hinglish|Rohan|name|शाम को Rohan के साथ खेलेंगे.
+hinglish|Rohan|name|ये गाड़ी Rohan की है.
+hinglish|Aditi|name|कल Aditi दिल्ली जाएगी.
+hinglish|Aditi|name|ये photo Aditi ने भेजी है.
+hinglish|Zerodha|name|मेरा account Zerodha में है.
+hinglish|Zerodha|name|आज Zerodha का app बंद है.
+hinglish|Swiggy|name|खाना Swiggy से मंगवा लो.
+hinglish|Swiggy|name|आज Swiggy पर offer है.
+hinglish|Kula|name|हमारी meeting Kula team के साथ है.
+hinglish|Kula|name|ये app Kula ने बनाया है.
+hinglish|Supabase|name|सारा data Supabase में है.
+hinglish|Supabase|name|आज Supabase काम नहीं कर रहा.
+hinglish|Ishaan|name|मेरे भाई का नाम Ishaan है.
+hinglish|Ishaan|name|कल Ishaan की परीक्षा है.
+hinglish|Redis|name|हमने cache के लिए Redis लगाया.
+hinglish|Redis|name|रात को Redis बंद हो गया था.
+hinglish|Razorpay|name|पैसे Razorpay से आएंगे.
+hinglish|Razorpay|name|ये payment Razorpay पर अटक गया.
+hinglish|Pallavi|name|आज Pallavi ने खाना बनाया.
+hinglish|Pallavi|name|ये किताब Pallavi की है.
+hinglish|Kubernetes|name|सब कुछ Kubernetes पर चलता है.
+hinglish|Kubernetes|name|मुझे Kubernetes सीखना है.
+hinglish||plain|मेरा phone घर पर रह गया.
+hinglish||plain|मेरी बात ध्यान से सुनो.
+hinglish||plain|मेरे पास अभी time नहीं है.
+hinglish||plain|ये रास्ता बहुत लंबा है.
+hinglish||plain|रस्ता भूल गए तो मुझे call करना.
+hinglish||plain|रात को बहुत ठंड थी.
+hinglish||plain|कल रात मुझे नींद नहीं आई.
+hinglish||plain|नीता कल दिल्ली जा रही है.
+hinglish||plain|नीता को ये report दे देना.
+hinglish||plain|नेता जी का भाषण कब है?
+hinglish||plain|उनकी नीति बिल्कुल साफ है.
+hinglish||plain|रक्त की जाँच सुबह करवानी है.
+hinglish||plain|रक्तदान करना अच्छी बात है.
+hinglish||plain|मैंने चाबी table पर रखा था.
+hinglish||plain|ये राखी मेरी बहन ने भेजी है.
+hinglish||plain|रक्षा मंत्री कल आएंगे.
+hinglish||plain|Rocket अगले हफ्ते उड़ेगा.
+hinglish||plain|आज आसमान में बादल हैं.
+hinglish||plain|सारी files cloud पर डाल दो.
+hinglish||plain|Insurance का claim अभी अटका है.
+hinglish||plain|मुझे अंगूर बहुत पसंद हैं.
+hinglish||plain|अंगूठी कहाँ रखी है?
+hinglish||plain|बीज से अंकुर निकल आया है.
+hinglish||plain|मेरा sweater धोने में है.
+hinglish||plain|सफेद shirt पहनकर आना.
+hinglish||plain|यहाँ से जल्दी निकल जाओ.
+hinglish||plain|निखार के लिए पानी पियो.
+hinglish||plain|दरवाज़ा खुला मत छोड़ो.
+hinglish||plain|केला खा लो, भूख मिट जाएगी.
+hinglish||plain|वो खेल बहुत मज़ेदार था.
+hinglish||plain|कविता लिखना आसान नहीं है.
+hinglish||plain|कवि ने बहुत सुंदर लिखा है.
+hinglish||plain|काव्य की किताब कहाँ है?
+hinglish||plain|रोना बंद करो और काम करो.
+hinglish||plain|रोज़ाना थोड़ा चलना चाहिए.
+hinglish||plain|Traffic ने हमें रोका था.
+hinglish||plain|आदत बदलना मुश्किल है.
+hinglish||plain|आधी रोटी बची है.
+hinglish||plain|ज़्यादा मत सोचो, सब ठीक होगा.
+hinglish||plain|ज़ीरो से शुरू करना पड़ेगा.
+hinglish||plain|सर्दी में जल्दी अंधेरा होता है.
+hinglish||plain|सुई में धागा डाल दो.
+hinglish||plain|हर इंसान गलती करता है.
+hinglish||plain|इशारा समझ गए तो अच्छा है.
+hinglish||plain|ये सवाल बहुत आसान है.
+hinglish||plain|राजा और रानी की कहानी सुनाओ.
+hinglish||plain|रेडियो पर गाना चल रहा है.
+hinglish||plain|Circle का radius कितना है?
+hinglish||plain|पल्लू संभालकर चलो.
+hinglish||plain|पालक की सब्ज़ी बनाई है.
+hinglish||plain|Computer बंद कर दो.
+hinglish||plain|Super market कल बंद है.
+hinglish||plain|सूप बहुत गरम है.
+hinglish||plain|मीठा कम खाया करो.
+hinglish||plain|मीटर चेक करके बताओ.
+hinglish||plain|महीने के आखिर में salary आएगी.
+hinglish||plain|मेहरा जी अभी बाहर गए हैं.
+hinglish||plain|मेला देखने चलोगे क्या?
+hinglish||plain|नींबू पानी पी लो.
+hinglish||plain|नया घर बहुत बड़ा है.
+hinglish||plain|नीचे वाली दुकान से दूध ले आओ.
+hinglish||plain|कल सुबह जल्दी उठना है.
+hinglish||plain|क्या तुमने खाना खा लिया?
+hinglish||plain|बारिश रुकी तो निकलेंगे.
+hinglish||plain|Meeting आधे घंटे में शुरू होगी.
+hinglish||plain|Laptop की battery खत्म हो गई.
+hinglish||plain|Ticket book कर दी है.
+hinglish||plain|मुझे थोड़ा और समय चाहिए.
+hinglish||plain|इस weekend कहीं घूमने चलते हैं.
+hinglish||plain|उसने मेरा message नहीं देखा.
+hinglish||plain|माँ ने दवाई ली या नहीं?
+hinglish||plain|बच्चे park में खेल रहे हैं.
+hinglish||plain|गाड़ी की service करवानी है.
+hinglish||plain|पानी की बोतल साथ रखना.
+hinglish||plain|तुम्हारी आवाज़ कट रही है.
+hinglish||plain|मैं पाँच मिनट में पहुँचता हूँ.
+hinglish||plain|बिजली का bill भर दिया है.
+hinglish||plain|ये दुकान रविवार को बंद रहती है.
+hinglish||plain|चाय में चीनी कम डालना.
+hinglish||plain|आज office में बहुत काम था.
+hinglish||plain|कृपया मुझे address भेज दो.
+hinglish||plain|उसकी शादी अगले महीने है.
+hinglish||plain|मेरे पापा कल retire हो रहे हैं.
+hinglish||plain|Train दो घंटे late है.
+hinglish||plain|इस phone का camera अच्छा है.
+hinglish||plain|मैंने उसे सब समझा दिया.
+hinglish||plain|छुट्टियों में गाँव जाएंगे.
+hinglish||plain|इतनी जल्दी क्या है?
+hinglish||plain|ये रंग मुझे पसंद नहीं आया.
+hinglish||plain|डॉक्टर ने आराम करने को कहा है.
+hinglish||plain|हमारी team कल जीत गई.
+hinglish||plain|सामान गाड़ी में रख दो.
+hinglish||plain|अगली बार ध्यान रखना.
+hinglish||plain|मुझे ये गाना बहुत अच्छा लगता है.
+hinglish||plain|कपड़े सूख गए हों तो उतार लो.
+hinglish||plain|वो हमेशा सच बोलता है.
+hinglish||plain|आलू और प्याज़ ले आना.
+hinglish||plain|सड़क पर बहुत भीड़ है.
+hinglish||plain|अभी driving कर रहा हूँ, बाद में बात करते हैं.
+hinglish||plain|सब लोग तैयार हैं, चलो चलते हैं.
+unrelated||plain|Three things for the launch page, a shorter headline, a real demo and fewer words.
+unrelated||plain|I will send the notes after lunch.
+unrelated||plain|Can you move the meeting to Thursday?
+unrelated||plain|The train was late again this morning.
+unrelated||plain|Please water the plants while I am away.
+unrelated||plain|We need two more chairs for the party.
+unrelated||plain|My phone battery is almost empty.
+unrelated||plain|The report is due at the end of the month.
+unrelated||plain|She teaches music at the local school.
+unrelated||plain|Turn left after the petrol station.
+unrelated||plain|I forgot my umbrella at the office.
+unrelated||plain|The soup needs a little more salt.
+unrelated||plain|He has lived here for eleven years.
+unrelated||plain|Our flight leaves at half past six.
+unrelated||plain|Could you lower the volume a bit?
+unrelated||plain|The library closes early on Saturdays.
+unrelated||plain|They painted the kitchen bright yellow.
