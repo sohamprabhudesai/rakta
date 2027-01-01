@@ -8,8 +8,8 @@ Galaxy S24 (SM-S921E), Android 17, English pack, 11 second clip, 1 January 2027.
 
 | | Time |
 | --- | --- |
-| Loading the model | 183 to 358 ms |
-| Transcribing the whole clip, in the test program | 3.4 to 4.3 s |
+| Loading the model | 149 to 358 ms |
+| Transcribing the whole clip, in the test program | 3.0 to 4.3 s |
 | Transcribing the whole clip, in the app | 3.1 s in the one run read |
 | Left to do after the last audio | 21 to 43 ms, across every choice of cores below |
 
