@@ -12,6 +12,8 @@ pub struct DiaryLine {
     pub id: u64
     pub text: str
     pub place: str
+    pub binned: bool
+    pub settled: bool
     priv at_ms: u64
     priv day: i64
     priv words: u64
@@ -29,6 +31,7 @@ pub struct Diary {
     priv parts: u64
     priv today: i64
     priv now_ms: u64
+    priv alone: bool
 }
 
 pub fn When.of(at: std.time.DateTime) -> When {
@@ -41,6 +44,8 @@ pub fn DiaryLine.new(entry: Entry, at: When) -> DiaryLine {
         id: entry.id
         text: entry.text.clone()
         place: if entry.app.name.is_empty() { time } else { "${entry.app.name}, $time" }
+        binned: false
+        settled: true
         at_ms: entry.at_ms
         day: at.day
         words: words_in(entry.text)
@@ -49,7 +54,7 @@ pub fn DiaryLine.new(entry: Entry, at: When) -> DiaryLine {
     }
 }
 
-pub fn Diary.new() -> Diary { Diary { search: "", ready: false, lines: [], gone: [], parts: 1, today: 0, now_ms: 0 } }
+pub fn Diary.new() -> Diary { Diary { search: "", ready: false, lines: [], gone: [], parts: 1, today: 0, now_ms: 0, alone: false } }
 
 pub fn Diary.look(mut diary: Diary, today: i64, now_ms: u64) -> bool {
     let before = diary.now_ms
@@ -69,8 +74,10 @@ pub fn Diary.fill(mut diary: Diary, lines: [DiaryLine]) {
     diary.ready = true
 }
 
-pub fn Diary.put(mut diary: Diary, move line: DiaryLine) {
+pub fn Diary.put(mut diary: Diary, move said: DiaryLine) {
+    let line = move said
     let id = line.id
+    line.binned = diary.binned().contains(id)
     diary.lines.retain { old => old.id != id }
     let late = diary.lines.any(|old| old.id > id)
     diary.lines.push(move line)
@@ -80,6 +87,26 @@ pub fn Diary.put(mut diary: Diary, move line: DiaryLine) {
 pub fn Diary.drop(mut diary: Diary, id: u64) {
     if !diary.ready { diary.gone.push(id) }
     diary.lines.retain { line => line.id != id }
+    if !diary.lines.any(|line| line.unsent_at(diary.now_ms)) { diary.alone = false }
+}
+
+pub fn Diary.bin(mut diary: Diary, id: u64) { diary.mark(id, true) }
+
+pub fn Diary.unbin(mut diary: Diary, id: u64) { diary.mark(id, false) }
+
+pub fn Diary.binned(diary: Diary) -> Vec<u64> { [line.id for line in diary.lines if line.binned] }
+
+pub fn Diary.unsent(diary: Diary) -> u64 {
+    let count: u64 = 0
+    for line in diary.lines { if line.unsent_at(diary.now_ms) && !line.binned { count += 1 } }
+    count
+}
+
+pub fn Diary.alone(diary: Diary) -> bool { diary.alone }
+
+pub fn Diary.only_unsent(mut diary: Diary, alone: bool) {
+    diary.alone = alone
+    diary.parts = 1
 }
 
 pub fn Diary.text_of(diary: Diary, id: u64) -> Option<str> {
@@ -98,7 +125,7 @@ pub fn Diary.more(diary: Diary) -> bool {
     let wanted = Wanted.new(diary.search)
     let found: u64 = 0
     for line in diary.lines {
-        if wanted.is_in(line.text) { found += 1 }
+        if diary.wants(line, wanted) { found += 1 }
         if found > diary.parts * PART { return true }
     }
     false
@@ -113,14 +140,14 @@ pub fn Diary.days(diary: Diary) -> Vec<DiaryDay> {
     let i = diary.lines.len()
     while i > 0 {
         i -= 1
-        if !wanted.is_in(diary.lines[i].text) { continue }
+        if !diary.wants(diary.lines[i], wanted) { continue }
         if days.is_empty() || diary.lines[i].day != day {
             if shown == diary.parts * PART { break }
             day = diary.lines[i].day
             words = 0
             days.push(DiaryDay { title: day_title(day, diary.today), note: "", lines: [] })
         }
-        words += diary.lines[i].words
+        if !diary.lines[i].binned { words += diary.lines[i].words }
         let last = days.len() - 1
         days[last].note = tally(words)
         if shown < diary.parts * PART {
@@ -131,11 +158,18 @@ pub fn Diary.days(diary: Diary) -> Vec<DiaryDay> {
     days
 }
 
+priv fn Diary.wants(diary: Diary, line: DiaryLine, wanted: Wanted) -> bool { (!diary.alone || line.unsent_at(diary.now_ms)) && wanted.is_in(line.text) }
+
+priv fn Diary.mark(mut diary: Diary, id: u64, binned: bool) { for line in mut diary.lines { if line.id == id { line.binned = binned } } }
+
+priv fn DiaryLine.unsent_at(line: DiaryLine, now_ms: u64) -> bool { line.unsent || line.stuck(now_ms) }
+
 priv fn DiaryLine.stuck(line: DiaryLine, now_ms: u64) -> bool { line.waiting && line.at_ms + ON_ITS_WAY_MS < now_ms }
 
 priv fn DiaryLine.shown(line: DiaryLine, now_ms: u64) -> DiaryLine {
     let shown = line.clone()
-    if line.unsent || line.stuck(now_ms) { shown.place.push(", not inserted") }
+    shown.settled = !line.waiting || line.stuck(now_ms)
+    if line.unsent_at(now_ms) { shown.place.push(", not inserted") }
     shown
 }
 

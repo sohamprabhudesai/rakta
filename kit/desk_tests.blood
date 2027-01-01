@@ -117,3 +117,177 @@ test "the search field stays where it is when nothing matches" {
     desk_frame(mut w, desk)
     assert before.h > 0.0 && w.rect_of(field) == .Some(before)
 }
+
+priv fn tell_desk(mut desk: Desk, move act: HomeAct) {
+    let cmds = ui.Cmds.new<DeskMsg>()
+    desk.on(.Home { act: move act }, mut cmds, { move msg => move msg })
+}
+
+priv fn act_of(id: u64, name: str) -> ui.Id { page_home().child("entry$id").child("foot").child("acts").child(name) }
+
+priv fn mend_of(id: u64) -> ui.Id { page_home().child("entry$id").child("mend") }
+
+test "a deleted dictation can be brought back, and nothing is erased meanwhile" {
+    let desk = filled_desk()
+    let w = desk_scene(desk)
+    press(mut w, mut desk, page_home().child("entry3"))
+    press(mut w, mut desk, act_of(3, "delete"))
+    assert w.rect_of(page_home().child("entry3").child("say")) is .None
+    assert desk.take_changes().is_empty()
+    press(mut w, mut desk, page_home().child("entry3").child("undo"))
+    assert w.rect_of(page_home().child("entry3").child("say")) is .Some(_)
+    let cmds = ui.Cmds.new<DeskMsg>()
+    desk.on(.Erase { id: 3, turn: 1 }, mut cmds, { move msg => move msg })
+    assert desk.take_changes().is_empty()
+}
+
+test "an old timer does not cut short a second chance to undo" {
+    let desk = filled_desk()
+    tell_desk(mut desk, .Delete { id: 3 })
+    tell_desk(mut desk, .Restore { id: 3 })
+    tell_desk(mut desk, .Delete { id: 3 })
+    let cmds = ui.Cmds.new<DeskMsg>()
+    desk.on(.Erase { id: 3, turn: 1 }, mut cmds, { move msg => move msg })
+    assert desk.take_changes().is_empty()
+    desk.on(.Erase { id: 3, turn: 2 }, mut cmds, { move msg => move msg })
+    assert desk.take_changes() == [Change.Erase { id: 3 }]
+    assert desk.take_changes().is_empty()
+    desk.drop(3)
+    assert desk.journal.days[0].entries.len() == 1
+}
+
+test "closing the window erases what was deleted" {
+    let desk = filled_desk()
+    tell_desk(mut desk, .Delete { id: 3 })
+    tell_desk(mut desk, .Delete { id: 1 })
+    desk.close()
+    desk.close()
+    assert desk.take_changes() == [Change.Erase { id: 3 }, .Erase { id: 1 }]
+}
+
+test "a dictation that could not be erased comes back" {
+    let desk = filled_desk()
+    tell_desk(mut desk, .Delete { id: 3 })
+    desk.close()
+    desk.not_erased(3)
+    assert !desk.journal.days[0].entries[0].binned && !desk.journal.trouble.is_empty()
+}
+
+test "command and Z brings back the last deleted dictation" {
+    let desk = filled_desk()
+    tell_desk(mut desk, .Delete { id: 3 })
+    tell_desk(mut desk, .Delete { id: 2 })
+    let w = desk_scene(desk)
+    w.input_with(mut desk, .Key { key: .Char { ch: 'z' }, mods: ui.Mods { cmd: true } }, show_desk, change_desk)
+    assert desk.journal.days[0].entries[0].binned && !desk.journal.days[0].entries[1].binned
+}
+
+test "a word is chosen, typed again and saved" {
+    let desk = filled_desk()
+    let w = desk_scene(desk)
+    press(mut w, mut desk, page_home().child("entry3"))
+    press(mut w, mut desk, act_of(3, "fix"))
+    assert w.rect_of(mend_of(3).child("right")) is .None
+    press(mut w, mut desk, mend_of(3).child("words").child("row0").child("word0"))
+    let field = mend_of(3).child("right").child("field")
+    assert w.rect_of(field) is .Some(_)
+    tell_desk(mut desk, .SaveFix)
+    assert desk.take_changes().is_empty()
+    tell_desk(mut desk, .Write { text: "Seconds" })
+    desk_frame(mut w, desk)
+    w.input_with(mut desk, .Focus { id: field }, show_desk, change_desk)
+    desk_frame(mut w, desk)
+    w.input_with(mut desk, .Key { key: .Enter, mods: ui.Mods {} }, show_desk, change_desk)
+    assert desk.take_changes() == [Change.Fix { id: 3, heard: "Second", written: "Seconds" }]
+    tell_desk(mut desk, .SaveFix)
+    assert desk.take_changes().is_empty()
+    desk.fixed(spoken_line(3, DAY, "Seconds words"), true)
+    desk_frame(mut w, desk)
+    assert w.rect_of(mend_of(3)) is .None && desk.journal.days[0].entries[0].text == "Seconds words"
+    assert desk.journal.trouble.is_empty()
+}
+
+test "a fix that could not be saved keeps what was typed" {
+    let desk = filled_desk()
+    tell_desk(mut desk, .Fix { id: 3 })
+    tell_desk(mut desk, .Pick { at: 0 })
+    tell_desk(mut desk, .Write { text: "Seconds" })
+    tell_desk(mut desk, .SaveFix)
+    desk.not_fixed()
+    assert !desk.journal.trouble.is_empty()
+    assert desk.journal.mend is .Some(mend) && mend.written == "Seconds"
+    let _ = desk.take_changes()
+    tell_desk(mut desk, .SaveFix)
+    assert desk.take_changes().len() == 1
+}
+
+test "Escape leaves the words as they were" {
+    let desk = filled_desk()
+    tell_desk(mut desk, .Fix { id: 3 })
+    let w = desk_scene(desk)
+    w.input_with(mut desk, .Key { key: .Escape, mods: ui.Mods {} }, show_desk, change_desk)
+    assert desk.journal.mend is .None && desk.take_changes().is_empty()
+}
+
+test "a long dictation is laid out in rows while a word is chosen" {
+    let desk = filled_desk()
+    let text = std.text.join(["word$i" for i in 0..60], " ")
+    desk.put(spoken_line(9, DAY, text))
+    tell_desk(mut desk, .Fix { id: 9 })
+    let w = desk_scene(desk)
+    assert w.rect_of(mend_of(9).child("words").child("row1")) is .Some(_)
+    for i in 0..60 {
+        let found = false
+        for row in 0..30 { if w.rect_of(mend_of(9).child("words").child("row$row").child("word$i")) is .Some(r) { found = r.x >= 160.0 && r.x + r.w <= 920.0 } }
+        assert found
+    }
+}
+
+test "words that never reached an app are one press away" {
+    let desk = filled_desk()
+    let w = desk_scene(desk)
+    let button = page_home().child("unsent").child("button")
+    assert w.rect_of(button) is .None
+    desk.put(rakta.core.DiaryLine.new(rakta.core.Entry { id: 4, at_ms: 4, text: "Lost words", app: rakta.core.App { id: "a", name: "Notes" }, fate: .NotInserted }, rakta.core.When { day: DAY, minute: 170 }))
+    desk_frame(mut w, desk)
+    press(mut w, mut desk, button)
+    assert w.rect_of(page_home().child("entry4")) is .Some(_) && w.rect_of(page_home().child("entry3")) is .None
+    press(mut w, mut desk, button)
+    assert w.rect_of(page_home().child("entry3")) is .Some(_)
+}
+
+test "words still on their way have no Fix or Delete" {
+    let desk = filled_desk()
+    let id: u64 = 1800000000000
+    desk.put(rakta.core.DiaryLine.new(rakta.core.Entry { id, at_ms: id, text: "Going", app: rakta.core.App { id: "a", name: "Notes" }, fate: .Waiting }, rakta.core.When { day: DAY, minute: 170 }))
+    desk.choose(id)
+    let w = desk_scene(desk)
+    assert w.rect_of(act_of(id, "copy")) is .Some(_)
+    assert w.rect_of(act_of(id, "fix")) is .None && w.rect_of(act_of(id, "delete")) is .None
+}
+
+test "choosing a word puts the cursor in the field" {
+    let desk = filled_desk()
+    tell_desk(mut desk, .Fix { id: 3 })
+    let w = desk_scene(desk)
+    press(mut w, mut desk, mend_of(3).child("words").child("row0").child("word0"))
+    desk_frame(mut w, desk)
+    w.input_with(mut desk, .Commit { text: "s" }, show_desk, change_desk)
+    assert desk.journal.mend is .Some(mend) && mend.written.contains("s") && mend.written != "Second"
+}
+
+test "Save cannot be pressed until something would change" {
+    let desk = filled_desk()
+    tell_desk(mut desk, .Fix { id: 3 })
+    tell_desk(mut desk, .Pick { at: 0 })
+    let save = mend_of(3).child("right").child("save")
+    let w = desk_scene(desk)
+    let before = w.rect_of(save) ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+    w.input_with(mut desk, .Activate { id: save }, show_desk, change_desk)
+    assert before.w > 0.0 && desk.take_changes().is_empty()
+    tell_desk(mut desk, .Write { text: "Third" })
+    desk_frame(mut w, desk)
+    assert w.rect_of(save) == .Some(before)
+    press(mut w, mut desk, save)
+    assert desk.take_changes().len() == 1
+}

@@ -114,3 +114,35 @@ test "the local time of a moment gives its day and minute" {
     let at = When.of(std.time.at_offset(std.time.Timestamp { ns: 1798646340000000000 }, 19800))
     assert at == When { day: 20817, minute: 1289 }
 }
+
+test "deleted words keep their place until they are gone, and can come back" {
+    let diary = filled([told(1, TODAY, 60, "one"), told(2, TODAY, 61, "two")])
+    diary.bin(2)
+    assert diary.days()[0].lines[0].binned && !diary.days()[0].lines[1].binned
+    assert diary.days()[0].note == "1 word"
+    diary.put(told(2, TODAY, 61, "two"))
+    assert diary.binned() == [2u64]
+    diary.unbin(2)
+    assert diary.binned().is_empty() && diary.days()[0].note == "2 words"
+}
+
+test "the words that never reached an app can be shown alone" {
+    let diary = filled([told(1, TODAY - 1, 60, "sent"), told(2, TODAY - 1, 61, "cut off", .Waiting), told(3, TODAY, 62, "stuck", .NotInserted)])
+    assert diary.unsent() == 2 && lines_shown(diary) == 3
+    diary.only_unsent(true)
+    assert lines_shown(diary) == 2 && diary.days()[0].lines[0].text == "stuck"
+    diary.bin(2)
+    diary.bin(3)
+    assert diary.unsent() == 0
+    diary.drop(2)
+    diary.drop(3)
+    assert lines_shown(diary) == 1
+}
+
+test "words still on their way cannot be changed yet" {
+    let diary = filled([told(NOW - 100, TODAY, 60, "on its way", .Waiting), told(1, TODAY, 59, "there")])
+    let lines = diary.days()[0].lines.clone()
+    assert !lines[0].settled && lines[1].settled
+    let _ = diary.look(TODAY, NOW + 10000)
+    assert diary.days()[0].lines[0].settled
+}

@@ -1,0 +1,59 @@
+namespace rakta.core
+
+test "choosing a word offers it without its punctuation, ready to retype" {
+    let mend = Mend.new(7, "Any \"blocars?\"  Then ship.")
+    assert mend.words == ["Any", "\"blocars?\"", "Then", "ship."]
+    assert !mend.ready() && mend.written == ""
+    mend.pick(1)
+    assert mend.picked(1) && !mend.picked(0)
+    assert mend.heard() == "blocars" && mend.written == "blocars"
+    assert !mend.ready()
+    mend.write("blockers")
+    assert mend.ready()
+    mend.write("  ")
+    assert !mend.ready()
+}
+
+test "words next to each other can be fixed as one" {
+    let mend = Mend.new(7, "we use cooper netties, daily")
+    mend.pick(3)
+    mend.pick(2)
+    assert mend.heard() == "cooper netties" && mend.written == "cooper netties"
+    mend.pick(4)
+    assert mend.heard() == "cooper netties, daily"
+    mend.pick(0)
+    assert mend.heard() == "we"
+    mend.pick(0)
+    assert mend.heard() == "" && !mend.ready()
+}
+
+test "what was typed is kept when more words are chosen" {
+    let mend = Mend.new(7, "we use cooper netties daily")
+    mend.pick(2)
+    mend.write("Kubernetes")
+    mend.pick(3)
+    assert mend.heard() == "cooper netties" && mend.written == "Kubernetes" && mend.ready()
+}
+
+test "Indian scripts keep their letters and lose the full stop" {
+    let mend = Mend.new(7, "मैं आता हूँ।")
+    mend.pick(2)
+    assert mend.heard() == "हूँ"
+}
+
+test "words are laid in rows that fit" {
+    assert rows_of([], 100.0).is_empty()
+    assert rows_of([40.0, 60.0, 1.0, 300.0, 20.0], 100.0) == [(0u64, 2u64), (2, 3), (3, 4), (4, 5)]
+}
+
+test "a change that would leave the words the same cannot be saved" {
+    let mend = Mend.new(7, "Second thoughts, then lunch")
+    mend.pick(0)
+    mend.write("second")
+    assert !mend.ready()
+    mend.write("Third")
+    assert mend.ready()
+    mend.pick(1)
+    mend.pick(2)
+    assert mend.heard() == "Second thoughts, then" && mend.ready()
+}

@@ -37,7 +37,7 @@ priv fn hear_choice(mut s: State, root: str) needs { rakta.menu.MenuLib, std.sys
     if !(s.now is .Ready) { tell(mut s, "${wanted.pack.name()} starts after the next dictation", false, .None)? }
 }
 
-priv fn choose_again(mut r: ui.app.Runner<Win, Msg>, mut s: State, asks: std.sync.Channel<()>, answers: std.sync.Channel<Shelved>, root: str, reason: str, in_app: bool) -> bool needs { rakta.menu.MenuLib, rakta.screen.ScreenLib, std.sys.Clock, std.sys.Fs, std.sys.Stdio, ui.WindowHost } fails { std.sys.IoError } {
+priv fn choose_again(mut r: ui.app.Runner<Win, Msg>, mut s: State, asks: std.sync.Channel<Errand>, answers: std.sync.Channel<Shelved>, root: str, reason: str, in_app: bool) -> bool needs { rakta.menu.MenuLib, rakta.screen.ScreenLib, std.sys.Clock, std.sys.Fs, std.sys.Stdio, ui.WindowHost } fails { std.sys.IoError } {
     let pack = s.settings.pack
     let fix = if in_app { "run scripts/build-app.sh and update Rakta" } else { "run scripts/get-models.sh ${pack.file()} and start Rakta again" }
     s.waiting = true
