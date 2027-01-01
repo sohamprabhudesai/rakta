@@ -45,22 +45,30 @@ To be proved by the trial below.
 
 ## Speed changes what is heard
 
-TinyASR runs a live stage and a fuller pass over the audio. In the pinned commit it turns the live stage off for the rest of the session if a fuller pass takes more than 45% of real time, or if the live stage alone takes more than 55%. Words can then be lost: #103 found "Ask what you can do for your country." written without "Ask".
+TinyASR times its own work and spaces its passes over the audio by how long they take. So the same words can come out differently from one run to the next. #103 found "Ask what you can do for your country." written without "Ask".
 
-The phone is close enough to that limit to matter. On the Galaxy S24 the 11 second clip took 3.0 to 4.3 seconds, 27 to 39% of its length. That is the total for everything, with audio pushed as fast as it was accepted, so it does not say how long each pass takes in real use. A slower or hot phone may cross the limit.
+It also turns its live stage off if one pass takes more than 45% of the length of its audio, or if the live stage takes more than 55% of real time.
 
-So every measurement from now on:
+Measured on the Galaxy S24 on 1 January 2027 with the 11 second clip, played at real speaking speed from a test program:
 
-- feeds audio at real speaking speed
-- records how long each pass takes as a share of its audio, and whether the live stage was turned off
-- is repeated on a warm phone, with battery saver on, and with another app in front
-- compares TinyASR's normal and `low_cpu` modes, for words as well as time
+| | Slowest pass, share of its audio | Words ready after the last audio | "Ask" missing |
+| --- | --- | --- | --- |
+| Fastest core, normal mode, 16 runs in a row | 3.8% | 100 to 402 ms | 1 of 16 |
+| Fastest core, `low_cpu` mode | 3.7% | 202 to 281 ms | 1 of 4 |
+| Middle core, normal and `low_cpu` | 5.4% | 291 and 376 ms | 0 of 1 and 1 of 1 |
+| Slowest core, normal and `low_cpu` | 14.0% | 2.6 and 1.9 s | 0 of 1 and 0 of 1 |
 
-If a phone cannot keep up, we pick a mode or model that it can run before building more on top.
+- The live stage was never turned off. This phone is far from the 45% limit.
+- "Ask" still went missing in 3 of 24 runs, so a fast phone does not prevent it. The cause is not proved. The spacing of the passes is the likely one, because it is what changes between runs.
+- `low_cpu` mode uses less power but may lose the word more often. The sample is small, so Rakta stays with normal mode.
+- A phone whose best core is like the S24's slowest would finish about two seconds late.
+- The phone stayed between 37 and 38 °C, so a hot phone is not measured. Nor are battery saver, a microphone, or another app in front.
+
+Next: give TinyASR a steady clock through its own API, so that the spacing no longer depends on the phone, and see whether the word still goes missing. That would change the Mac too, so it is a task of its own.
 
 ## Order of work
 
-1. **Trial on the owner's phone.** A plain bubble that measures sound without keeping it and inserts a fixed phrase. Separately, the clip from #8 is played to TinyASR at real speaking speed.
+1. **Trial on the owner's phone.** A plain bubble that measures sound without keeping it and inserts a fixed phrase. Separately, the clip from #8 was played to TinyASR at real speaking speed; see above.
    - Does the bubble appear beside Gboard, with Gboard still open?
    - Does the microphone start while another app is in front?
    - Do words land at the cursor in WhatsApp, Gmail and Chrome, and does Undo work?
@@ -68,7 +76,6 @@ If a phone cannot keep up, we pick a mode or model that it can run before buildi
    - Can it do this without reading the whole screen?
    - Can `BloodView` draw it over other apps, or does this part need Kotlin?
    - Do Google Pay and a bank app still work with it turned on? The owner checks this.
-   - Does TinyASR keep its live stage on?
    - **Stop if** the microphone fails, or inserting fails in two of the three apps. Then the keyboard comes first after all.
 2. **Speech in the bubble.** Microphone, model downloads, storage and live words, with the shared core. Done when real speech reaches all three apps and a refused insert is still in Home.
 3. **The full bubble.** The line, hands free, cancel, Undo, moving, hiding and apps to leave out. Done when every moment in the design works on the phone, with TalkBack and Reduce Motion.
