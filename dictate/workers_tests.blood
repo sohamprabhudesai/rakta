@@ -85,6 +85,10 @@ priv fn dictate(seen: Seen, settings: rakta.core.Settings, samples: [f32], root:
                 if !changing.is_empty() { guesses += 1 }
                 ""
             }
+            .Kept { entry } => {
+                assert entry.id > 0
+                ""
+            }
             _ => "other "
         })
     }
@@ -154,7 +158,7 @@ priv fn write_with(seen: Seen, writer: rakta.core.Writer, text: str, root: str) 
     provide { Fake(seen) } {
         let keeper = Keeper.new(root)
         keep_spelled(mut keeper, writer, 1, text, std.perf.now_ns())
-        keeper.save(1, events)
+        keeper.save(1, events, news)
         keeper.insert(1, events, news)
         keeper.close(news)
     }

@@ -21,3 +21,10 @@ pub fn menu_icon(program: str) -> str {
         .None => "design/logo/menubar-ra.svg"
     }
 }
+
+pub fn font_folder(program: str) -> str {
+    match resources_of(program) {
+        .Some(resources) => "$resources/fonts"
+        .None => "kit/fonts"
+    }
+}

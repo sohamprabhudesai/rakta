@@ -1,0 +1,97 @@
+namespace rakta.kit
+
+priv const COPIED_MS: i64 = 1500
+
+pub enum DeskMsg { Go { page: Page }, Home { act: HomeAct }, Uncopy { id: u64 }, Opened, Closed }
+
+pub struct Desk {
+    pub shown: bool
+    pub page: Page
+    pub opening: rakta.core.Opening
+    pub journal: Journal
+    priv diary: rakta.core.Diary
+    priv copy: Option<str>
+}
+
+pub fn Desk.new() -> Desk {
+    Desk { shown: false, page: .Home, opening: rakta.core.Opening.new(), journal: Journal {}, diary: rakta.core.Diary.new(), copy: .None }
+}
+
+pub fn Desk.open(mut desk: Desk, calm: bool) {
+    desk.shown = true
+    desk.opening.opened(calm)
+}
+
+pub fn Desk.close(mut desk: Desk) { desk.shown = false }
+
+pub fn Desk.look(mut desk: Desk, today: i64, now_ms: u64) -> bool {
+    let changed = desk.diary.look(today, now_ms)
+    if changed { desk.refresh() }
+    changed
+}
+
+pub fn Desk.fill(mut desk: Desk, lines: [rakta.core.DiaryLine]) {
+    desk.diary.fill(lines)
+    desk.refresh()
+}
+
+pub fn Desk.put(mut desk: Desk, move line: rakta.core.DiaryLine) {
+    desk.diary.put(move line)
+    desk.refresh()
+}
+
+pub fn Desk.drop(mut desk: Desk, id: u64) {
+    desk.diary.drop(id)
+    desk.refresh()
+}
+
+pub fn Desk.warn(mut desk: Desk, text: str) { desk.journal.trouble = text.clone() }
+
+pub fn Desk.choose(mut desk: Desk, id: u64) { desk.journal.chosen = .Some(id) }
+
+pub fn Desk.take_copy(mut desk: Desk) -> Option<str> { std.mem.replace(mut desk.copy, .None) }
+
+pub fn Desk.on<Msg>(mut desk: Desk, move msg: DeskMsg, mut cmds: ui.Cmds<Msg>, wrap: fn(move DeskMsg) -> Msg) {
+    match move msg {
+        .Go { page } => desk.page = page
+        .Opened => cmds.focus(ui.key("all").child(OPENING_KEYS))
+        .Closed => desk.close()
+        .Uncopy { id } => if desk.journal.copied == .Some(id) { desk.journal.copied = .None }
+        .Home { act } => match move act {
+            .Search { text } => {
+                desk.diary.look_for(move text)
+                desk.refresh()
+            }
+            .Choose { id } => desk.choose(id)
+            .Copy { id } => {
+                desk.copy = desk.diary.text_of(id)
+                desk.journal.copied = .Some(id)
+                cmds.after(std.time.millis(COPIED_MS), wrap(.Uncopy { id }))
+            }
+            .More => {
+                desk.diary.show_more()
+                desk.refresh()
+            }
+            .Fix { .. } | .Delete { .. } => {}
+        }
+    }
+}
+
+pub fn Desk.draw<Msg: std.Storable>(desk: Desk, mut v: ui.View<Msg>, lead: f32, wrap: fn(move DeskMsg) -> Msg, other: |mut ui.View<Msg>, Page| -> ()) {
+    v.stack("all", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+        draw_window(mut v, desk.page, lead, { page => wrap(.Go { page }) }) { mut v =>
+            if desk.page == .Home { draw_home(mut v, desk.journal, { move act => wrap(.Home { act: move act }) }) } else { other(mut v, desk.page) }
+        }
+        draw_opening(mut v, desk.opening)
+    }
+}
+
+priv fn Desk.refresh(mut desk: Desk) {
+    desk.journal.search = desk.diary.search.clone()
+    desk.journal.ready = desk.diary.ready
+    desk.journal.more = desk.diary.more()
+    desk.journal.days = [
+        JournalDay { title: day.title.clone(), note: day.note.clone(), entries: [JournalEntry.new(line.id, line.place, line.text) for line in day.lines] }
+        for day in desk.diary.days()
+    ]
+}

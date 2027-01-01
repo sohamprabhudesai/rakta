@@ -39,6 +39,7 @@ rakta/
 | Rules | Runs the dictation states and tells the others what to do |
 | Ear | Starts and reads the microphone, measures the level, finds the text cursor |
 | Scribe | Runs TinyASR, saves the text, inserts it and records what happened |
+| Reader | Reads the history from disk the first time the window opens |
 
 They talk through channels. While you speak, Scribe sends Main the words that settled and the ones that may still change, numbered by dictation so late words never show in the next one. Words are never printed or logged. The text is saved and goes in as soon as it is ready, without waiting for a frame: Rules is a thread of its own for this reason. Scribe keeps the audio until it has the words, so if TinyASR fails during a recording, the whole recording is recognised once more. Task 1.2 moves TinyASR to its own process.
 
@@ -54,6 +55,8 @@ Ear builds the microphone engine before it is needed, because building it takes 
 - **One copy.** Rakta holds a lock on `running.lock` in its folder while it runs. A second copy says so and closes.
 - **Problems** show in the menu bar: a `!` beside the icon, the reason at the top of the menu, and a shortcut to System Settings when a permission is missing. If Rakta cannot start, an alert says why.
 - **Speech pack and letters** are chosen in the menu. A change is saved at once. The threads stop and start again with it as soon as no dictation is in progress, so nothing said is lost. If the pack is missing, Rakta stays open so another can be chosen.
+- **The window** opens from the menu or when the app is opened again (`app/window.blood`). `core/diary.blood` holds what Home shows. Scribe sends Main each entry as it is saved and again when its fate is known, so Home never reads the disk twice. Home shows 40 entries at a time and offers more. `tools/history-speed` measures reading and searching 10,000 made-up entries.
+- **Dictating into Rakta itself** uses paste. macOS answers questions about an app's own window on the thread that asks, and only Main may touch the window, so Scribe and Ear do not ask.
 - **Open at Login** is off until it is chosen in the menu. macOS keeps the setting.
 
 ## Dictation states

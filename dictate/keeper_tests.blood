@@ -66,27 +66,37 @@ priv fn answers(events: std.sync.Channel<Heard>) -> str {
     out
 }
 
+priv fn diary(news: std.sync.Channel<News>) -> str {
+    let out = ""
+    while news.try_recv() is .Ok(item) {
+        match item {
+            .Kept { entry } => out.push("${entry.text} ${std.text.show(entry.fate)} ")
+            .Forgot { .. } => out.push("forgotten ")
+            _ => {}
+        }
+    }
+    out
+}
+
 priv fn shown(events: [rakta.core.DictationEvent]) -> str {
     let out = ""
     for event in events { out.push("${std.text.show(event)} ") }
     out
 }
 
-priv fn save(mut keeper: Keeper, pasted: Pasted, place: Place, root: str, events: std.sync.Channel<Heard>) needs { std.sys.Fs, std.sys.Clock } {
-    provide { Screen(pasted, place, root) } { keeper.save(1, events) }
+priv fn save(mut keeper: Keeper, pasted: Pasted, place: Place, root: str, events: std.sync.Channel<Heard>, news: std.sync.Channel<News>) needs { std.sys.Fs, std.sys.Clock } {
+    provide { Screen(pasted, place, root) } { keeper.save(1, events, news) }
 }
 
-priv fn save_again(mut keeper: Keeper, pasted: Pasted, root: str, events: std.sync.Channel<Heard>) needs { std.sys.Fs, std.sys.Clock } {
-    provide { Screen(pasted, .Editor, root) } { keeper.save_again(events) }
+priv fn save_again(mut keeper: Keeper, pasted: Pasted, root: str, events: std.sync.Channel<Heard>, news: std.sync.Channel<News>) needs { std.sys.Fs, std.sys.Clock } {
+    provide { Screen(pasted, .Editor, root) } { keeper.save_again(events, news) }
 }
 
-priv fn insert(mut keeper: Keeper, pasted: Pasted, place: Place, root: str, events: std.sync.Channel<Heard>) needs { std.sys.Fs } {
-    let news: std.sync.Channel<News> = std.sync.Channel.unbounded()
+priv fn insert(mut keeper: Keeper, pasted: Pasted, place: Place, root: str, events: std.sync.Channel<Heard>, news: std.sync.Channel<News>) needs { std.sys.Fs } {
     provide { Screen(pasted, place, root) } {
         keeper.insert(1, events, news)
         keeper.finish(news)
     }
-    news.release()
 }
 
 priv fn discard(mut keeper: Keeper, pasted: Pasted, place: Place, root: str) needs { std.sys.Fs } {
@@ -101,22 +111,24 @@ priv fn undo(mut keeper: Keeper, pasted: Pasted, root: str) -> bool needs { std.
     removed
 }
 
-priv struct Kept { answers: str, before_discard: str, after_discard: str, pastes: i64, saved_first: bool }
+priv struct Kept { answers: str, diary: str, before_discard: str, after_discard: str, pastes: i64, saved_first: bool }
 
 priv fn keep(place: Place) -> Kept needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { std.sys.IoError } {
     let tmp = std.r#test.TempDir.with_prefix("rakta-keeper")?
     defer tmp.close() ?? ()
     let root = tmp.join("Rakta")?
     let events: std.sync.Channel<Heard> = std.sync.Channel.unbounded()
+    let news: std.sync.Channel<News> = std.sync.Channel.unbounded()
     let pasted = Pasted.new()
     let keeper = Keeper.new(root)
     keeper.hear(1, "hello there", 0, 0)
-    save(mut keeper, pasted, place, root, events)
-    insert(mut keeper, pasted, place, root, events)
+    save(mut keeper, pasted, place, root, events, news)
+    insert(mut keeper, pasted, place, root, events, news)
     let before_discard = fates(root)
     discard(mut keeper, pasted, place, root)
-    let kept = Kept { answers: answers(events), before_discard, after_discard: fates(root), pastes: pasted.count.load(.SeqCst), saved_first: pasted.saved_first.load(.SeqCst) }
+    let kept = Kept { answers: answers(events), diary: diary(news), before_discard, after_discard: fates(root), pastes: pasted.count.load(.SeqCst), saved_first: pasted.saved_first.load(.SeqCst) }
     events.release()
+    news.release()
     kept
 }
 
@@ -127,6 +139,7 @@ test "words are on disk before they are inserted, and what happened is recorded"
         assert kept.pastes == 1
         assert kept.answers == shown([.Saved { id: 1 }, .Inserted { id: 1 }])
         assert kept.before_discard == "hello there unconfirmed "
+        assert kept.diary == "hello there Fate.Waiting hello there Fate.Unconfirmed "
         assert kept.after_discard == kept.before_discard
     }
 }
@@ -136,6 +149,7 @@ test "clearing a problem keeps the words that never arrived" {
         let kept = keep(.Nowhere)?
         assert kept.answers == shown([.Saved { id: 1 }, .Refused { id: 1 }])
         assert kept.before_discard == "hello there not inserted "
+        assert kept.diary == "hello there Fate.Waiting hello there Fate.NotInserted "
         assert kept.after_discard == kept.before_discard
     }
 }
@@ -146,12 +160,14 @@ test "Undo takes the words out of the app and leaves them in history" {
         defer tmp.close() ?? ()
         let root = tmp.join("Rakta")?
         let events: std.sync.Channel<Heard> = std.sync.Channel.unbounded()
+        let news: std.sync.Channel<News> = std.sync.Channel.unbounded()
         let pasted = Pasted.new()
         let keeper = Keeper.new(root)
         keeper.hear(1, "hello there", 0, 0)
-        save(mut keeper, pasted, .Note, root, events)
-        insert(mut keeper, pasted, .Note, root, events)
+        save(mut keeper, pasted, .Note, root, events, news)
+        insert(mut keeper, pasted, .Note, root, events, news)
         events.release()
+        news.release()
         assert pasted.written.load(.SeqCst)
         assert undo(mut keeper, pasted, root)
         assert !pasted.written.load(.SeqCst)
@@ -168,6 +184,7 @@ test "nothing is saved or inserted while a password field has focus" {
         assert kept.pastes == 0
         assert kept.answers == shown([.Saved { id: 1 }, .Refused { id: 1 }])
         assert kept.before_discard == ""
+        assert kept.diary == ""
     }
 }
 
@@ -177,14 +194,35 @@ test "words left unsaved by a password field do not go into another field" {
         defer tmp.close() ?? ()
         let root = tmp.path().clone()
         let events: std.sync.Channel<Heard> = std.sync.Channel.unbounded()
+        let news: std.sync.Channel<News> = std.sync.Channel.unbounded()
         let pasted = Pasted.new()
         let keeper = Keeper.new(root)
         keeper.hear(1, "secret", 0, 0)
-        save(mut keeper, pasted, .Password, root, events)
-        insert(mut keeper, pasted, .Editor, root, events)
+        save(mut keeper, pasted, .Password, root, events, news)
+        insert(mut keeper, pasted, .Editor, root, events, news)
         assert pasted.count.load(.SeqCst) == 0
         assert answers(events) == shown([.Saved { id: 1 }, .Refused { id: 1 }])
         events.release()
+        news.release()
+    }
+}
+
+test "saved words refused by a password field leave history and the window" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("rakta-keeper")?
+        defer tmp.close() ?? ()
+        let root = tmp.join("Rakta")?
+        let events: std.sync.Channel<Heard> = std.sync.Channel.unbounded()
+        let news: std.sync.Channel<News> = std.sync.Channel.unbounded()
+        let pasted = Pasted.new()
+        let keeper = Keeper.new(root)
+        keeper.hear(1, "secret", 0, 0)
+        save(mut keeper, pasted, .Editor, root, events, news)
+        insert(mut keeper, pasted, .Password, root, events, news)
+        assert diary(news) == "secret Fate.Waiting forgotten "
+        assert fates(root) == ""
+        events.release()
+        news.release()
     }
 }
 
@@ -195,17 +233,20 @@ test "words that could not be saved are held and saved later" {
         let root = tmp.join("Rakta")?
         std.sys.Fs.write(root, std.bytes.of_str("in the way"))?
         let events: std.sync.Channel<Heard> = std.sync.Channel.unbounded()
+        let news: std.sync.Channel<News> = std.sync.Channel.unbounded()
         let pasted = Pasted.new()
         let keeper = Keeper.new(root)
         keeper.hear(1, "hello there", 0, 0)
-        save(mut keeper, pasted, .Editor, root, events)
-        save_again(mut keeper, pasted, root, events)
+        save(mut keeper, pasted, .Editor, root, events, news)
+        save_again(mut keeper, pasted, root, events, news)
         assert answers(events) == shown([.SaveFailed { id: 1 }])
         std.sys.Fs.remove(root) ?? ()
-        save_again(mut keeper, pasted, root, events)
-        save_again(mut keeper, pasted, root, events)
+        save_again(mut keeper, pasted, root, events, news)
+        save_again(mut keeper, pasted, root, events, news)
         assert answers(events) == shown([.Saved { id: 1 }])
         assert fates(root) == "hello there waiting "
+        assert diary(news) == "hello there Fate.Waiting "
         events.release()
+        news.release()
     }
 }

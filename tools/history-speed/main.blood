@@ -1,0 +1,52 @@
+namespace rakta.speed
+
+priv const ENTRIES: u64 = 10000
+priv const ROUNDS: u64 = 50
+
+pub fn main() -> u8 { provide { std.sys.Host } { start() catch { std.sys.IoError { .. } => 1 } } }
+
+priv fn start() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let args = std.os.args()
+    if args.is_empty() {
+        std.sys.Stdio.write_out("Usage: history-speed EMPTY-FOLDER\n")?
+        return 1
+    }
+    let store = rakta.store.Store.open(args[0])?
+    if !store.load()?.entries.is_empty() {
+        std.sys.Stdio.write_out("That folder already has a history. Choose an empty one.\n")?
+        return 1
+    }
+    for i in 0..ENTRIES { let _ = store.save(made_up(i), rakta.core.App { id: "sample", name: "Notes" }, 1700000000000 + i * 600000)? }
+    let began = std.perf.now_ns()
+    let found = store.load()?
+    let lines = [rakta.core.DiaryLine.new(entry, rakta.core.When.of(std.time.local(std.time.Timestamp { ns: (entry.at_ms * 1000000).to_i64() })?)) for entry in found.entries]
+    say("Reading ${lines.len()} entries", began)?
+    let diary = rakta.core.Diary.new()
+    let _ = diary.look(20818, 1800000000000)
+    began = std.perf.now_ns()
+    diary.fill(lines)
+    say("Filling the page", began)?
+    for words in ["prototype", "headline before monday", "number 1", "कल मीटिंग", "nobody said this"] {
+        let worst: u64 = 0
+        for _i in 0..ROUNDS {
+            let from = std.perf.now_ns()
+            diary.look_for(words.clone())
+            let _ = diary.days()
+            let _ = diary.more()
+            worst = std.num.max(worst, std.perf.now_ns() - from)
+        }
+        std.sys.Stdio.write_out("Searching for \"$words\": at most ${worst / 1000} us of $ROUNDS tries\n")?
+    }
+    0
+}
+
+priv fn say(what: str, began: u64) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out("$what: ${(std.perf.now_ns() - began) / 1000} us\n")?
+}
+
+priv fn made_up(i: u64) -> str {
+    let words = ["the", "launch", "page", "needs", "a", "shorter", "headline", "before", "Monday", "and", "Priya", "wants", "one", "more", "day", "with", "prototype", "कल", "मीटिंग", "है"]
+    let out = "Number $i"
+    for k in 0..10 + i % 30 { out.push(" ${words[(i * 7 + k * k + k * (i % 13)) % 20]}") }
+    out
+}

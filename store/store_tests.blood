@@ -233,3 +233,16 @@ test "a second copy cannot take the lock while the first holds it" {
         assert std.sys.Fs.with_lock(path, .ExclusiveNonBlocking, || true)?
     }
 }
+
+test "reading history leaves a save that is still being written alone" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("rakta-store")?
+        defer tmp.close() ?? ()
+        assert Store.at(tmp.path()).load()?.entries.is_empty()
+        let store = Store.open(tmp.path())?
+        let saved = store.save("hello there", notes(), 1000)?
+        put(unfinished_path(store, 2000), rakta.core.Entry { id: 2000, ..saved.clone() }.encode())?
+        assert Store.at(tmp.path()).load()?.entries == [saved]
+        assert std.sys.Fs.exists(unfinished_path(store, 2000))?
+    }
+}
