@@ -35,11 +35,11 @@ rakta/
 | Thread | Work |
 | --- | --- |
 | Main | The window and the line. It never holds up the others |
-| Keys | Waits for Fn events |
+| Keys | Waits for the trigger key, Fn or Right Option |
 | Rules | Runs the dictation states and tells the others what to do |
 | Ear | Starts and reads the microphone, measures the level, finds the text cursor |
 | Scribe | Runs TinyASR, saves the text, inserts it and records what happened |
-| Reader | Reads the history from disk the first time the window opens |
+| Reader | Reads the history from disk the first time the window opens, and saves settings and changes made in the window |
 
 They talk through channels. While you speak, Scribe sends Main the words that settled and the ones that may still change, numbered by dictation so late words never show in the next one. Words are never printed or logged. The text is saved and goes in as soon as it is ready, without waiting for a frame: Rules is a thread of its own for this reason. Scribe keeps the audio until it has the words, so if TinyASR fails during a recording, the whole recording is recognised once more. Task 1.2 moves TinyASR to its own process.
 
@@ -55,12 +55,14 @@ Ear builds the microphone engine before it is needed, because building it takes 
 - **One copy.** Rakta holds a lock on `running.lock` in its folder while it runs. A second copy says so and closes.
 - **The icon's place.** macOS hides the leftmost menu bar icons when they do not fit beside the notch, and a new app starts leftmost. Rakta asks for a place near the right the first time it runs. After that macOS keeps the place, including one chosen by dragging with ⌘.
 - **Problems** show in the menu bar: a `!` beside the icon, the reason at the top of the menu, and a shortcut to System Settings when a permission is missing. If Rakta cannot start, an alert says why.
-- **Speech pack and letters** are chosen in the menu. A change is saved at once. The threads stop and start again with it as soon as no dictation is in progress, so nothing said is lost. If the pack is missing, Rakta stays open so another can be chosen.
+- **Settings** are on the Settings page. The speech pack, the letters, opening at login and the line's place are in the menu as well. Both send the same choices to Main (`core/choices.blood`), which holds the only copy of the settings, so the menu and the page always agree. Nothing exists only in the menu, because its icon can be hidden behind the notch.
+- **The speech pack and letters** take effect when the threads stop and start again, as soon as no dictation is in progress, so nothing said is lost. Every other setting takes effect without that. If the pack is missing, Rakta stays open so another can be chosen.
 - **The window** opens from the menu or when the app is opened again (`app/window.blood`). `core/diary.blood` holds what Home shows. Scribe sends Main each entry as it is saved and again when its fate is known, so Home never reads the disk twice. Home shows 40 entries at a time and offers more. `tools/history-speed` measures reading and searching 10,000 made-up entries.
 - **Changes made in the window** go to the thread that reads history (`mind_shelf`), one at a time, so the disk never holds up Main. A deleted entry stays in memory and on disk for six seconds so it can be brought back. It is erased then, or when the window closes or Rakta quits. If Rakta is stopped by force first, the entry is still there next time. Fix and Delete are not offered while an entry is still on its way to an app, because Scribe is about to write it again.
 - **Dictating into Rakta itself** uses paste. macOS answers questions about an app's own window on the thread that asks, and only Main may touch the window, so Scribe and Ear do not ask.
 - **The line's place** is changed by dragging it, or from the menu. A small window over the resting line takes the mouse and stays still during a drag. The window that draws the line ignores the mouse. `core/place.blood` holds the placement rules.
-- **Open at Login** is off until it is chosen in the menu. macOS keeps the setting.
+- **Open at login** is off until it is chosen. macOS keeps the setting (`SMAppService`), so Rakta shows the system's answer and not one of its own. A build run from the repository is not an app, so neither the menu nor the page offers it there. [MAC-APP.md](MAC-APP.md) says what an update does to it.
+- **Keyboard focus** scrolls the page (`kit/reach.blood`). The `ui` package only tabs to controls that are on screen, so the page moves until the next one is.
 
 ## Dictation states
 
@@ -172,11 +174,16 @@ In `~/Library/Application Support/Rakta/`: `settings.json`, `words.json` (dictio
 
 ### Settings
 
-`core/settings.blood` decides the format and lists the speech packs; `store/settings.blood` reads and writes the file. The Models and Settings screens should use the same functions.
+`core/settings.blood` decides the format and lists the speech packs; `store/settings.blood` reads and writes the file. `core/choices.blood` applies a choice. Main changes its copy at once and the Reader thread saves it. If the save fails, the page says so and the choice lasts until Rakta quits.
 
-- **Speech pack:** chosen in the menu bar menu. From a terminal, `scripts/run-mac.sh hindi` or `scripts/run-mac.sh english` starts Rakta with that pack and remembers it. English is used before any choice. The Hindi pack is downloaded the first time it is chosen.
-- **Letters for Hindi:** chosen in the same menu, or with `scripts/run-mac.sh devanagari` or `scripts/run-mac.sh latin`, alone or after the pack. English letters (`latin`) are the default. This changes nothing with the English pack.
+- **Trigger key:** saved as `trigger`, `fn` or `right_option`. The same rules hold for both: another key pressed while it is down cancels the dictation, so shortcuts and special characters still work. With Right Option, another modifier or a mouse click cancels too, because Option changes what a click does.
+- **Live words:** saved as `live_words`, on by default. When off, the box below the line only opens to say how to stop a hands-free dictation.
+- **Sound:** saved as `sound`, off by default. `core/chime.blood` decides when: the start sound waits 150 ms, so a shortcut with the trigger key stays silent. The sounds are the system's own Tink and Pop.
+- **History:** saved as `history`, on by default. See [History](#history).
+- **Speech pack:** saved as `pack`. From a terminal, `scripts/run-mac.sh hindi` or `scripts/run-mac.sh english` starts Rakta with that pack and remembers it. English is used before any choice. The Hindi pack is downloaded the first time it is chosen.
+- **Letters for Hindi:** can also be chosen with `scripts/run-mac.sh devanagari` or `scripts/run-mac.sh latin`, alone or after the pack. English letters (`latin`) are the default. This changes nothing with the English pack.
 - **The line's place:** saved as `line`, with `x` and `y` as shares of the screen's width and height, so it suits displays of any size. It is left out while the line is in its usual place.
+- **Missing choices** count as the default, so an older file still opens. An older Rakta opens a newer file of the same version too, but leaves out the choices it does not know when it saves.
 - **Unreadable files:** Rakta says so and uses the defaults. A damaged file is replaced at the next choice. A file from a newer version is never overwritten.
 
 ### History
@@ -188,7 +195,8 @@ In `~/Library/Application Support/Rakta/`: `settings.json`, `words.json` (dictio
 - **Starting up:** a save that was cut off just before its rename is finished. Half a file is dropped.
 - **Unreadable files:** damaged files and files from a newer version are counted and left alone. Only deleting them or clearing history removes them.
 - **Password fields:** nothing is saved while a password field has focus. If a password field refuses the words, their entry is deleted.
-- **History off:** an entry is deleted once its words are inserted. Words that never arrived stay until they are dealt with.
+- **History off:** an entry is deleted once its words are inserted. Words that never arrived stay until they are dealt with. The transcript is still saved before insertion. Turning history off deletes nothing that is already there.
+- **Delete history** asks first and cannot be undone. It removes every entry except one that is still on its way to an app, and leaves corrected words alone.
 - **Access:** folders are created `0700` and files `0600`.
 
 ### Corrected words

@@ -38,6 +38,8 @@ pub struct Motion {
     pub words_alpha: f32
     pub words_end: f32
     pub locked: bool
+    pub trigger: Trigger
+    priv wordless: bool
     priv line: Line
     priv since: f32
     priv aimed: bool
@@ -51,12 +53,19 @@ pub struct Motion {
 }
 
 pub fn Motion.new(seed: u32) -> Motion {
-    Motion { stage: .Rest, spots: [], discs: [], skin: 0.0, alpha: 1.0, panel: NOWHERE, panel_alpha: 0.0, words: Place { x: 0.0, y: 0.0 }, words_alpha: 0.0, words_end: 0.0, locked: false, line: Line.new(seed), since: 0.0, aimed: false, unrolled: 0.0, calm: false, over: false, grabbed: .None, dragged: false, placing: false, placed: false }
+    Motion { stage: .Rest, spots: [], discs: [], skin: 0.0, alpha: 1.0, panel: NOWHERE, panel_alpha: 0.0, words: Place { x: 0.0, y: 0.0 }, words_alpha: 0.0, words_end: 0.0, locked: false, trigger: .Fn, wordless: false, line: Line.new(seed), since: 0.0, aimed: false, unrolled: 0.0, calm: false, over: false, grabbed: .None, dragged: false, placing: false, placed: false }
 }
 
 pub fn Motion.home(motion: Motion) -> Option<Home> { motion.line.home }
 
 pub fn Motion.put(mut motion: Motion, home: Option<Home>) { motion.line.put(home) }
+
+pub fn Motion.suit(mut motion: Motion, settings: Settings) {
+    motion.trigger = settings.trigger
+    motion.wordless = !settings.live_words
+}
+
+pub fn Motion.being_placed(motion: Motion) -> bool { motion.placing }
 
 pub fn Motion.follow(mut motion: Motion, hold: Hold, room: Place) {
     match hold {
@@ -179,7 +188,9 @@ pub fn Motion.within(motion: Motion, x: f32, y: f32, width: f32) -> f32 {
 pub fn words_width(room: Place) -> f32 { open_length(room.x) - WORDS_INSET * 2.0 }
 
 priv fn Motion.show_words(mut motion: Motion, seconds: f32, room: Place) {
-    if motion.aimed && motion.stage == .Listening {
+    if motion.stage == .Listening && motion.wordless && !motion.locked {
+        motion.unrolled = 0.0
+    } else if motion.aimed && motion.stage == .Listening {
         motion.unrolled = if motion.calm { 1.0 } else { std.num.min(1.0, motion.unrolled + seconds / PANEL_OPENS_S) }
     }
     let share = if motion.stage == .Listening || motion.stage == .Rest { std.num.min(motion.unrolled, motion.line.panel_share(room)) } else { 0.0 }

@@ -1,0 +1,29 @@
+namespace rakta.core
+
+pub fn may_be_on_its_way(id: u64, now_ms: u64) -> bool { id + ON_ITS_WAY_MS >= now_ms }
+
+pub fn Entry.on_its_way(entry: Entry, now_ms: u64) -> bool { entry.fate is .Waiting && may_be_on_its_way(entry.at_ms, now_ms) }
+
+pub fn Diary.count(diary: Diary) -> u64 { diary.lines.len() }
+
+pub fn Diary.clear(mut diary: Diary, ids: [u64]) {
+    let gone = std.Set.new<u64>()
+    for id in ids { let _ = gone.insert(id) }
+    diary.lines.retain { line => !gone.contains(line.id) }
+    if !diary.ready { for id in ids { diary.gone.push(id) } }
+    if diary.unsent() == 0 { diary.alone = false }
+}
+
+pub fn kept_line(count: u64, unreadable: u64) -> str {
+    if count + unreadable == 0 { return "Nothing is kept on this Mac" }
+    let kept = "${dictations(count)} on this Mac"
+    if unreadable == 0 { kept } else { "$kept, and $unreadable that could not be read" }
+}
+
+pub fn clear_question(count: u64, unsent: u64) -> str {
+    let all = if count == 1 { "the 1 dictation" } else { "all ${dictations(count)}" }
+    let missed = if unsent == 0 { "" } else if unsent == 1 { ", including 1 that was not inserted" } else { ", including $unsent that were not inserted" }
+    "Delete $all kept on this Mac$missed? They cannot be brought back. Your corrected words stay."
+}
+
+priv fn dictations(count: u64) -> str { if count == 1 { "1 dictation" } else { "$count dictations" } }

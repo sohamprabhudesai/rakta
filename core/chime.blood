@@ -1,0 +1,24 @@
+namespace rakta.core
+
+pub const CHIME_AFTER_NS: u64 = 150000000
+
+@derive(Copy, Eq, Show)
+pub enum Cue { Start, Stop }
+
+@derive(Copy)
+pub struct Chime { priv since: Option<u64> = .None, priv started: bool = false }
+
+pub fn Chime.new() -> Chime { Chime {} }
+
+pub fn Chime.hear(mut chime: Chime, state: DictationState, on: bool, now_ns: u64) -> Option<Cue> {
+    if !(state is .Listening { .. } | .Locked { .. }) {
+        let rang = chime.started
+        chime = Chime {}
+        return if rang && on { .Some(.Stop) } else { .None }
+    }
+    let since = chime.since ?? now_ns
+    chime.since = .Some(since)
+    if chime.started || now_ns < since + CHIME_AFTER_NS { return .None }
+    chime.started = true
+    if on { .Some(.Start) } else { .None }
+}

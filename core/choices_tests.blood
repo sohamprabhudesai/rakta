@@ -1,0 +1,81 @@
+namespace rakta.core
+
+test "each choice changes only its own setting" {
+    let before = Settings { pack: .Hindi, home: .Some(Home { x: 0.25, y: 0.5 }) }
+    assert before.with([]) == before
+    assert before.with([.Speech { pack: .English }]) == Settings { pack: .English, ..before }
+    assert before.with([.Letters { script: .Devanagari }]) == Settings { script: .Devanagari, ..before }
+    assert before.with([.Key { trigger: .RightOption }]) == Settings { trigger: .RightOption, ..before }
+    assert before.with([.LiveWords { on: false }]) == Settings { live_words: false, ..before }
+    assert before.with([.Sound { on: true }]) == Settings { sound: true, ..before }
+    assert before.with([.History { on: false }]) == Settings { history: false, ..before }
+}
+
+test "choices from the menu and the page made together are both kept, and the last of a kind wins" {
+    let after = Settings {}.with([.Speech { pack: .Hindi }, .Sound { on: true }, .Sound { on: false }, .Key { trigger: .RightOption }])
+    assert after == Settings { pack: .Hindi, trigger: .RightOption }
+}
+
+test "every setting reads back as it was written" {
+    for trigger in triggers() {
+        for on in [true, false] {
+            for settings in [Settings { trigger, live_words: on }, Settings { trigger, sound: on }, Settings { trigger, history: on }] {
+                assert Settings.decode(settings.encode())? == settings
+            }
+        }
+    }
+}
+
+test "settings from before this page keep their choices and get the usual ones for the rest" {
+    let old = Settings.decode("{\"version\":1,\"pack\":\"hi-mr-ur\",\"script\":\"devanagari\",\"line\":{\"x\":0.5,\"y\":0.25}}")?
+    assert old == Settings { pack: .Hindi, script: .Devanagari, home: .Some(Home { x: 0.5, y: 0.25 }) }
+    assert old.trigger == .Fn && old.live_words && !old.sound && old.history
+}
+
+test "a key or a switch that makes no sense is damaged" {
+    for part in ["\"trigger\":\"space\"", "\"trigger\":7", "\"live_words\":\"no\"", "\"sound\":1", "\"history\":null"] {
+        assert read_settings("{\"version\":1,\"pack\":\"hi-mr-ur\",$part}") == .Err(.Damaged)
+    }
+}
+
+test "only the pack and the letters in use need the speech pack loaded again" {
+    let before = Settings { pack: .Hindi }
+    assert before.writes_like(before.with([.Key { trigger: .RightOption }, .LiveWords { on: false }, .Sound { on: true }, .History { on: false }]))
+}
+
+test "what Rakta says names the chosen key and never promises history that is off" {
+    let option = Settings { trigger: .RightOption }
+    assert option.ready_line() == "Ready for English. Hold Right Option and speak"
+    assert option.trigger.stop_hint() == "Tap Right Option to stop"
+    assert Settings {}.nothing_said() == "Hold Fn in any app and speak. What you say is kept here."
+    assert Settings { history: false }.nothing_said() == "Hold Fn in any app and speak. History is off, so what you say is not kept."
+}
+
+test "with live words off the box stays shut until dictation is hands-free" {
+    let room = Place { x: 1440.0, y: 860.0 }
+    let motion = Motion.new(3)
+    motion.suit(Settings { live_words: false, trigger: .RightOption })
+    assert motion.trigger == .RightOption
+    motion.press(false)
+    motion.keep_clear(.None, room)
+    for _i in 0..60 { motion.step(0.016, 0.5, room) }
+    assert motion.panel_alpha == 0.0 && motion.words_alpha == 0.0
+    motion.lock()
+    for _i in 0..60 { motion.step(0.016, 0.5, room) }
+    assert motion.panel_alpha == 1.0
+}
+
+test "live words switched off while speaking go at once, and come back when switched on" {
+    let room = Place { x: 1440.0, y: 860.0 }
+    let motion = Motion.new(3)
+    motion.press(false)
+    motion.keep_clear(.None, room)
+    for _i in 0..60 { motion.step(0.016, 0.5, room) }
+    assert motion.panel_alpha == 1.0
+    motion.suit(Settings { live_words: false })
+    motion.step(0.016, 0.5, room)
+    assert motion.panel_alpha == 0.0
+    motion.suit(Settings {})
+    for _i in 0..60 { motion.step(0.016, 0.5, room) }
+    assert motion.panel_alpha == 1.0
+}

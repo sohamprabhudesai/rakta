@@ -9,9 +9,10 @@ pub shareable extern service KeysLib {
     fn open() -> Option<rakta.keys.KeysHandle> = "rk_keys_open"
     fn start(keys: rakta.keys.KeysHandle) -> i32 = "rk_keys_start"
     fn next(keys: rakta.keys.KeysHandle, timeout_ms: u32, mut at_ns: u64) -> i32 = "rk_keys_next"
+    fn watch_right_option(keys: rakta.keys.KeysHandle, on: bool) -> () = "rk_keys_watch_right_option"
     fn close(keys: rakta.keys.KeysHandle) -> () = "rk_keys_close"
     fn feed(keys: rakta.keys.KeysHandle, kind: u32, code: i64, flags: u64, at_ns: u64) -> () = "rk_keys_feed"
-    fn resume(keys: rakta.keys.KeysHandle, fn_held: bool, at_ns: u64) -> () = "rk_keys_resume"
+    fn resume(keys: rakta.keys.KeysHandle, held: bool, at_ns: u64) -> () = "rk_keys_resume"
 }
 
 @derive(Copy, Eq, Show)

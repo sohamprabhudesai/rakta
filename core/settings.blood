@@ -9,10 +9,27 @@ pub enum Pack { English, Hindi }
 pub enum Script { Latin, Devanagari }
 
 @derive(Copy, Eq, Show)
-pub struct Settings { pub pack: Pack = .English, pub script: Script = .Latin, pub home: Option<Home> = .None }
+pub struct Settings {
+    pub pack: Pack = .English
+    pub script: Script = .Latin
+    pub home: Option<Home> = .None
+    pub trigger: Trigger = .Fn
+    pub live_words: bool = true
+    pub sound: bool = false
+    pub history: bool = true
+}
 
 @derive(std.Json)
-priv struct SettingsPage { version: u64, pack: str, script: str = "latin", @std.Json(omit_empty) line: Option<Home> = .None }
+priv struct SettingsPage {
+    version: u64
+    pack: str
+    script: str = "latin"
+    trigger: str = "fn"
+    live_words: bool = true
+    sound: bool = false
+    history: bool = true
+    @std.Json(omit_empty) line: Option<Home> = .None
+}
 
 pub fn packs() -> Vec<Pack> { [Pack.English, Pack.Hindi] }
 
@@ -44,7 +61,16 @@ pub fn Settings.writes_like(settings: Settings, other: Settings) -> bool {
 }
 
 pub fn Settings.encode(settings: Settings) -> str {
-    std.json.encode(SettingsPage { version: SETTINGS_VERSION, pack: pack_id(settings.pack), script: std.text.lower(settings.script.name()), line: settings.home })
+    std.json.encode(SettingsPage {
+        version: SETTINGS_VERSION
+        pack: pack_id(settings.pack)
+        script: std.text.lower(settings.script.name())
+        trigger: trigger_id(settings.trigger)
+        live_words: settings.live_words
+        sound: settings.sound
+        history: settings.history
+        line: settings.home
+    })
 }
 
 pub fn Settings.decode(text: str) -> Settings fails { BadEntry } {
@@ -56,9 +82,13 @@ pub fn Settings.decode(text: str) -> Settings fails { BadEntry } {
     let page = try { std.json.decode<SettingsPage>(text)? } catch {
         std.json.Bad { .. } => fail .Damaged
     }
+    let .Some(trigger) = trigger_of(page.trigger) else { fail .Damaged }
     for pack in packs() {
         if pack_id(pack) != page.pack { continue }
-        for script in scripts() { if std.text.lower(script.name()) == page.script { return Settings { pack, script, home: page.line } } }
+        for script in scripts() {
+            if std.text.lower(script.name()) != page.script { continue }
+            return Settings { pack, script, home: page.line, trigger, live_words: page.live_words, sound: page.sound, history: page.history }
+        }
     }
     fail .Damaged
 }

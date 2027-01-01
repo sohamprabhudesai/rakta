@@ -1,0 +1,5 @@
+namespace rakta.screen
+
+test "this Mac has the sounds for starting and stopping" {
+    provide { ScreenLib } { assert ScreenLib.load_sounds() }
+}

@@ -60,7 +60,7 @@ pub fn quiet_button<Msg>(mut v: ui.View<Msg>, key: str, label: str, move msg: Ms
 priv struct Face { size: f32, weight: Weight, rgb: u32, side: f32 }
 
 priv fn word_button<Msg>(mut v: ui.View<Msg>, key: str, label: str, face: Face, style: ui.Style, move msg: Msg) {
-    v.row(key, ui.Box { w: .Hug, h: .Fixed { pt: CONTROL_HEIGHT }, align: .Center, pad: ui.Insets { left: face.side, right: face.side }, style: v.style(style) }) { mut v =>
+    v.row(key, ui.Box { w: .Hug, h: .Fixed { pt: CONTROL_HEIGHT }, align: .Center, pad: ui.Insets { left: face.side, right: face.side }, style: v.style(style.with_focus_for(v.scope_id().child(key))) }) { mut v =>
         v.on_click(move msg)
         v.describe_label(label)
         write_lit(mut v, "label", label, face.size, face.weight, face.rgb, TEXT, LABEL_PITCH)

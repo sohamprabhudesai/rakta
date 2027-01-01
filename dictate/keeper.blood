@@ -1,7 +1,5 @@
 namespace rakta.dictate
 
-priv const KEEP_HISTORY: bool = true
-
 priv struct Take {
     id: u64
     text: str
@@ -20,11 +18,14 @@ pub struct Keeper {
     priv takes: Vec<Take>
     priv inserter: rakta.core.Inserter
     priv waiting: Option<Waiting>
+    priv history: bool
 }
 
 pub fn Keeper.new(root: str) -> Keeper {
-    Keeper { root: root.clone(), store: .None, takes: [], inserter: rakta.core.Inserter.new(), waiting: .None }
+    Keeper { root: root.clone(), store: .None, takes: [], inserter: rakta.core.Inserter.new(), waiting: .None, history: true }
 }
+
+pub fn Keeper.keep_history(mut keeper: Keeper, on: bool) { keeper.history = on }
 
 pub fn Keeper.open(mut keeper: Keeper) needs { std.sys.Fs } fails { std.sys.IoError } {
     if keeper.store is .None { keeper.store = .Some(rakta.store.Store.open(keeper.root)?) }
@@ -133,10 +134,15 @@ priv fn Keeper.offer(mut keeper: Keeper, id: u64, landing: Option<rakta.core.Lan
 priv fn Keeper.settle(mut keeper: Keeper, mut entry: rakta.core.Entry, outcome: rakta.core.Outcome, news: std.sync.Channel<News>) needs { std.sys.Fs } {
     let _ = news.send(.Settled { outcome })
     let .Some(store) = keeper.store else { return }
-    store.settle(mut entry, outcome, KEEP_HISTORY) catch {
-        std.sys.IoError { .. } => { let _ = news.send(.Failed { reason: "The words are in history, but what happened to them could not be recorded." }) }
+    let next = rakta.core.after_insert(outcome, keeper.history)
+    try { store.settle(mut entry, outcome, keeper.history)? } catch {
+        std.sys.IoError { .. } => {
+            let _ = news.send(.Failed { reason: if next is .Forget { "The words could not be deleted from history." } else { "The words are in history, but what happened to them could not be recorded." } })
+            let _ = news.send(.Kept { entry: entry.clone() })
+            return
+        }
     }
-    let _ = news.send(match rakta.core.after_insert(outcome, KEEP_HISTORY) {
+    let _ = news.send(match next {
         .Keep { .. } => .Kept { entry: entry.clone() }
         .Forget => .Forgot { id: entry.id }
     })

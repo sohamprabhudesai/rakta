@@ -10,6 +10,9 @@ priv fn shelved(root: str, errand: Errand) -> str needs { std.sys.Clock, std.sys
         .NotFixed => "not fixed"
         .Words { spellings } => std.text.join(["${s.written}: ${s.heard_text()}" for s in spellings], "; ")
         .NoWords { reason } => reason.clone()
+        .Cleared { gone, left } => "cleared ${gone.len()} $left"
+        .NotSaved => "not saved"
+        .Done => "saved"
     }
 }
 
@@ -69,4 +72,67 @@ test "the Words page reads and changes the corrected words" {
         assert shelved(root, .Change { change: .Words }) == WORDS_NEWER
         assert shelved(root, .Change { change: .Respell { old: [], heard: ["nita"], written: "Neeto" } }) == WORDS_NEWER
     }
+}
+
+test "deleting the history takes everything kept, and leaves the corrected words" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("rakta-window")?
+        defer tmp.close() ?? ()
+        let root = tmp.path()
+        let store = rakta.store.Store.open(root)?
+        for i in 1..4 { let _ = store.save("Words.", rakta.core.App { id: "a", name: "A" }, i * 1000)? }
+        std.sys.write_text("$root/history/0000000000005000.json", "{\"version\":9}")?
+        assert rakta.store.correct_word(root, "nita", "Neeto")?
+        assert shelved(root, .Read) == "read 3 1"
+        assert shelved(root, .Change { change: .Clear }) == "cleared 4 0"
+        assert shelved(root, .Read) == "read 0 0"
+        assert shelved(root, .Change { change: .Words }) == "Neeto: nita"
+    }
+}
+
+test "choices are saved by the thread that owns the files, and a newer file is left alone" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("rakta-window")?
+        defer tmp.close() ?? ()
+        let root = tmp.path()
+        let settings = rakta.core.Settings { trigger: .RightOption, history: false }
+        assert shelved(root, .Save { settings }) == "saved"
+        assert rakta.store.load_settings(root)? == settings
+        let newer = "{\"version\":2,\"pack\":\"later\"}"
+        std.sys.write_text("$root/settings.json", newer)?
+        assert shelved(root, .Save { settings }) == "not saved"
+        assert std.sys.Fs.read_text("$root/settings.json")? == newer
+    }
+}
+
+priv fn fresh_state() -> State {
+    let settings = rakta.core.Settings {}
+    State { motion: rakta.core.Motion.new(3), live: rakta.core.Live.new(), chip: rakta.core.Chip.new(), settings, saved: settings, chime: rakta.core.Chime.new(), desk: rakta.kit.Desk.new() }
+}
+
+test "the page follows the choices in use, wherever they were made" {
+    let s = fresh_state()
+    assert show_choices(mut s)
+    assert !show_choices(mut s)
+    s.settings = rakta.core.Settings { pack: .Hindi, history: false }
+    assert show_choices(mut s)
+    assert s.desk.prefs.settings == s.settings
+    assert s.desk.journal.nothing_said.contains("History is off")
+    s.waiting = false
+    s.motion.ask_to_place()
+    assert show_choices(mut s)
+    assert s.desk.prefs.placing && s.desk.prefs.line_ready
+}
+
+test "a change is sent to be saved once" {
+    let s = fresh_state()
+    let asks: std.sync.Channel<Errand> = std.sync.Channel.unbounded()
+    defer asks.release()
+    keep_choices(mut s, asks)
+    assert asks.try_recv().is_err()
+    s.settings.sound = true
+    keep_choices(mut s, asks)
+    keep_choices(mut s, asks)
+    assert asks.try_recv() is .Ok(.Save { .. })
+    assert asks.try_recv().is_err()
 }

@@ -1,0 +1,206 @@
+namespace rakta.kit
+
+priv fn prefs_id() -> ui.Id { ui.key("all").child("window").child("page").child("column").child("prefs") }
+
+priv fn switch_id(row: str) -> ui.Id { prefs_id().child(row).child("switch") }
+
+priv fn pick_id(row: str, at: u64) -> ui.Id { prefs_id().child(row).child("pick").child("pick$at") }
+
+priv fn prefs_desk() -> Desk {
+    let desk = filled_desk()
+    desk.page = .Settings
+    desk.prefs.login = .Off
+    desk.suit(rakta.core.Settings {})
+    desk
+}
+
+priv fn tall_scene(desk: Desk) -> ui.Scene<DeskMsg> {
+    let w = ui.Scene.open<DeskMsg>(256, 1080.0, 1500.0)
+    w.prefer(.Instant)
+    desk_frame(mut w, desk)
+    w
+}
+
+priv fn heed_wishes(mut desk: Desk) -> str {
+    let out = ""
+    for wish in desk.prefs.take_wishes() {
+        if wish is .Choose { choice } { desk.suit(desk.prefs.settings.with([choice])) }
+        out.push("${std.text.show(wish)} ")
+    }
+    out
+}
+
+test "every switch asks for the other way round, and shows it once it is so" {
+    let desk = prefs_desk()
+    let w = tall_scene(desk)
+    for _i in 0..2 {
+        for row in ["words", "sound", "keep"] { press(mut w, mut desk, switch_id(row)) }
+        let before = desk.prefs.settings
+        assert !heed_wishes(mut desk).is_empty()
+        let after = desk.prefs.settings
+        assert after.live_words != before.live_words && after.sound != before.sound && after.history != before.history
+        desk_frame(mut w, desk)
+    }
+    assert desk.prefs.settings == rakta.core.Settings {}
+}
+
+test "the key, the speech pack and the letters are chosen by name" {
+    let desk = prefs_desk()
+    let w = tall_scene(desk)
+    for row in ["trigger", "pack", "letters"] { press(mut w, mut desk, pick_id(row, 1)) }
+    let _ = heed_wishes(mut desk)
+    assert desk.prefs.settings == rakta.core.Settings { trigger: .RightOption, pack: .Hindi, script: .Devanagari }
+    desk_frame(mut w, desk)
+    for row in ["trigger", "pack", "letters"] { press(mut w, mut desk, pick_id(row, 0)) }
+    let _ = heed_wishes(mut desk)
+    assert desk.prefs.settings == rakta.core.Settings {}
+}
+
+test "everything on the page can be reached and used with the keyboard, in the smallest window too" {
+    for (width, height) in [(1080.0f32, 700.0f32), (WINDOW_MIN_WIDTH, WINDOW_MIN_HEIGHT)] {
+        let desk = prefs_desk()
+        let w = ui.Scene.open<DeskMsg>(256, width, height)
+        w.prefer(.Instant)
+        desk_frame(mut w, desk)
+        let reach = Reach {}
+        let wanted: Vec<ui.Id> = [pick_id("trigger", 0), pick_id("trigger", 1), switch_id("words"), switch_id("sound"), switch_id("login"), prefs_id().child("line").child("acts").child("move"), pick_id("pack", 0), pick_id("pack", 1), pick_id("letters", 0), pick_id("letters", 1), switch_id("keep"), prefs_id().child("history").child("clear"), prefs_id().child("end").child("quit")]
+        for _round in 0..2 {
+            let found: u64 = 0
+            for _i in 0..wanted.len() + 4 {
+                w.input_with(mut desk, .Key { key: .Tab }, show_desk, change_desk)
+                desk_frame(mut w, desk)
+                if reach.follow(w) is .Some(scroll) { w.input_with(mut desk, scroll, show_desk, change_desk) }
+                desk_frame(mut w, desk)
+                if found < wanted.len() && w.focused() == wanted[found] { found += 1 }
+            }
+            assert found == wanted.len()
+        }
+        for _i in 0..wanted.len() + 4 {
+            if w.focused() != switch_id("sound") {
+                w.input_with(mut desk, .Key { key: .Tab }, show_desk, change_desk)
+                desk_frame(mut w, desk)
+                if reach.follow(w) is .Some(scroll) { w.input_with(mut desk, scroll, show_desk, change_desk) }
+                desk_frame(mut w, desk)
+            }
+        }
+        w.input_with(mut desk, .Key { key: .Space }, show_desk, change_desk)
+        let _ = heed_wishes(mut desk)
+        assert desk.prefs.settings.sound
+    }
+}
+
+test "a click does not move the page" {
+    let desk = prefs_desk()
+    let w = desk_scene(desk)
+    let reach = Reach {}
+    let row = w.rect_of(switch_id("sound")) ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+    let (x, y) = (row.x + row.w / 2.0, row.y + row.h / 2.0)
+    w.input_with(mut desk, .Down { x, y }, show_desk, change_desk)
+    w.input_with(mut desk, .Up { x, y }, show_desk, change_desk)
+    desk_frame(mut w, desk)
+    assert !heed_wishes(mut desk).is_empty()
+    assert reach.follow(w) is .None
+}
+
+test "controls are at least 44 points high and stay inside the smallest window" {
+    let desk = prefs_desk()
+    desk.suit(rakta.core.Settings { trigger: .RightOption, pack: .Hindi, home: .Some(rakta.core.Home { x: 0.5, y: 0.5 }) })
+    let w = ui.Scene.open<DeskMsg>(256, WINDOW_MIN_WIDTH, WINDOW_MIN_HEIGHT)
+    w.prefer(.Instant)
+    desk_frame(mut w, desk)
+    let right = WINDOW_MIN_WIDTH - (WINDOW_MIN_WIDTH - column_width(WINDOW_MIN_WIDTH)) / 2.0
+    for id in [pick_id("trigger", 1), switch_id("words"), switch_id("login"), prefs_id().child("line").child("acts").child("back"), prefs_id().child("line").child("acts").child("move"), pick_id("letters", 1), prefs_id().child("history").child("clear")] {
+        let rect = w.rect_of(id) ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+        assert rect.h >= CONTROL_HEIGHT
+        assert rect.x + rect.w <= right + 0.5
+    }
+}
+
+test "deleting the history asks first, and Escape or Cancel leaves it alone" {
+    let desk = prefs_desk()
+    let w = tall_scene(desk)
+    let row = prefs_id().child("history")
+    for way in 0..2 {
+        press(mut w, mut desk, row.child("clear"))
+        assert w.rect_of(row.child("delete")) is .Some(_)
+        assert w.focused() == row.child("cancel")
+        if way == 0 { press(mut w, mut desk, row.child("cancel")) } else {
+            w.input_with(mut desk, .Key { key: .Escape }, show_desk, change_desk)
+            desk_frame(mut w, desk)
+        }
+        assert w.rect_of(row.child("delete")) is .None
+        assert desk.take_changes().is_empty()
+    }
+    press(mut w, mut desk, row.child("clear"))
+    press(mut w, mut desk, row.child("delete"))
+    assert desk.take_changes() == [Change.Clear]
+    assert w.rect_of(row.child("clear")) is .None
+    desk.cleared([1, 2, 3], 0)
+    assert desk.prefs.note == CLEARED && desk.prefs.kept == 0
+    assert desk.journal.days.is_empty()
+    desk_frame(mut w, desk)
+    assert w.rect_of(row.child("clear")) is .None
+}
+
+test "history that could not all be deleted is said, and can be tried again" {
+    let desk = prefs_desk()
+    desk.cleared([1], 2)
+    assert desk.prefs.note == NOT_CLEARED && desk.prefs.kept == 2
+    assert desk_scene(desk).rect_of(prefs_id().child("history").child("clear")) is .Some(_)
+}
+
+test "leaving the page forgets the question" {
+    let desk = prefs_desk()
+    desk.prefs.asking = true
+    let cmds = ui.Cmds.new<DeskMsg>()
+    desk.on(.Go { page: .Home }, mut cmds, { move msg => move msg })
+    assert !desk.prefs.asking
+}
+
+test "only what can be done now is offered" {
+    let desk = prefs_desk()
+    let line = prefs_id().child("line").child("acts")
+    assert desk_scene(desk).rect_of(line.child("back")) is .None
+    desk.prefs.line_ready = false
+    assert desk_scene(desk).rect_of(line.child("move")) is .None
+    desk.prefs.login = .Unavailable
+    assert desk_scene(desk).rect_of(prefs_id().child("login")) is .None
+    desk.prefs.login = .Blocked
+    assert desk_scene(desk).rect_of(switch_id("login")) is .None
+    assert desk_scene(desk).rect_of(prefs_id().child("login").child("allow")) is .Some(_)
+}
+
+test "a problem is on the page, with its way to System Settings" {
+    let desk = prefs_desk()
+    let fix = prefs_id().child("problem").child("fix")
+    assert desk_scene(desk).rect_of(fix) is .None
+    desk.prefs.status = "Rakta needs the Microphone permission"
+    desk.prefs.problem = true
+    assert desk_scene(desk).rect_of(fix) is .None
+    desk.prefs.fixable = true
+    let w = tall_scene(desk)
+    press(mut w, mut desk, fix)
+    assert heed_wishes(mut desk) == "${std.text.show(Wish.SystemSettings)} "
+}
+
+test "Quit Rakta quits" {
+    let desk = prefs_desk()
+    let cmds = ui.Cmds.new<DeskMsg>()
+    desk.on(.Pref { act: .Quit }, mut cmds, { move msg => move msg })
+    assert cmds.pop() is .Some(.Quit)
+}
+
+test "a switch slides, and with reduced motion it is there at once" {
+    for (pref, still) in [(ui.MotionPref.Reduced, true), (ui.MotionPref.Full, false)] {
+        let desk = prefs_desk()
+        let w = ui.Scene.open<DeskMsg>(256, 1080.0, 700.0)
+        w.prefer(pref)
+        desk_frame(mut w, desk)
+        let thumb = switch_id("sound").child("slot").child("thumb")
+        let off = w.rect_of(thumb) ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+        desk.suit(rakta.core.Settings { sound: true })
+        desk_frame(mut w, desk)
+        let now = w.rect_of(thumb) ?? off
+        assert (now.x - off.x > 20.0) == still
+    }
+}

@@ -10,6 +10,7 @@ priv struct State {
     desk: rakta.kit.Desk
     words: rakta.core.Words
     lead: f32
+    settings: rakta.core.Settings
 }
 
 priv fn sample(lead: f32, many: u64) -> State {
@@ -20,7 +21,10 @@ priv fn sample(lead: f32, many: u64) -> State {
     let words = rakta.core.Words {}
     for (heard, written) in [("cooper netties", "Kubernetes"), ("oh auth", "OAuth"), ("bhuvaneshwar", "Bhubaneswar"), ("pria", "Priya"), ("preeya", "Priya")] { let _ = words.correct(heard, written) }
     desk.words_are(words.spellings())
-    State { desk, lead, words }
+    desk.suit(rakta.core.Settings {})
+    desk.prefs.login = .Off
+    desk.prefs.status = rakta.core.Settings {}.ready_line()
+    State { desk, lead, words, settings: rakta.core.Settings {} }
 }
 
 priv fn samples() -> Vec<rakta.core.DiaryLine> {
@@ -55,9 +59,8 @@ priv fn made_up(count: u64) -> Vec<rakta.core.DiaryLine> {
 priv fn draw(s: State, mut v: ui.View<Msg>) {
     s.desk.draw(mut v, s.lead, { move msg => Msg.Desk { act: move msg } }) { mut v, page =>
         match page {
-            .Home | .Words => {}
+            .Home | .Words | .Settings => {}
             .Models => rakta.kit.page_head(mut v, "Models", "This page is not built yet.") { mut _v => }
-            .Settings => rakta.kit.page_head(mut v, "Settings", "This page is not built yet.") { mut _v => }
         }
     }
 }
@@ -71,6 +74,7 @@ priv fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
 priv fn make(mut s: State, change: rakta.kit.Change) {
     match change {
         .Erase { id } => s.desk.drop(id)
+        .Clear => s.desk.cleared([NOW_MS + 1 - i for i in 1..20000], 0)
         .Fix { id, heard, written } => {
             let text = s.desk.text_of(id) ?? ""
             s.desk.fixed(line(id, TODAY, 972, "Slack", text.replace(heard, written), .Inserted), true)
@@ -84,7 +88,39 @@ priv fn make(mut s: State, change: rakta.kit.Change) {
     }
 }
 
+priv fn grant(mut s: State, wish: rakta.kit.Wish) {
+    match wish {
+        .Choose { choice } => s.settings = s.settings.with([choice])
+        .OpenAtLogin { on } => s.desk.prefs.login = if on { .On } else { .Off }
+        .MoveLine => {
+            s.desk.prefs.placing = true
+            s.settings.home = .Some(rakta.core.Home { x: 0.5, y: 0.5 })
+        }
+        .PutLineBack => {
+            s.desk.prefs.placing = false
+            s.settings.home = .None
+        }
+        .SystemSettings => s.desk.prefs.problem = false
+    }
+    s.desk.suit(s.settings)
+    s.desk.prefs.status = s.settings.ready_line()
+}
+
 priv fn show(mut s: State, name: str) {
+    if name == "choices" {
+        for choice in [rakta.core.Choice.Key { trigger: .RightOption }, .LiveWords { on: false }, .Sound { on: true }, .Speech { pack: .Hindi }, .History { on: false }] { grant(mut s, .Choose { choice }) }
+        grant(mut s, .MoveLine)
+        s.desk.prefs.placing = false
+        s.desk.prefs.login = .On
+    }
+    if name == "problem" {
+        s.desk.prefs.status = "Rakta needs the Microphone permission"
+        s.desk.prefs.problem = true
+        s.desk.prefs.fixable = true
+        s.desk.prefs.line_ready = false
+        s.desk.prefs.login = .Blocked
+    }
+    if name == "clear" { s.desk.prefs.asking = true }
     let cmds = ui.Cmds.new<Msg>()
     if name == "add" { on(mut s, .Desk { act: .Lex { act: .Add } }, mut cmds) }
     if name == "change" { on(mut s, .Desk { act: .Lex { act: .Change { at: 1 } } }, mut cmds) }
@@ -105,6 +141,29 @@ priv fn show(mut s: State, name: str) {
 
 priv fn page_named(name: str) -> rakta.kit.Page {
     if name == "words" { .Words } else if name == "models" { .Models } else if name == "settings" { .Settings } else { .Home }
+}
+
+priv fn press_tab(mut r: ui.app.Runner<ui.app.Main, Msg>, mut s: State) {
+    let .Some(at) = r.find_slot(ui.app.MAIN) else { return }
+    if r.take_slot(at) is .Some(slot) {
+        put_in(mut slot.session.scene, mut s, .Key { key: .Tab })
+        r.restore_slot(at, move slot)
+    }
+}
+
+priv fn follow_focus(mut r: ui.app.Runner<ui.app.Main, Msg>, mut s: State) {
+    let .Some(at) = r.find_slot(ui.app.MAIN) else { return }
+    if r.take_slot(at) is .Some(slot) {
+        if s.desk.reach.follow(slot.session.scene) is .Some(scroll) { put_in(mut slot.session.scene, mut s, scroll) }
+        r.restore_slot(at, move slot)
+    }
+}
+
+priv fn put_in(mut scene: ui.Scene<Msg>, mut s: State, input: ui.Input) {
+    scene.input_with(mut s, input, draw, { mut s, move msg, move cmds =>
+        on(mut s, move msg, mut cmds)
+        move cmds
+    })
 }
 
 pub fn main() -> u8 { provide { std.sys.Host, ui.WindowHost, rakta.screen.ScreenLib } { start() catch { std.sys.IoError { .. } => 1 } } }
@@ -133,11 +192,14 @@ priv fn start() -> u8 needs { std.sys.Env, std.sys.Stdio, ui.WindowHost, rakta.s
     let last = std.perf.now_ns()
     let frames: u64 = 0
     let motion = if calm { ui.MotionPref.Reduced } else { ui.MotionPref.Full }
+    let height = if std.sys.Env.var("RAKTA_HEIGHT") is .Some(text) { (std.num.parse_u64(text) catch { std.Malformed { .. } | std.Overflow { .. } => 700 }).to_f32() } else { rakta.kit.WINDOW_HEIGHT }
+    let width = if std.sys.Env.var("RAKTA_WIDTH") is .Some(text) { (std.num.parse_u64(text) catch { std.Malformed { .. } | std.Overflow { .. } => 1080 }).to_f32() } else { rakta.kit.WINDOW_WIDTH }
     let kind = ui.app.WindowKind.Standard {
-        initial_size: ui.Size.new(rakta.kit.WINDOW_WIDTH, rakta.kit.WINDOW_HEIGHT)
+        initial_size: ui.Size.new(width, height)
         min: .Some(ui.Size.new(rakta.kit.WINDOW_MIN_WIDTH, rakta.kit.WINDOW_MIN_HEIGHT))
         toolbar: .Unified {}
     }
+    let tabs = if std.sys.Env.var("RAKTA_TABS") is .Some(text) { std.num.parse_u64(text) catch { std.Malformed { .. } | std.Overflow { .. } => 0 } } else { 0 }
     while r.next(
         mut s,
         { s, mut sh =>
@@ -151,10 +213,16 @@ priv fn start() -> u8 needs { std.sys.Env, std.sys.Stdio, ui.WindowHost, rakta.s
             make(mut s, change)
             r.invalidate(ui.app.MAIN)
         }
+        for wish in s.desk.prefs.take_wishes() {
+            grant(mut s, wish)
+            r.invalidate(ui.app.MAIN)
+        }
         if s.desk.take_copy() is .Some(text) { let _ = r.with_window(ui.app.MAIN) { mut w => let _ = w.clipboard_write(text) } }
         if r.has_open_error(ui.app.MAIN) { return 2 }
         frames += 1
-        if picture is .Some(path) && frames == 20 {
+        if r.is_open(ui.app.MAIN) { follow_focus(mut r, mut s) }
+        if frames % 3 == 0 && frames / 3 <= tabs { press_tab(mut r, mut s) }
+        if picture is .Some(path) && frames == 20 + tabs * 3 {
             let saved = false
             let _ = r.with_window(ui.app.MAIN) { mut w => saved = w.screenshot(path) }
             std.sys.Stdio.write_out(if saved { "Saved $path\n" } else { "Could not save the picture.\n" })?

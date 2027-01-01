@@ -5,11 +5,9 @@ priv const LETTERS: u32 = 1
 
 priv fn offer_choices(settings: rakta.core.Settings) needs { rakta.menu.MenuLib } {
     rakta.menu.offer(PACKS, "Speech Pack", [pack.name() for pack in rakta.core.packs()])
-    rakta.menu.offer(LETTERS, "Letters for Hindi", [letters(script) for script in rakta.core.scripts()])
+    rakta.menu.offer(LETTERS, "Letters for Hindi", [script.letters() for script in rakta.core.scripts()])
     tick_choices(settings)
 }
-
-priv fn letters(script: rakta.core.Script) -> str { match script { .Latin => "English letters", .Devanagari => "Devanagari" } }
 
 priv fn tick_choices(settings: rakta.core.Settings) needs { rakta.menu.MenuLib } {
     let packs = rakta.core.packs()
@@ -19,37 +17,92 @@ priv fn tick_choices(settings: rakta.core.Settings) needs { rakta.menu.MenuLib }
 }
 
 priv fn ready(mut s: State) needs { rakta.menu.MenuLib, std.sys.Stdio } fails { std.sys.IoError } {
-    tell(mut s, "Ready for ${s.settings.pack.name()}. Hold Fn and speak", false, .None)?
+    tell(mut s, s.settings.ready_line(), false, .None)?
+    s.told_ready = .Some(s.settings.trigger)
 }
 
-priv fn hear_choice(mut s: State, root: str) needs { rakta.menu.MenuLib, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
-    let wanted = s.settings
-    if rakta.menu.chosen(PACKS) is .Some(i) { wanted.pack = rakta.core.packs()[i] }
-    if rakta.menu.chosen(LETTERS) is .Some(i) { wanted.script = rakta.core.scripts()[i] }
-    if wanted == s.settings { return }
-    let same_words = wanted.writes_like(s.settings)
-    s.settings = wanted
-    tick_choices(wanted)
-    let saved: Option<()> = try rakta.store.save_settings(root, wanted)
-    if saved is .None { rakta.menu.alert("Your choice could not be saved", "Rakta uses it until it closes, then goes back to the one before.") }
-    if same_words { return }
-    s.reload = true
-    if !(s.now is .Ready) { tell(mut s, "${wanted.pack.name()} starts after the next dictation", false, .None)? }
+priv fn heed_choices(mut s: State, asks: std.sync.Channel<Errand>) needs { rakta.menu.MenuLib } {
+    let choices: Vec<rakta.core.Choice> = []
+    if rakta.menu.chosen(PACKS) is .Some(i) { choices.push(.Speech { pack: rakta.core.packs()[i] }) }
+    if rakta.menu.chosen(LETTERS) is .Some(i) { choices.push(.Letters { script: rakta.core.scripts()[i] }) }
+    if rakta.menu.acted() is .Some(i) { s.place_act = .Some(PLACE_ACTS[i]) }
+    for wish in s.desk.prefs.take_wishes() {
+        match wish {
+            .Choose { choice } => choices.push(choice)
+            .OpenAtLogin { on } => {
+                rakta.menu.MenuLib.set_login(on)
+                s.looked_ns = 0
+            }
+            .MoveLine => s.place_act = .Some(.Move)
+            .PutLineBack => s.place_act = .Some(.PutBack)
+            .SystemSettings => rakta.menu.open_settings(s.pane)
+        }
+    }
+    let wanted = s.settings.with(choices)
+    if wanted != s.settings {
+        s.reload = s.reload || !wanted.writes_like(s.settings)
+        s.settings = wanted
+        tick_choices(wanted)
+    }
+    if !s.settings.live_words { s.live.clear() }
+    s.motion.suit(s.settings)
+    keep_choices(mut s, asks)
 }
 
-priv fn choose_again(mut r: ui.app.Runner<Win, Msg>, mut s: State, asks: std.sync.Channel<Errand>, answers: std.sync.Channel<Shelved>, root: str, reason: str, in_app: bool) -> bool needs { rakta.menu.MenuLib, rakta.screen.ScreenLib, std.sys.Clock, std.sys.Fs, std.sys.Stdio, ui.WindowHost } fails { std.sys.IoError } {
+priv fn keep_choices(mut s: State, asks: std.sync.Channel<Errand>) {
+    if s.settings == s.saved { return }
+    s.saved = s.settings
+    let _ = asks.send(.Save { settings: s.settings })
+}
+
+priv fn not_kept(mut s: State) needs { rakta.menu.MenuLib } {
+    if s.desk.shown && s.desk.page == .Settings {
+        s.desk.prefs.trouble = rakta.kit.NOT_SAVED
+    } else {
+        rakta.menu.alert("Your choice could not be saved", "Rakta uses it until it closes, then goes back to the one before.")
+    }
+}
+
+priv fn show_choices(mut s: State) -> bool {
+    let changed = std.mem.replace(mut s.redraw, false)
+    if s.desk.prefs.settings != s.settings || s.desk.journal.nothing_said.is_empty() {
+        s.desk.suit(s.settings)
+        changed = true
+    }
+    let placing = s.motion.being_placed()
+    if s.desk.prefs.placing != placing || s.desk.prefs.line_ready == s.waiting {
+        s.desk.prefs.placing = placing
+        s.desk.prefs.line_ready = !s.waiting
+        changed = true
+    }
+    changed
+}
+
+priv fn look_at_login(mut s: State) -> bool needs { rakta.menu.MenuLib } {
+    if s.desk.page != .Settings { return false }
+    let login: rakta.kit.AtLogin = match rakta.menu.login() { .Unavailable => .Unavailable, .Off => .Off, .On => .On, .Blocked => .Blocked }
+    let changed = s.desk.prefs.login != login
+    s.desk.prefs.login = login
+    changed
+}
+
+priv fn tell_choices(mut s: State) needs { rakta.menu.MenuLib, std.sys.Stdio } fails { std.sys.IoError } {
+    if s.told_ready is .Some(trigger) && trigger != s.settings.trigger { ready(mut s)? }
+    if !s.reload || s.told_reload || s.now is .Ready { return }
+    s.told_reload = true
+    tell(mut s, "${s.settings.pack.name()} starts after the next dictation", false, .None)?
+}
+
+priv fn choose_again(mut r: ui.app.Runner<Win, Msg>, mut s: State, asks: std.sync.Channel<Errand>, answers: std.sync.Channel<Shelved>, reason: str, in_app: bool) -> bool needs { rakta.menu.MenuLib, rakta.screen.ScreenLib, std.sys.Clock, std.sys.Stdio, ui.WindowHost } fails { std.sys.IoError } {
     let pack = s.settings.pack
     let fix = if in_app { "run scripts/build-app.sh and update Rakta" } else { "run scripts/get-models.sh ${pack.file()} and start Rakta again" }
     s.waiting = true
     s.reload = false
     s.now = .Ready
     tell(mut s, "The ${pack.name()} speech pack could not be loaded", true, .None)?
-    rakta.menu.alert("Rakta cannot use the ${pack.name()} speech pack", "$reason\n\nChoose another speech pack in Rakta's menu, or $fix.")
+    rakta.menu.alert("Rakta cannot use the ${pack.name()} speech pack", "$reason\n\nChoose another speech pack in Rakta's menu or settings, or $fix.")
     say(reason)?
-    while !s.reload {
-        if !turn(mut r, mut s, asks, answers) { return false }
-        hear_choice(mut s, root)?
-    }
+    while !s.reload { if !turn(mut r, mut s, asks, answers) { return false } }
     rakta.menu.MenuLib.dismiss()
     s.trouble = false
     true
@@ -57,8 +110,8 @@ priv fn choose_again(mut r: ui.app.Runner<Win, Msg>, mut s: State, asks: std.syn
 
 priv fn settings_problem(root: str) -> Option<str> needs { std.sys.Fs } {
     try { let _ = rakta.store.load_settings(root)? } catch {
-        rakta.core.BadEntry.Newer => { return .Some("The settings are from a newer Rakta, so English is used") }
-        rakta.core.BadEntry.Damaged | std.sys.IoError { .. } => { return .Some("The settings could not be read, so English is used") }
+        rakta.core.BadEntry.Newer => { return .Some("The settings are from a newer Rakta, so the usual ones are used") }
+        rakta.core.BadEntry.Damaged | std.sys.IoError { .. } => { return .Some("The settings could not be read, so the usual ones are used") }
     }
     .None
 }

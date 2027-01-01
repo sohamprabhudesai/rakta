@@ -1,13 +1,15 @@
 #include "rk_keys.h"
 
 #include <ApplicationServices/ApplicationServices.h>
+#include <IOKit/hidsystem/IOLLEvent.h>
 #include <dispatch/dispatch.h>
 #include <pthread.h>
+#include <stdatomic.h>
 #include <stdlib.h>
 #include <time.h>
 #include <unistd.h>
 
-enum { FN_KEY = 63, GLOBE_KEY = 179, ESCAPE_KEY = 53, QUEUE_SIZE = 64 };
+enum { FN_KEY = 63, RIGHT_OPTION_KEY = 61, GLOBE_KEY = 179, ESCAPE_KEY = 53, QUEUE_SIZE = 64 };
 
 static const CGEventFlags MODIFIERS = kCGEventFlagMaskAlphaShift | kCGEventFlagMaskShift | kCGEventFlagMaskControl |
                                       kCGEventFlagMaskAlternate | kCGEventFlagMaskCommand;
@@ -18,7 +20,9 @@ typedef struct {
 } Event;
 
 struct RkKeys {
-    bool fn_held;
+    atomic_bool right_option_wanted;
+    bool right_option;
+    bool held;
     bool other_reported;
     CGEventFlags modifiers;
 
@@ -48,35 +52,69 @@ static void report(RkKeys *keys, int32_t kind, uint64_t at_ns) {
     pthread_mutex_unlock(&keys->lock);
 }
 
-static void set_fn(RkKeys *keys, bool held, uint64_t at_ns) {
-    if (held == keys->fn_held) return;
-    keys->fn_held = held;
+static void set_held(RkKeys *keys, bool held, uint64_t at_ns) {
+    if (held == keys->held) return;
+    keys->held = held;
     keys->other_reported = false;
     report(keys, held ? RK_KEYS_DOWN : RK_KEYS_UP, at_ns);
 }
 
+static void take_trigger(RkKeys *keys, uint64_t at_ns) {
+    bool wanted = atomic_load(&keys->right_option_wanted);
+    if (wanted == keys->right_option) return;
+    set_held(keys, false, at_ns);
+    keys->right_option = wanted;
+}
+
+static bool right_option_down(CGEventFlags flags) {
+    if (flags & NX_DEVICERALTKEYMASK) return true;
+    return (flags & kCGEventFlagMaskAlternate) && !(flags & NX_DEVICELALTKEYMASK);
+}
+
+static bool is_click(uint32_t type) {
+    return type == kCGEventLeftMouseDown || type == kCGEventRightMouseDown || type == kCGEventOtherMouseDown;
+}
+
+void rk_keys_watch_right_option(RkKeys *keys, bool on) {
+    atomic_store(&keys->right_option_wanted, on);
+}
+
 void rk_keys_feed(RkKeys *keys, uint32_t type, int64_t code, uint64_t flags, uint64_t at_ns) {
+    take_trigger(keys, at_ns);
     bool pressed = false;
     if (type == kCGEventFlagsChanged) {
-        CGEventFlags modifiers = flags & MODIFIERS;
+        CGEventFlags watched = MODIFIERS;
+        if (keys->right_option) watched |= kCGEventFlagMaskSecondaryFn | NX_DEVICELALTKEYMASK;
+        CGEventFlags modifiers = flags & watched;
         pressed = (modifiers & ~keys->modifiers) != 0;
         keys->modifiers = modifiers;
-        if (code == FN_KEY) {
-            set_fn(keys, (flags & kCGEventFlagMaskSecondaryFn) != 0, at_ns);
+        if (!keys->right_option && code == FN_KEY) {
+            set_held(keys, (flags & kCGEventFlagMaskSecondaryFn) != 0, at_ns);
+            return;
+        }
+        if (keys->right_option && code == RIGHT_OPTION_KEY) {
+            set_held(keys, right_option_down(flags), at_ns);
             return;
         }
     } else if (type == kCGEventKeyDown) {
         pressed = code != GLOBE_KEY;
+    } else if (is_click(type)) {
+        pressed = keys->right_option;
     }
-    if (pressed && keys->fn_held && !keys->other_reported) {
+    if (pressed && keys->held && !keys->other_reported) {
         keys->other_reported = true;
         report(keys, RK_KEYS_OTHER, at_ns);
     }
-    if (type == kCGEventKeyDown && code == ESCAPE_KEY && !keys->fn_held) report(keys, RK_KEYS_ESCAPE, at_ns);
+    if (type == kCGEventKeyDown && code == ESCAPE_KEY && !keys->held) report(keys, RK_KEYS_ESCAPE, at_ns);
 }
 
-void rk_keys_resume(RkKeys *keys, bool fn_held, uint64_t at_ns) {
-    if (!fn_held) set_fn(keys, false, at_ns);
+void rk_keys_resume(RkKeys *keys, bool held, uint64_t at_ns) {
+    if (!held) set_held(keys, false, at_ns);
+}
+
+static bool trigger_down_now(const RkKeys *keys) {
+    if (keys->right_option) return CGEventSourceKeyState(kCGEventSourceStateCombinedSessionState, RIGHT_OPTION_KEY);
+    return (CGEventSourceFlagsState(kCGEventSourceStateCombinedSessionState) & kCGEventFlagMaskSecondaryFn) != 0;
 }
 
 static CGEventRef on_event(CGEventTapProxy proxy, CGEventType type, CGEventRef event, void *context) {
@@ -85,8 +123,7 @@ static CGEventRef on_event(CGEventTapProxy proxy, CGEventType type, CGEventRef e
     if (type == kCGEventTapDisabledByTimeout || type == kCGEventTapDisabledByUserInput) {
         bool allowed = AXIsProcessTrusted();
         if (allowed) CGEventTapEnable(keys->tap, true);
-        CGEventFlags flags = CGEventSourceFlagsState(kCGEventSourceStateCombinedSessionState);
-        rk_keys_resume(keys, allowed && (flags & kCGEventFlagMaskSecondaryFn) != 0, now_ns());
+        rk_keys_resume(keys, allowed && trigger_down_now(keys), now_ns());
         return event;
     }
     if (CGEventGetIntegerValueField(event, kCGEventSourceUnixProcessID) == getpid()) return event;
@@ -127,7 +164,9 @@ RkKeys *rk_keys_open(void) {
 
 int32_t rk_keys_start(RkKeys *keys) {
     if (!AXIsProcessTrusted()) return -1;
-    CGEventMask mask = CGEventMaskBit(kCGEventFlagsChanged) | CGEventMaskBit(kCGEventKeyDown);
+    CGEventMask mask = CGEventMaskBit(kCGEventFlagsChanged) | CGEventMaskBit(kCGEventKeyDown) |
+                       CGEventMaskBit(kCGEventLeftMouseDown) | CGEventMaskBit(kCGEventRightMouseDown) |
+                       CGEventMaskBit(kCGEventOtherMouseDown);
     keys->tap = CGEventTapCreate(kCGSessionEventTap, kCGHeadInsertEventTap, kCGEventTapOptionListenOnly, mask,
                                  on_event, keys);
     if (!keys->tap) return -2;

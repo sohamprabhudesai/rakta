@@ -1,0 +1,193 @@
+namespace rakta.kit
+
+priv const PREF_HEIGHT: f32 = 76.0
+priv const PREF_PAD: f32 = 10.0
+priv const PREF_GAP: f32 = 22.0
+priv const PREF_ACTS: f32 = 8.0
+priv const PREF_BELOW: f32 = 18.0
+priv const ABOUT_PITCH: f32 = 23.0
+priv const QUIT_ABOVE: f32 = 26.0
+
+pub const CLEARED: str = "Your history was deleted."
+pub const NOT_CLEARED: str = "Some of your history could not be deleted."
+pub const NOT_SAVED: str = "Your choice could not be saved. Rakta uses it until it closes, then goes back to the one before."
+
+@derive(Copy, Eq, Show)
+pub enum AtLogin { Unavailable, Off, On, Blocked }
+
+pub struct Prefs {
+    pub settings: rakta.core.Settings = rakta.core.Settings {}
+    pub login: AtLogin = .Unavailable
+    pub status: str = ""
+    pub problem: bool = false
+    pub fixable: bool = false
+    pub trouble: str = ""
+    pub line_ready: bool = true
+    pub placing: bool = false
+    pub read: bool = false
+    pub kept: u64 = 0
+    pub unsent: u64 = 0
+    pub unreadable: u64 = 0
+    pub asking: bool = false
+    pub clearing: bool = false
+    pub note: str = ""
+    priv wishes: Vec<Wish> = []
+}
+
+@derive(Copy, Eq, Show)
+pub enum Wish { Choose { choice: rakta.core.Choice }, OpenAtLogin { on: bool }, MoveLine, PutLineBack, SystemSettings }
+
+@derive(Copy)
+pub enum PrefAct { Ask { wish: Wish }, AskClear, CancelClear, Clear, Quit }
+
+pub fn Prefs.take_wishes(mut prefs: Prefs) -> Vec<Wish> { std.mem.replace(mut prefs.wishes, []) }
+
+pub fn Prefs.act(mut prefs: Prefs, move act: PrefAct) -> Option<str> {
+    match move act {
+        .Ask { wish } => {
+            prefs.trouble = ""
+            prefs.wishes.push(wish)
+        }
+        .AskClear => if prefs.can_clear() {
+            prefs.asking = true
+            prefs.note = ""
+            return .Some("cancel")
+        }
+        .CancelClear => {
+            prefs.asking = false
+            return .Some("clear")
+        }
+        .Clear => {
+            prefs.asking = false
+            prefs.clearing = true
+        }
+        .Quit => {}
+    }
+    .None
+}
+
+pub fn Prefs.cleared(mut prefs: Prefs, left: u64) {
+    prefs.clearing = false
+    prefs.unreadable = 0
+    prefs.note = if left == 0 { CLEARED } else { NOT_CLEARED }
+}
+
+pub fn Prefs.leave(mut prefs: Prefs) {
+    prefs.asking = false
+    prefs.note = ""
+}
+
+priv fn picked(choice: rakta.core.Choice) -> PrefAct { .Ask { wish: .Choose { choice } } }
+
+priv fn Prefs.can_clear(prefs: Prefs) -> bool { prefs.read && !prefs.clearing && prefs.kept + prefs.unreadable > 0 }
+
+pub fn draw_prefs<Msg: std.Storable>(mut v: ui.View<Msg>, prefs: Prefs, send: |move PrefAct| -> Msg) {
+    let settings = prefs.settings
+    v.col("prefs", ui.Box {}) { mut v =>
+        page_head(mut v, "Settings", "") { mut _v => }
+        if prefs.problem {
+            pref_row(mut v, "problem", "Rakta needs your attention", "${prefs.status}.") { mut v =>
+                if prefs.fixable { plain_button(mut v, "fix", "Open System Settings", send(.Ask { wish: .SystemSettings })) }
+            }
+        }
+        if !prefs.trouble.is_empty() { write(mut v, "trouble", prefs.trouble, BODY_PT, .Regular, RED_SOFT_TEXT, SAY_PITCH) }
+        pref_row(mut v, "trigger", "Hold to speak", "Tap once to go hands-free. ${settings.trigger.name()} still works with other keys.") { mut v =>
+            let triggers = rakta.core.triggers()
+            pick_one(mut v, "pick", "Hold to speak", [t.name() for t in triggers], place_of(triggers, settings.trigger), { i => send(picked(.Key { trigger: triggers[i] })) })
+        }
+        pref_row(mut v, "words", "Show words while speaking", "They hang below the line") { mut v =>
+            toggle(mut v, "switch", "Show words while speaking", settings.live_words, send(picked(.LiveWords { on: !settings.live_words })))
+        }
+        pref_row(mut v, "sound", "Play a sound", "When listening starts and stops") { mut v =>
+            toggle(mut v, "switch", "Play a sound", settings.sound, send(picked(.Sound { on: !settings.sound })))
+        }
+        draw_login(mut v, prefs.login, { on => send(.Ask { wish: .OpenAtLogin { on } }) })
+        draw_line_place(mut v, prefs, send)
+        block_head(mut v, "speech", "Speech", "") { mut _v => }
+        pref_row(mut v, "pack", "Speech pack", if prefs.problem || prefs.status.is_empty() { "The language you speak" } else { prefs.status }) { mut v =>
+            let packs = rakta.core.packs()
+            pick_one(mut v, "pick", "Speech pack", [p.name() for p in packs], place_of(packs, settings.pack), { i => send(picked(.Speech { pack: packs[i] })) })
+        }
+        pref_row(mut v, "letters", "Letters for Hindi", if settings.pack == .Hindi { "How Rakta writes what you say" } else { "Used with the Hindi speech pack" }) { mut v =>
+            let scripts = rakta.core.scripts()
+            pick_one(mut v, "pick", "Letters for Hindi", [s.letters() for s in scripts], place_of(scripts, settings.script), { i => send(picked(.Letters { script: scripts[i] })) })
+        }
+        block_head(mut v, "privacy", "Privacy", "") { mut _v => }
+        pref_row(mut v, "keep", "Keep history", if settings.history { "Text only, stored on this Mac" } else { "New dictations are deleted once they are inserted. What is already kept stays." }) { mut v =>
+            toggle(mut v, "switch", "Keep history", settings.history, send(picked(.History { on: !settings.history })))
+        }
+        draw_clear(mut v, prefs, send)
+        rule(mut v)
+        v.col("end", ui.Box { pad: ui.Insets { top: PREF_BELOW }, gap: QUIT_ABOVE }) { mut v =>
+            write(mut v, "passwords", "Rakta never reads password fields.", BODY_PT, .Regular, MUTED, ABOUT_PITCH)
+            plain_button(mut v, "quit", "Quit Rakta", send(.Quit))
+        }
+    }
+}
+
+priv fn draw_login<Msg: std.Storable>(mut v: ui.View<Msg>, login: AtLogin, send: |bool| -> Msg) {
+    match login {
+        .Unavailable => {}
+        .Blocked => pref_row(mut v, "login", "Open at login", "Turned off in System Settings, under Login Items") { mut v => plain_button(mut v, "allow", "Open System Settings", send(true)) }
+        .Off | .On => pref_row(mut v, "login", "Open at login", "Stays in the menu bar") { mut v => toggle(mut v, "switch", "Open at login", login == .On, send(login == .Off)) }
+    }
+}
+
+priv fn draw_line_place<Msg: std.Storable>(mut v: ui.View<Msg>, prefs: Prefs, send: |move PrefAct| -> Msg) {
+    let about = if !prefs.line_ready {
+        "You can move it once Rakta is ready"
+    } else if prefs.placing {
+        "Drag the small red line to where you want it"
+    } else if prefs.settings.home is .Some(_) {
+        "Where you put it"
+    } else {
+        "At the bottom of the screen"
+    }
+    pref_row(mut v, "line", "Place of the line", about) { mut v =>
+        if prefs.line_ready {
+            v.row("acts", ui.Box { w: .Hug, gap: PREF_ACTS }) { mut v =>
+                if prefs.settings.home is .Some(_) { quiet_button(mut v, "back", "Put the line back", send(.Ask { wish: .PutLineBack })) }
+                plain_button(mut v, "move", "Move the line", send(.Ask { wish: .MoveLine }))
+            }
+        }
+    }
+}
+
+priv fn draw_clear<Msg: std.Storable>(mut v: ui.View<Msg>, prefs: Prefs, send: |move PrefAct| -> Msg) {
+    if prefs.asking {
+        v.key(.Escape, ui.Mods {}, send(.CancelClear))
+        pref_row(mut v, "history", "Delete history?", rakta.core.clear_question(prefs.kept, prefs.unsent)) { mut v =>
+            quiet_button(mut v, "cancel", "Cancel", send(.CancelClear))
+            main_button(mut v, "delete", "Delete", send(.Clear))
+        }
+        return
+    }
+    let about = if prefs.clearing {
+        "Deleting"
+    } else if !prefs.read {
+        "Reading your history"
+    } else if prefs.note.is_empty() {
+        rakta.core.kept_line(prefs.kept, prefs.unreadable)
+    } else {
+        prefs.note
+    }
+    pref_row(mut v, "history", "Kept so far", about) { mut v =>
+        if prefs.can_clear() { plain_button(mut v, "clear", "Delete history", send(.AskClear)) }
+    }
+}
+
+priv fn pref_row<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, name: str, about: str, side: |mut ui.View<Msg>| -> ()) {
+    v.col("$key-row", ui.Box {}) { mut v => rule(mut v) }
+    v.row(key, ui.Box { min_h: PREF_HEIGHT, align: .Center, gap: PREF_GAP, pad: ui.Insets { top: PREF_PAD, bottom: PREF_PAD } }) { mut v =>
+        v.col("text", ui.Box { w: .Fill }) { mut v =>
+            write(mut v, "name", name, ROW_PT, .Semibold, TEXT, ROW_PITCH)
+            write(mut v, "about", about, BODY_PT, .Regular, MUTED, ABOUT_PITCH)
+        }
+        side(mut v)
+    }
+}
+
+priv fn place_of<T: std.Eq>(items: [T], item: T) -> u64 {
+    for i in 0..items.len() { if items[i] == item { return i } }
+    0
+}

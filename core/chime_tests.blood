@@ -1,0 +1,31 @@
+namespace rakta.core
+
+priv const MS: u64 = 1000000
+
+priv fn rung(states: [(DictationState, u64)], on: bool) -> str {
+    let chime = Chime {}
+    let out = ""
+    for (state, ms) in states {
+        if chime.hear(state, on, ms * MS) is .Some(cue) { out.push("${std.text.show(cue)}@$ms ") }
+    }
+    out
+}
+
+priv const HOLD: [(DictationState, u64); 7] = [(.Ready, 0), (.Listening { id: 1 }, 10), (.Listening { id: 1 }, 100), (.Listening { id: 1 }, 170), (.Listening { id: 1 }, 900), (.Finishing { id: 1 }, 1000), (.Ready, 1100)]
+
+test "a sound marks the start and the stop of listening, once each" {
+    assert rung(HOLD, true) == "Cue.Start@170 Cue.Stop@1000 "
+    assert rung(HOLD, false) == ""
+}
+
+test "a key pressed straight after the trigger makes no sound" {
+    assert rung([(.Listening { id: 1 }, 0), (.Listening { id: 1 }, 90), (.Ready, 100), (.Ready, 400)], true) == ""
+}
+
+test "going hands-free keeps listening without a second sound" {
+    assert rung([(.Listening { id: 1 }, 0), (.Locked { id: 1 }, 100), (.Locked { id: 1 }, 200), (.Locked { id: 1 }, 5000), (.Finishing { id: 1 }, 6000)], true) == "Cue.Start@200 Cue.Stop@6000 "
+}
+
+test "each dictation sounds again" {
+    assert rung([(.Listening { id: 1 }, 0), (.Listening { id: 1 }, 200), (.Finishing { id: 1 }, 400), (.Listening { id: 2 }, 500), (.Listening { id: 2 }, 700), (.Ready, 800)], true) == "Cue.Start@200 Cue.Stop@400 Cue.Start@700 Cue.Stop@800 "
+}

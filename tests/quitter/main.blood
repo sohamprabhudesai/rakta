@@ -54,10 +54,11 @@ priv fn dictate_forever(root: str, samples: [f32]) needs { std.sys.Clock, std.sy
     let orders: std.sync.Channel<rakta.dictate.Order> = std.sync.Channel.unbounded()
     let jobs: std.sync.Channel<rakta.dictate.Job> = std.sync.Channel.unbounded()
     let news: std.sync.Channel<rakta.dictate.News> = std.sync.Channel.unbounded()
+    let history: std.sync.Atomic<bool> = std.sync.Atomic.new(true)
     scope {
         let rules = fork { rakta.dictate.decide(events, orders, jobs, news) }
         let ear = fork { play(samples, orders, jobs) }
-        let scribe = fork { rakta.dictate.write_down(root, ["models"], rakta.core.Settings {}, jobs, events, news) }
+        let scribe = fork { rakta.dictate.write_down(root, ["models"], rakta.core.Settings {}, jobs, events, news, history) }
         while true {
             let item = news.recv() catch { std.sync.ChannelClosed { .. } => break }
             match item {

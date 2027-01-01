@@ -1,0 +1,67 @@
+namespace rakta.kit
+
+priv const SLOT_WIDTH: f32 = 52.0
+priv const SLOT_HEIGHT: f32 = 30.0
+priv const THUMB: f32 = 22.0
+priv const THUMB_EDGE: f32 = 3.0
+priv const SLIDE_S: f32 = 0.18
+priv const PICK_SIDE: f32 = 14.0
+priv const PICK_GAP: f32 = 8.0
+priv const PICK_MARK: f32 = 14.0
+priv const PICK_PITCH: f32 = 23.0
+
+pub fn toggle<Msg>(mut v: ui.View<Msg>, key: str, label: str, on: bool, move msg: Msg) {
+    let id = v.scope_id().child(key)
+    let frame = v.style(ui.Style { bg: .Some(ui.Color.clear()), hover_bg: .Some(ui.Color.clear()), pressed_bg: .Some(ui.Color.clear()), radius: SLOT_HEIGHT / 2.0 })
+    v.row(key, ui.Box { w: .Fixed { pt: SLOT_WIDTH }, h: .Fixed { pt: CONTROL_HEIGHT }, align: .Center, style: frame }) { mut v =>
+        v.on_click(move msg)
+        v.describe_label(label)
+        v.describe_switch(on)
+        let way = v.spring("way", if on { 1.0 } else { 0.0 }, .{ enter: .{ duration: SLIDE_S, bounce: 0.0 }, exit: .{ duration: SLIDE_S, bounce: 0.0 } })
+        let slot = v.style(ui.Style {
+            bg: .Some(ui.Color.mix_srgb(paint(RAISED), paint(RED), way))
+            border: .Some(ui.Color.mix_srgb(paint(MUTED), paint(RED_BORDER), way))
+            border_w: LINE_WIDTH
+            radius: SLOT_HEIGHT / 2.0
+            focus_for: id
+        })
+        let left = LINE_WIDTH + THUMB_EDGE + way * (SLOT_WIDTH - THUMB - (LINE_WIDTH + THUMB_EDGE) * 2.0)
+        v.row("slot", ui.Box { w: .Fixed { pt: SLOT_WIDTH }, h: .Fixed { pt: SLOT_HEIGHT }, align: .Center, pad: ui.Insets { left }, style: slot }) { mut v =>
+            v.rect("thumb", ui.Box { w: .Fixed { pt: THUMB }, h: .Fixed { pt: THUMB }, style: v.style(ui.Style { bg: .Some(paint(TEXT)), radius: THUMB / 2.0 }) })
+        }
+        v.decorative()
+    }
+}
+
+pub fn pick_one<Msg>(mut v: ui.View<Msg>, key: str, about: str, names: [str], chosen: u64, send: |u64| -> Msg) {
+    v.row(key, ui.Box { w: .Hug, gap: PICK_GAP }) { mut v =>
+        for i in 0..names.len() { pick_button(mut v, "pick$i", names[i], "$about: ${names[i]}", i == chosen, send(i)) }
+    }
+}
+
+priv fn pick_button<Msg>(mut v: ui.View<Msg>, key: str, name: str, label: str, here: bool, move msg: Msg) {
+    let style = ui.Style {
+        bg: .Some(if here { paint(SELECTED) } else { ui.Color.clear() })
+        hover_bg: .Some(paint(if here { SELECTED } else { RAISED }))
+        pressed_bg: .Some(paint(if here { SELECTED_LINE } else { LINE }))
+        border: .Some(paint(if here { SELECTED_LINE } else { LINE }))
+        border_w: LINE_WIDTH
+        radius: CONTROL_RADIUS
+        focus_for: v.scope_id().child(key)
+    }
+    let side = PICK_SIDE + LINE_WIDTH
+    v.row(key, ui.Box { w: .Hug, h: .Fixed { pt: CONTROL_HEIGHT }, gap: PICK_GAP, align: .Center, pad: ui.Insets { left: side, right: side }, style: v.style(style) }) { mut v =>
+        v.on_click(move msg)
+        v.describe_label(label)
+        v.describe_radio(here)
+        if here { v.canvas_static("mark", ui.Size.new(PICK_MARK, PICK_MARK)) { mut c => draw_tick(mut c, paint(TEXT)) } }
+        write(mut v, "name", name, BODY_PT, .Semibold, if here { TEXT } else { MUTED }, PICK_PITCH)
+        v.decorative()
+    }
+}
+
+priv fn draw_tick(mut c: ui.canvas.Ctx, ink: ui.Color) {
+    let pen = ui.canvas.StrokeStyle { width: ICON_STROKE, ink, caps: ui.CAP_ROUND }
+    c.line(ui.canvas.Pt { x: 2.0, y: 7.5 }, ui.canvas.Pt { x: 5.5, y: 11.0 }, pen)
+    c.line(ui.canvas.Pt { x: 5.5, y: 11.0 }, ui.canvas.Pt { x: 12.0, y: 3.5 }, pen)
+}
