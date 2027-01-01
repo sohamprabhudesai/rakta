@@ -4,7 +4,7 @@ priv fn listed(words: Words) -> str { std.text.join(["${c.heard}>${c.written}" f
 
 priv fn learned(pairs: [(str, str)]) -> Words {
     let words = Words {}
-    for (heard, written) in pairs { assert words.correct(heard, written) }
+    for (heard, written) in pairs { assert words.correct(heard, written, true) }
     words
 }
 
@@ -30,7 +30,7 @@ test "correcting a word to itself removes its correction" {
 
 test "a correction needs a word and something to write" {
     let words = learned([("nita", "Neeto")])
-    for (heard, written) in [("", "x"), (" ?! ", "x"), ("nita", ""), ("nita", " \n")] { assert !words.correct(heard, written) }
+    for (heard, written) in [("", "x"), (" ?! ", "x"), ("nita", ""), ("nita", " \n")] { assert !words.correct(heard, written, true) }
     assert listed(words) == "nita>Neeto"
 }
 
@@ -46,17 +46,84 @@ test "a correction is removed whatever its capitals and punctuation" {
 test "words read back as they were written" {
     let words = learned([("blocars", "blockers"), ("say \"hi\"", "say \\ hi\n"), ("मीटिंग", "meeting")])
     assert Words.decode(words.encode())?.corrections == words.corrections
-    assert learned([("nita", "Neeto")]).encode() == "{\"version\":1,\"corrections\":[{\"heard\":\"nita\",\"written\":\"Neeto\"}]}"
+    assert learned([("nita", "Neeto")]).encode() == "{\"version\":2,\"corrections\":[{\"heard\":\"nita\",\"written\":\"Neeto\",\"always\":true,\"times\":1,\"off\":false}],\"settled\":[]}"
 }
 
 test "damaged words and words from a newer Rakta are told apart" {
     for text in ["", "{", "{}", "[]", "{\"version\":1}", "{\"version\":0,\"corrections\":[]}", "{\"version\":1,\"corrections\":[{\"heard\":\"nita\"}]}", "{\"version\":1,\"corrections\":[{\"heard\":\"?\",\"written\":\"x\"}]}", "{\"version\":1,\"corrections\":[{\"heard\":\"nita\",\"written\":\" \"}]}"] {
         assert read_words_file(text) == .Err(.Damaged)
     }
-    assert read_words_file("{\"version\":2,\"corrections\":7}") == .Err(.Newer)
+    assert read_words_file("{\"version\":3,\"corrections\":7}") == .Err(.Newer)
 }
 
 test "the last of two corrections for a word in the file wins" {
     let text = "{\"version\":1,\"corrections\":[{\"heard\":\"nita\",\"written\":\"Nita\"},{\"heard\":\"NITA\",\"written\":\"Neeto\"}]}"
     assert read_words_file(text) == .Ok("NITA>Neeto")
+}
+
+test "words saved before there was a choice are favoured, and none are lost" {
+    let old = "{\"version\":1,\"corrections\":[{\"heard\":\"blocars\",\"written\":\"blockers\"},{\"heard\":\"nita\",\"written\":\"Neeto\"}]}"
+    let words = Words.decode(old)?
+    assert listed(words) == "blocars>blockers, nita>Neeto"
+    assert words.favoured() == ["Neeto", "blockers"]
+    assert Words.decode(words.encode())?.corrections == words.corrections
+}
+
+test "only words that are not always changed are favoured, each once, newest first" {
+    let words = Words {}
+    for (heard, written, always) in [("cloud", "Claude", false), ("okay", "OK", true), ("pria", "Priya", false), ("clot", "Claude", false)] { assert words.correct(heard, written, always) }
+    assert words.favoured() == ["Claude", "Priya"]
+    assert words.correct("pria", "Priya", true)
+    assert words.favoured() == ["Claude"]
+}
+
+test "two words that are each heard as the other are both favoured" {
+    let words = Words {}
+    assert words.correct("cloud", "Claude", false) && words.correct("Claude", "cloud", false)
+    assert listed(words) == "cloud>Claude, Claude>cloud"
+    assert words.favoured() == ["cloud", "Claude"]
+}
+
+test "a favoured word that was itself wrong is not favoured any more" {
+    let words = Words {}
+    assert words.correct("blocars", "blokers", false) && words.correct("blokers", "blockers", false)
+    assert words.favoured() == ["blockers"]
+}
+
+test "version 2 files from before times, off and settled pairs still open" {
+    let words = Words.decode("{\"version\":2,\"corrections\":[{\"heard\":\"cloud\",\"written\":\"Claude\",\"always\":false}]}")?
+    assert words.corrections[0].times == 1 && !words.corrections[0].off && words.settled.is_empty()
+}
+
+test "how often, off and settled pairs read back as they were written" {
+    let words = Words {}
+    for _ in 0..3 { assert words.correct("cloud", "Claude", false) }
+    words.stop("Claude")
+    words.change_back("versale", "Vercel")
+    words.answer(Ask { id: 1, question: .Stop, heard: "nickel", written: "Nikhil" }, false)
+    let back = Words.decode(words.encode())?
+    assert back.corrections == words.corrections && back.settled == words.settled
+    assert back.corrections[0].times == 3 && back.corrections[0].off
+    assert back.said("Versale", "vercel").never_swap && back.said("nickel", "Nikhil").no_stop
+}
+
+test "fixing a word to something else counts again and leaves settled pairs alone" {
+    let words = Words {}
+    for _ in 0..2 { assert words.correct("versal", "Vercel", false) }
+    words.change_back("versal", "Vercel")
+    assert words.corrections[0].times == 0 && words.favoured() == ["Vercel"]
+    assert words.correct("versal", "Versailles", false)
+    assert words.corrections[0].times == 1 && words.said("versal", "Vercel").never_swap
+    assert words.correct("versal", "Vercel", false)
+    assert words.corrections[0].times == 1 && words.settled.is_empty()
+}
+
+test "a name that is off is never favoured or swapped in, until it is always changed on purpose" {
+    let words = Words {}
+    assert words.correct("nickel", "Nikhil", false) && words.correct("nikil", "Nikhil", true)
+    words.stop("Nikhil")
+    assert words.correct("nicole", "Nikhil", false)
+    assert words.favoured().is_empty() && Corrector.new(words).fix("nikil nicole nickel") == "nikil nicole nickel"
+    assert words.correct("nikil", "Nikhil", true)
+    assert words.favoured() == ["Nikhil"] && Corrector.new(words).fix("nikil") == "Nikhil"
 }

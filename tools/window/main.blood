@@ -18,7 +18,7 @@ priv fn sample(lead: f32, many: u64) -> State {
     desk.fill(if many == 0 { samples() } else { made_up(many) })
     desk.choose(NOW_MS)
     let words = rakta.core.Words {}
-    for (heard, written) in [("cooper netties", "Kubernetes"), ("oh auth", "OAuth"), ("bhuvaneshwar", "Bhubaneswar"), ("pria", "Priya"), ("preeya", "Priya")] { let _ = words.correct(heard, written) }
+    for (heard, written, always) in [("cooper netties", "Kubernetes", false), ("okay", "OK", true), ("bhuvaneshwar", "Bhubaneswar", false), ("pria", "Priya", false), ("preeya", "Priya", false)] { let _ = words.correct(heard, written, always) }
     desk.words_are(words.spellings())
     State { desk, lead, words }
 }
@@ -71,14 +71,16 @@ priv fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
 priv fn make(mut s: State, change: rakta.kit.Change) {
     match change {
         .Erase { id } => s.desk.drop(id)
-        .Fix { id, heard, written } => {
+        .Fix { id, heard, written, always } => {
             let text = s.desk.text_of(id) ?? ""
-            s.desk.fixed(line(id, TODAY, 972, "Slack", text.replace(heard, written), .Inserted), true)
-            let _ = s.words.correct(heard, written)
+            let asks = s.words.favours(heard)
+            s.desk.fixed(line(id, TODAY, 972, "Slack", text.replace(heard, written), .Inserted), true, if asks { .Some(rakta.core.Ask { id, question: .Stop, heard: written.clone(), written: heard.clone() }) } else { .None })
+            if !asks { let _ = s.words.correct(heard, written, always) }
         }
+        .Answer { ask, yes } => s.words.answer(ask, yes)
         .Words => s.desk.words_are(s.words.spellings())
-        .Respell { old, heard, written } => {
-            s.words.respell(old, heard, written)
+        .Respell { old, rows } => {
+            s.words.respell(old, rows)
             s.desk.words_are(s.words.spellings())
         }
     }
@@ -88,6 +90,10 @@ priv fn show(mut s: State, name: str) {
     let cmds = ui.Cmds.new<Msg>()
     if name == "add" { on(mut s, .Desk { act: .Lex { act: .Add } }, mut cmds) }
     if name == "change" { on(mut s, .Desk { act: .Lex { act: .Change { at: 1 } } }, mut cmds) }
+    if name == "off" {
+        s.words.stop("Priya")
+        s.desk.words_are(s.words.spellings())
+    }
     if name == "remove" { on(mut s, .Desk { act: .Lex { act: .Remove { at: 1 } } }, mut cmds) }
     let acts: Vec<rakta.kit.HomeAct> = if name == "bin" {
         [.Delete { id: NOW_MS - 1 }]
@@ -95,6 +101,8 @@ priv fn show(mut s: State, name: str) {
         [.Fix { id: NOW_MS }]
     } else if name == "fix" {
         [.Fix { id: NOW_MS }, .Pick { at: 14 }, .Write { text: "mock-up" }]
+    } else if name == "stop" {
+        [.Fix { id: NOW_MS }, .Pick { at: 0 }, .Write { text: "Prayer" }, .SaveFix]
     } else if name != "unsent" {
         []
     } else {

@@ -71,7 +71,7 @@ priv fn share_as_written(results: [Result]) -> str {
 }
 
 pub fn transcribe(mut asr: rakta.asr.Asr, language: str, samples: [f32]) -> str needs { rakta.asr.TinyAsr } fails { rakta.asr.Failure } {
-    asr.start(language, "")?
+    asr.start(language, [])?
     let at: u64 = 0
     while at < samples.len() {
         let end = std.num.min(at + 1600, samples.len())

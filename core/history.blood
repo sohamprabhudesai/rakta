@@ -57,7 +57,7 @@ pub fn Entry.fix(entry: Entry, heard: str, written: str) -> Option<Entry> {
 
 priv fn fixed_text(text: str, heard: str, written: str) -> Option<str> {
     let words = Words {}
-    if !words.correct(heard, written) { return .None }
+    if !words.correct(heard, written, true) { return .None }
     let fixed = Corrector.new(words).fix(text)
     if fixed == text { .None } else { .Some(fixed) }
 }

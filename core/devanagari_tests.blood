@@ -1,0 +1,17 @@
+namespace rakta.core
+
+test "a name is spelled in Devanagari the ways the Hindi pack may hear it" {
+    assert devanagari_forms("Neeto") == ["नीटो", "नीतो"]
+    assert devanagari_forms("Claude") == ["क्लॉड", "क्लॉद"]
+    assert devanagari_forms("blockers") == ["ब्लॉकर्स"]
+    assert devanagari_forms("Rakta") == ["रक्टा", "रक्ता"]
+    assert devanagari_forms("Ankur") == ["अंकुर"]
+    assert devanagari_forms("Supabase") == ["सुपाबेस"]
+    assert devanagari_forms("Shweta") == ["श्वेटा", "श्वेता"]
+    assert devanagari_forms("Kavya") == ["काव्या"]
+    assert devanagari_forms("Anaya") == ["अनाया"]
+}
+
+test "only words read as words are spelled in Devanagari" {
+    for word in ["", "a", "JSON", "GPT-5", "k8s", "नीटो", "Zoë"] { assert devanagari_forms(word).is_empty() }
+}

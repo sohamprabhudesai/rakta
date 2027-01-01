@@ -1,0 +1,13 @@
+namespace rakta.spell
+
+pub shareable extern service SpellLib {
+    fn check(word: [u8], wait_ms: u32) -> i32 = "rk_spell_check"
+    fn warm() -> () = "rk_spell_warm"
+}
+
+priv const WAIT_MS: u32 = 200
+priv const MISSPELT: i32 = 0
+
+pub layer Mac: rakta.core.Speller needs { SpellLib } {
+    fn knows(word: str) -> bool { SpellLib.check(std.bytes.of_str(word), WAIT_MS) != MISSPELT }
+}

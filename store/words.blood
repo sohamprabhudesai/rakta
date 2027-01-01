@@ -11,9 +11,9 @@ pub fn load_words(root: str) -> rakta.core.Words needs { std.sys.Fs } fails { st
     rakta.core.Words.decode(text)?
 }
 
-pub fn correct_word(root: str, heard: str, written: str) -> bool needs { std.sys.Fs } fails { std.sys.IoError, rakta.core.BadEntry } {
+pub fn correct_word(root: str, heard: str, written: str, always: bool) -> bool needs { std.sys.Fs } fails { std.sys.IoError, rakta.core.BadEntry } {
     let (words, damaged) = words_to_change(root)?
-    if !words.correct(heard, written) { return false }
+    if !words.correct(heard, written, always) { return false }
     if damaged { keep_damaged(root)? }
     save_words(root, words)?
     true
@@ -26,10 +26,31 @@ pub fn forget_word(root: str, heard: str) needs { std.sys.Fs } fails { std.sys.I
     save_words(root, words)?
 }
 
-pub fn Store.fix_word(store: Store, id: u64, heard: str, written: str) -> Option<rakta.core.Entry> needs { std.sys.Fs } fails { std.sys.IoError, rakta.core.BadEntry } {
-    let fixed = store.fix_entry(id, heard, written)?
-    let _ = correct_word(store.root, heard, written)?
-    fixed
+pub struct Fixed { pub entry: rakta.core.Entry, pub ask: Option<rakta.core.Ask>, pub remembered: bool }
+
+pub fn Store.fix_word(store: Store, id: u64, heard: str, written: str, always: bool) -> Option<Fixed> needs { rakta.core.Speller, std.sys.Fs } fails { std.sys.IoError } {
+    let .Some(before) = store.entry(id) else { return .None }
+    let .Some(entry) = before.fix(heard, written) else { return .None }
+    store.write(entry, .Truncate)?
+    let lesson = try { Option<rakta.core.Lesson>.Some(learn_fix(store.root, rakta.core.Fix.of(before.text, heard, written, always))?) } catch { std.sys.IoError { .. } | rakta.core.BadEntry.Damaged | rakta.core.BadEntry.Newer => Option<rakta.core.Lesson>.None }
+    let ask: Option<rakta.core.Ask> = if lesson == .Some(.Stop) { .Some(rakta.core.Ask { id, question: .Stop, heard: written.clone(), written: heard.clone() }) } else { .None }
+    .Some(Fixed { entry, ask, remembered: lesson is .Some(_) })
+}
+
+pub fn answer_ask(root: str, ask: rakta.core.Ask, yes: bool) needs { std.sys.Fs } fails { std.sys.IoError, rakta.core.BadEntry } {
+    let words = load_words(root)?
+    words.answer(ask, yes)
+    save_words(root, words)?
+}
+
+priv fn learn_fix(root: str, fix: rakta.core.Fix) -> rakta.core.Lesson needs { rakta.core.Speller, std.sys.Fs } fails { std.sys.IoError, rakta.core.BadEntry } {
+    let (words, damaged) = words_to_change(root)?
+    let lesson = words.learn(fix)
+    if lesson is .Learned | .Back {
+        if damaged { keep_damaged(root)? }
+        save_words(root, words)?
+    }
+    lesson
 }
 
 priv fn words_to_change(root: str) -> (rakta.core.Words, bool) needs { std.sys.Fs } fails { std.sys.IoError, rakta.core.BadEntry } {
@@ -52,9 +73,9 @@ priv fn save_words(root: str, words: rakta.core.Words) needs { std.sys.Fs } fail
 
 priv fn words_path(root: str) -> str { "$root/words.json" }
 
-pub fn respell_words(root: str, old: [str], heard: [str], written: str) -> rakta.core.Words needs { std.sys.Fs } fails { std.sys.IoError, rakta.core.BadEntry } {
+pub fn respell_words(root: str, old: [str], rows: [rakta.core.Correction]) -> rakta.core.Words needs { std.sys.Fs } fails { std.sys.IoError, rakta.core.BadEntry } {
     let (words, damaged) = words_to_change(root)?
-    words.respell(old, heard, written)
+    words.respell(old, rows)
     if damaged { keep_damaged(root)? }
     save_words(root, words)?
     words

@@ -11,7 +11,8 @@ The first match wins:
 1. A spelling the user taught (`Letters.teach`). The dictionary in task 2.3 can use this.
 2. Names and common Hindi words whose usual spelling breaks the rules: नहीं is “nahi”, क्योंकि is “kyunki”.
 3. English words: मीटिंग is “meeting”. Small spelling differences are allowed in longer words, and so are endings (“meetings”, “teacheron”) and joined words (“headlight”).
-4. Rules for everything else: silent vowels are dropped, nasal sounds become n or m, and long vowels are doubled only where people usually do.
+4. Words the user has fixed, if they sound like this one: नीटो is “Neeto” once Neeto is favoured.
+5. Rules for everything else: silent vowels are dropped, nasal sounds become n or m, and long vowels are doubled only where people usually do.
 
 A word is spelled the same wherever it appears, apart from a capital at the start of a sentence. So live words do not change spelling as more is heard. `Letters.write` takes a whole text; `Letters.write_next` takes one piece at a time.
 
@@ -20,6 +21,8 @@ Text already in English letters, numbers and punctuation are left alone. “।�
 ## The word lists
 
 `core/letters_words.blood` has about 3,570 Devanagari spellings in 90 KB: 290 names, 620 Hindi words and 2,500 English words. They were written for Rakta, not copied from another list. Each line is the English-letter spelling, then the Devanagari forms.
+
+`core/everyday.blood` is different. It has about 1,000 everyday Hindi words, and 160 verbs with their endings, that the rules already spell well. Nothing is converted with it. Rakta uses it only to tell real words from misheard names.
 
 ## Accuracy
 
@@ -53,7 +56,7 @@ On an M4 Mac, four sentences take about 0.012 ms. Loading the lists takes about 
 ## Known limits
 
 - Words that mean two things get one spelling: बस is always “bas”, never “bus”, and पे is “pe”, never “pay”.
-- English words not in the list are spelled by sound: ब्लॉकर्स becomes “blocars”. A corrected word fixes it for good; see `docs/ARCHITECTURE.md`.
+- English words not in the list are spelled by sound: ब्लॉकर्स becomes “blocars”. Fixing the word teaches Rakta its spelling; see `docs/ARCHITECTURE.md`.
 - Names that are also ordinary words stay lowercase, such as कविता. So do names with a Marathi ending, such as पुण्याला.
 - Words the pack hears wrongly stay wrong.
 - Marathi is readable, but follows Hindi spelling habits.

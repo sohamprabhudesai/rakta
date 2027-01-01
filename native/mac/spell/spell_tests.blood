@@ -1,0 +1,29 @@
+namespace rakta.spell
+
+priv fn patient(word: str) -> i32 needs { SpellLib } { SpellLib.check(std.bytes.of_str(word), 10000) }
+
+test "the Mac tells words from sounds, in three kinds of English" {
+    provide { SpellLib, Mac } {
+        SpellLib.warm()
+        for word in ["cloud", "colour", "color", "Jason", "nickel"] { assert patient(word) == 1 }
+        for word in ["versal", "teh", "zqxvv"] { assert patient(word) == 0 }
+        assert rakta.core.Speller.knows("cloud") && !rakta.core.Speller.knows("versal")
+    }
+}
+
+test "a word that cannot be checked counts as known" {
+    provide { SpellLib, Mac } {
+        assert rakta.core.Speller.knows("")
+        assert SpellLib.check([255, 254], 200) == -1
+    }
+}
+
+test "no answer in time counts as known, and later words still get one" {
+    provide { SpellLib } {
+        assert SpellLib.check(std.bytes.of_str("versal"), 0) == -1
+        let answer: i32 = -1
+        let began = std.perf.now_ns()
+        while answer == -1 && std.perf.now_ns() - began < 10000000000 { answer = patient("versal") }
+        assert answer == 0
+    }
+}

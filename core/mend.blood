@@ -4,6 +4,7 @@ pub struct Mend {
     pub id: u64
     pub words: Vec<str>
     pub written: str
+    pub always: bool
     priv text: str
     priv first: u64
     priv end: u64
@@ -11,7 +12,7 @@ pub struct Mend {
 }
 
 pub fn Mend.new(id: u64, text: str) -> Mend {
-    Mend { id, words: [word.clone() for word in std.text.split_whitespace(text)], written: "", text: text.clone(), first: 0, end: 0, typed: false }
+    Mend { id, words: [word.clone() for word in std.text.split_whitespace(text)], written: "", always: false, text: text.clone(), first: 0, end: 0, typed: false }
 }
 
 pub fn Mend.pick(mut mend: Mend, at: u64) {

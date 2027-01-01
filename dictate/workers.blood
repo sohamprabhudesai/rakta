@@ -37,7 +37,7 @@ pub enum News {
 @derive(Copy)
 priv struct Recorder { id: u64, mic: rakta.mic.MicHandle }
 
-priv struct Recording { id: Option<u64>, samples: Vec<f32>, whole: bool }
+priv struct Recording { id: Option<u64>, samples: Vec<f32>, whole: bool, favoured: Vec<str> = [] }
 
 priv fn reason(err: [u8]) -> str {
     let end: u64 = 0
@@ -135,8 +135,7 @@ pub fn write_down(root: str, folders: [str], settings: rakta.core.Settings, jobs
             .Err(.Closed) => { break }
             .Ok(.Start { id }) => {
                 learn(root, mut writer, mut warned, news)
-                writer.begin()
-                recording = Recording { id: .Some(id), samples: [], whole: (try asr.start(pack.language(), "")).is_ok() }
+                recording = begin(mut asr, mut writer, pack.language(), id)
             }
             .Ok(.Audio { samples }) => {
                 let .Some(id) = recording.id else { continue }
@@ -216,13 +215,20 @@ priv fn words_from(parts: [rakta.core.Part]) -> Vec<rakta.asr.Word> { [rakta.asr
 
 priv fn no_recording() -> Recording { Recording { id: .None, samples: [], whole: false } }
 
-priv fn words_of(mut asr: rakta.asr.Asr, language: str, recording: Recording) -> str needs { rakta.asr.TinyAsr } fails { rakta.asr.Failure } {
-    if recording.whole && (try asr.finish()) is .Ok(text) { return text.clone() }
-    hear_again(mut asr, language, recording.samples)?
+priv fn begin(mut asr: rakta.asr.Asr, mut writer: rakta.core.Writer, language: str, id: u64) -> Recording needs { rakta.asr.TinyAsr } {
+    writer.begin()
+    let favoured = writer.favoured()
+    let started = (try asr.start(language, favoured)).is_ok()
+    Recording { id: .Some(id), samples: [], whole: started, favoured }
 }
 
-priv fn hear_again(mut asr: rakta.asr.Asr, language: str, samples: [f32]) -> str needs { rakta.asr.TinyAsr } fails { rakta.asr.Failure } {
-    asr.start(language, "")?
-    asr.push(samples)?
+priv fn words_of(mut asr: rakta.asr.Asr, language: str, recording: Recording) -> str needs { rakta.asr.TinyAsr } fails { rakta.asr.Failure } {
+    if recording.whole && (try asr.finish()) is .Ok(text) { return text.clone() }
+    hear_again(mut asr, language, recording)?
+}
+
+priv fn hear_again(mut asr: rakta.asr.Asr, language: str, recording: Recording) -> str needs { rakta.asr.TinyAsr } fails { rakta.asr.Failure } {
+    asr.start(language, recording.favoured)?
+    asr.push(recording.samples)?
     asr.finish()?
 }

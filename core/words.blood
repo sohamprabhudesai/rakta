@@ -1,21 +1,24 @@
 namespace rakta.core
 
-priv const WORDS_VERSION: u64 = 1
+priv const WORDS_VERSION: u64 = 2
+priv const FIRST_WORDS_VERSION: u64 = 1
 
 @derive(Eq, Show, std.Json)
-pub struct Correction { pub heard: str, pub written: str }
+pub struct Correction { pub heard: str, pub written: str, pub always: bool = false, pub times: u64 = 1, pub off: bool = false }
 
-pub struct Words { pub corrections: Vec<Correction> = [] }
+@derive(Eq, Show, std.Json)
+pub struct Choice { pub heard: str, pub written: str, pub never_swap: bool = false, pub no_always: bool = false, pub no_stop: bool = false, pub no_suggest: bool = false }
+
+pub struct Words { pub corrections: Vec<Correction> = [], pub settled: Vec<Choice> = [] }
 
 @derive(std.Json)
-priv struct WordsPage { version: u64, corrections: Vec<Correction> }
+priv struct WordsPage { version: u64, corrections: Vec<Correction>, settled: Vec<Choice> = [] }
 
-pub fn Words.correct(mut words: Words, heard: str, written: str) -> bool {
-    let .Some(new) = correction_of(heard, written) else { return false }
-    let key = key_of(new.heard)
-    for old in mut words.corrections { if key_of(old.written) == key { old.written = new.written.clone() } }
-    words.put(move new, key)
-    words.corrections.retain { c => c.heard != c.written }
+pub fn Words.correct(mut words: Words, heard: str, written: str, always: bool) -> bool {
+    let .Some(new) = correction_of(heard, written, always) else { return false }
+    if words.row_of(heard) is .Some(i) && words.corrections[i].written == new.written { new.times = words.corrections[i].times + 1 }
+    new.off = !always && words.is_off(new.written)
+    words.take_in(move new)
     true
 }
 
@@ -24,8 +27,81 @@ pub fn Words.forget(mut words: Words, heard: str) {
     words.corrections.retain { c => key_of(c.heard) != key }
 }
 
+pub fn Words.favoured(words: Words) -> Vec<str> {
+    let list: Vec<str> = []
+    let i = words.corrections.len()
+    while i > 0 {
+        i -= 1
+        let c = words.corrections[i].clone()
+        if !c.always && !c.off && !list.contains(c.written) { list.push(c.written) }
+    }
+    list
+}
+
+pub fn Words.favours(words: Words, name: str) -> bool {
+    let key = key_of(name)
+    words.corrections.any(|c| !c.always && !c.off && key_of(c.written) == key)
+}
+
+pub fn Words.said(words: Words, heard: str, written: str) -> Choice {
+    for pair in words.settled { if key_of(pair.heard) == key_of(heard) && key_of(pair.written) == key_of(written) { return pair.clone() } }
+    Choice { heard: heard.clone(), written: written.clone() }
+}
+
+pub fn Words.change_back(mut words: Words, heard: str, written: str) {
+    if words.row_of(heard) is .Some(i) && key_of(words.corrections[i].written) == key_of(written) {
+        words.corrections[i].always = false
+        words.corrections[i].times = 0
+    }
+    words.settle(heard, written, { mut pair => pair.never_swap = true })
+}
+
+pub fn Words.stop(mut words: Words, written: str) { words.switch_to(written, true) }
+
+priv fn Words.switch_to(mut words: Words, written: str, off: bool) {
+    let key = key_of(written)
+    for c in mut words.corrections { if key_of(c.written) == key { c.off = off } }
+}
+
+priv fn Words.is_off(words: Words, written: str) -> bool {
+    let key = key_of(written)
+    words.corrections.any(|c| c.off && key_of(c.written) == key)
+}
+
+pub fn Words.always_changes(words: Words, heard: str, written: str) -> bool {
+    let .Some(i) = words.row_of(heard) else { return false }
+    words.corrections[i].always && !words.corrections[i].off && key_of(words.corrections[i].written) == key_of(written)
+}
+
+priv fn Words.row_of(words: Words, heard: str) -> Option<u64> {
+    let key = key_of(heard)
+    for i in 0..words.corrections.len() { if key_of(words.corrections[i].heard) == key { return .Some(i) } }
+    .None
+}
+
+pub fn Words.settle(mut words: Words, heard: str, written: str, change: |mut Choice| -> ()) {
+    let pair = words.said(heard, written)
+    change(mut pair)
+    words.settled.retain { old => key_of(old.heard) != key_of(heard) || key_of(old.written) != key_of(written) }
+    if pair.never_swap || pair.no_always || pair.no_stop || pair.no_suggest { words.settled.push(move pair) }
+}
+
+pub fn Words.take_in(mut words: Words, move new: Correction) {
+    let (heard, written, always, off) = (new.heard.clone(), new.written.clone(), new.always, new.off)
+    let key = key_of(heard)
+    let meant = key_of(written)
+    for old in mut words.corrections {
+        let both_said = !old.always && !always && key_of(old.heard) == meant
+        if key_of(old.written) == key && !both_said { old.written = written.clone() }
+    }
+    words.put(move new, key)
+    words.corrections.retain { c => c.heard != c.written }
+    words.switch_to(written, off)
+    if words.said(heard, written).never_swap { words.settle(heard, written, { mut pair => pair.never_swap = false }) }
+}
+
 pub fn Words.encode(words: Words) -> str {
-    std.json.encode(WordsPage { version: WORDS_VERSION, corrections: [c.clone() for c in words.corrections] })
+    std.json.encode(WordsPage { version: WORDS_VERSION, corrections: [c.clone() for c in words.corrections], settled: [pair.clone() for pair in words.settled] })
 }
 
 pub fn Words.decode(text: str) -> Words fails { BadEntry } {
@@ -33,14 +109,16 @@ pub fn Words.decode(text: str) -> Words fails { BadEntry } {
         std.json.Bad { .. } => fail .Damaged
     }
     if version > WORDS_VERSION { fail .Newer }
-    if version < WORDS_VERSION { fail .Damaged }
+    if version < FIRST_WORDS_VERSION { fail .Damaged }
     let page = try { std.json.decode<WordsPage>(text)? } catch {
         std.json.Bad { .. } => fail .Damaged
     }
     let places: Map<str, u64> = Map.new()
     let words = Words {}
     for row in page.corrections {
-        let .Some(c) = correction_of(row.heard, row.written) else { fail .Damaged }
+        let .Some(c) = correction_of(row.heard, row.written, row.always) else { fail .Damaged }
+        c.times = row.times
+        c.off = row.off
         let key = key_of(c.heard)
         if places.lookup(key) is .Some(i) {
             words.corrections[i] = c.clone()
@@ -49,6 +127,7 @@ pub fn Words.decode(text: str) -> Words fails { BadEntry } {
             words.corrections.push(c.clone())
         }
     }
+    words.settled = [pair.clone() for pair in page.settled]
     words
 }
 
@@ -62,11 +141,11 @@ priv fn Words.put(mut words: Words, move new: Correction, key: str) {
     words.corrections.push(move new)
 }
 
-priv fn correction_of(heard: str, written: str) -> Option<Correction> {
+priv fn correction_of(heard: str, written: str, always: bool) -> Option<Correction> {
     let tokens = tokens_of(heard)
     let chosen = written.trim()
     if tokens.is_empty() || chosen.is_empty() { return .None }
-    .Some(Correction { heard: heard[tokens[0].start..tokens[tokens.len() - 1].end].clone(), written: chosen })
+    .Some(Correction { heard: heard[tokens[0].start..tokens[tokens.len() - 1].end].clone(), written: chosen, always })
 }
 
 priv fn key_of(text: str) -> str { phrase(text, tokens_of(text)) }

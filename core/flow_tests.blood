@@ -73,7 +73,7 @@ test "without corrections live words pass straight through" {
 
 test "a thousand corrections add no delay you could notice" {
     let words = Words {}
-    for i in 0..1000 { words.corrections.push(Correction { heard: "word$i again", written: "Word$i" }) }
+    for i in 0..1000 { words.corrections.push(Correction { heard: "word$i again", written: "Word$i", always: true }) }
     let corrector = Corrector.new(words)
     let said = std.text.repeat("so word7 again and word900 is here, ", 40)
     let start = std.perf.now_ns()
@@ -99,7 +99,7 @@ test "random words settle as the finished text whatever the corrections" (seed: 
     let pieces = ["a", "b", "c", "+b", "+,", "a.", "A", "b's", "+'s", "-", "+-", "\"a"]
     for _ in 0..300 {
         let words = Words {}
-        for _ in 0..4 { let _ = words.correct(joined([part(pieces[pick(mut state, 3)]) for _ in 0..pick(mut state, 3) + 1]), ["x", "y z", "b", "A"][pick(mut state, 4)]) }
+        for _ in 0..4 { let _ = words.correct(joined([part(pieces[pick(mut state, 3)]) for _ in 0..pick(mut state, 3) + 1]), ["x", "y z", "b", "A"][pick(mut state, 4)], true) }
         let corrector = Corrector.new(words)
         let said = [part(pieces[pick(mut state, pieces.len())]) for _ in 0..12]
         let flow = Flow {}

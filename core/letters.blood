@@ -5,6 +5,8 @@ pub struct Letters {
     priv words: Map<str, str>
     priv english: Map<str, str>
     priv loose: Map<str, str>
+    priv favoured: Map<str, str>
+    priv listed: Map<str, str>
 }
 
 @derive(Copy)
@@ -26,9 +28,10 @@ priv const SHORT_LOAN: u64 = 5
 priv const JOINED: u64 = 3
 
 pub fn Letters.new() -> Letters {
-    let letters = Letters { taught: Map.new(), words: Map.new(), english: Map.new(), loose: Map.new() }
+    let letters = Letters { taught: Map.new(), words: Map.new(), english: Map.new(), loose: Map.new(), favoured: Map.new(), listed: Map.new() }
     for line in NAMES.trim().lines() {
         let parts = line.split(" ")
+        letters.list(parts)
         for i in 1..parts.len() {
             letters.words.insert(fold(parts[i]), parts[0].clone())
             letters.loose.insert(loosen(fold(parts[i])), parts[0].clone())
@@ -36,10 +39,12 @@ pub fn Letters.new() -> Letters {
     }
     for line in HINDI.trim().lines() {
         let parts = line.split(" ")
+        letters.list(parts)
         for i in 1..parts.len() { letters.words.insert(fold(parts[i]), parts[0].clone()) }
     }
     for line in ENGLISH.trim().lines() {
         let parts = line.split(" ")
+        letters.list(parts)
         for i in 1..parts.len() {
             letters.english.insert(fold(parts[i]), parts[0].clone())
             letters.loose.insert(loosen(fold(parts[i])), parts[0].clone())
@@ -48,9 +53,60 @@ pub fn Letters.new() -> Letters {
     letters
 }
 
+priv fn Letters.list(mut letters: Letters, parts: [str]) {
+    let word = std.text.lower(parts[0])
+    if parts.len() > 1 && !letters.listed.contains(word) { letters.listed.insert(word, parts[1].clone()) }
+}
+
 pub fn Letters.teach(mut letters: Letters, word: str, spelling: str) {
     let key = fold(word.trim())
     if !key.is_empty() { letters.taught.insert(key, spelling.clone()) }
+}
+
+pub fn Letters.favour(mut letters: Letters, words: [str]) {
+    letters.favoured.clear()
+    let i = words.len()
+    while i > 0 {
+        i -= 1
+        for part in std.text.split_whitespace(words[i]) {
+            if alphabet_of(part) == .Devanagari { letters.favoured.insert(fold(bare_part(part)), bare_part(part)) }
+            if letters.listed.contains(std.text.lower(part)) { continue }
+            for form in devanagari_forms(part) {
+                letters.favoured.insert(fold(form), part.clone())
+                if count(form) >= SHORT_LOAN { letters.favoured.insert(loosen(fold(form)), part.clone()) }
+            }
+        }
+    }
+}
+
+pub fn Letters.sounds(letters: Letters, word: str) -> Vec<str> {
+    let ways: Vec<str> = ["", ""]
+    for part in std.text.split_whitespace(word) {
+        let forms = letters.forms_of(part)
+        if forms.is_empty() { return [] }
+        for i in 0..ways.len() {
+            if !ways[i].is_empty() { ways[i].push(" ") }
+            ways[i].push(forms[std.num.min(i, forms.len() - 1)])
+        }
+    }
+    if ways[0].is_empty() { [] } else if ways[0] == ways[1] { [ways[0].clone()] } else { ways }
+}
+
+priv fn is_everyday(letters: Letters, word: str) -> bool {
+    let .Some(form) = letters.listed.lookup(std.text.lower(word)) else { return false }
+    let typed = letters.spell(form)
+    std.text.lower(typed) == typed
+}
+
+priv fn Letters.forms_of(letters: Letters, part: str) -> Vec<str> {
+    if letters.listed.lookup(std.text.lower(part)) is .Some(form) { return [form] }
+    devanagari_forms(part)
+}
+
+priv fn Letters.favoured_for(letters: Letters, key: str) -> Option<str> {
+    if letters.favoured.lookup(key) is .Some(typed) { return .Some(typed) }
+    if count(key) < SHORT_LOAN { return .None }
+    letters.favoured.lookup(loosen(key))
 }
 
 pub fn Letters.write(letters: Letters, text: str) -> str {
@@ -125,6 +181,7 @@ priv fn Letters.spell(letters: Letters, word: str) -> str {
     if letters.english_for(key) is .Some(typed) { return typed }
     if letters.with_ending(key) is .Some(typed) { return typed }
     if letters.joined(key) is .Some(typed) { return typed }
+    if letters.favoured_for(key) is .Some(typed) { return typed }
     if loan(word, key) is .Some(typed) { return typed }
     sounded(sounds, false)
 }

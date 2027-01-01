@@ -39,7 +39,7 @@ pub fn hear(files: Files) -> Heard needs { std.sys.Fs, rakta.asr.TinyAsr } fails
 }
 
 priv fn say_back(mut asr: rakta.asr.Asr, samples: [f32]) -> str needs { rakta.asr.TinyAsr } fails { rakta.asr.Failure } {
-    asr.start("en", "")?
+    asr.start("en", [])?
     let at: u64 = 0
     while at < samples.len() {
         let end = std.num.min(at + STEP, samples.len())

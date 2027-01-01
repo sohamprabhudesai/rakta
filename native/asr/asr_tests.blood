@@ -18,8 +18,8 @@ test "a known clip is transcribed" {
     provide { std.sys.Host, TinyAsr } {
         let samples = wav_samples(std.sys.Fs.read("tests/fixtures/jfk.wav")?)
         let asr = Asr.load("models/en-ru-uk.tzf", "models/silero_vad.onnx")?
-        for vocabulary in ["", "Americans"] {
-            asr.start("en", vocabulary)?
+        for favoured in ["", "Americans", "Neeto|Claude Code|नीटो|"] {
+            asr.start("en", favoured.split("|"))?
             let at: u64 = 0
             while at < samples.len() {
                 let end = std.num.min(at + 1600, samples.len())
@@ -37,7 +37,7 @@ test "speech that starts on the first sample is heard by both packs" {
         let samples = wav_samples(std.sys.Fs.read("tests/fixtures/jfk.wav")?)
         for (model, lang) in [("models/en-ru-uk.tzf", "en"), ("models/hi-mr-ur.tzf", "hi")] {
             let asr = Asr.load(model, "models/silero_vad.onnx")?
-            asr.start(lang, "")?
+            asr.start(lang, [])?
             for i in 60..80 { asr.push(samples[i * 1600..i * 1600 + 1600])? }
             assert asr.finish()?.contains("can do for you")
             asr.unload()
@@ -50,9 +50,9 @@ test "silence stays empty in both packs" {
         let quiet: Vec<f32> = Vec.filled(16000, 0.0)
         for (model, lang) in [("models/en-ru-uk.tzf", "en"), ("models/hi-mr-ur.tzf", "hi")] {
             let asr = Asr.load(model, "models/silero_vad.onnx")?
-            asr.start(lang, "")?
+            asr.start(lang, [])?
             assert asr.finish()?.is_empty()
-            asr.start(lang, "")?
+            asr.start(lang, [])?
             asr.push(quiet)?
             assert asr.finish()?.is_empty()
             asr.unload()
@@ -73,8 +73,22 @@ test "a missing model gives a reason" {
 test "an unknown language gives a reason" {
     provide { TinyAsr } {
         let asr = Asr.load("models/en-ru-uk.tzf", "models/silero_vad.onnx")?
-        let started = try { asr.start("xx", "")? }
+        let started = try { asr.start("xx", [])? }
         assert started.is_err()
+        asr.unload()
+    }
+}
+
+test "a favoured word is heard, and is forgotten by the next session" {
+    provide { std.sys.Host, TinyAsr } {
+        let samples = wav_samples(std.sys.Fs.read("tests/fixtures/jfk.wav")?)
+        let asr = Asr.load("models/hi-mr-ur.tzf", "models/silero_vad.onnx")?
+        asr.strength = 2.0
+        for (favoured, wanted) in [("Neeto|अमेरिकन्स", "fellow अमेरिकन्स"), ("", "fellow Americans")] {
+            asr.start("hi", favoured.split("|"))?
+            asr.push(samples)?
+            assert asr.finish()?.contains(wanted)
+        }
         asr.unload()
     }
 }

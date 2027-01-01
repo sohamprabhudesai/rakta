@@ -201,7 +201,7 @@ test "a corrected word is right in the live words, the inserted text and history
         let tmp = std.r#test.TempDir.with_prefix("rakta-corrected")?
         defer tmp.close() ?? ()
         let words = rakta.core.Words {}
-        assert words.correct("blocars", "blockers") && words.correct("oh auth", "OAuth")
+        assert words.correct("blocars", "blockers", true) && words.correct("oh auth", "OAuth", true)
         let writer = rakta.core.Writer.new(rakta.core.Settings { pack: .Hindi })
         writer.learn(words)
         let first = spelled(mut writer, rakta.asr.Update { fresh: heard("ब्लॉकर्स oh"), changing: heard("au") })
@@ -219,7 +219,7 @@ test "a dictation uses the corrections on disk" {
     provide { std.sys.Host, rakta.asr.TinyAsr } {
         let tmp = std.r#test.TempDir.with_prefix("rakta-corrected")?
         defer tmp.close() ?? ()
-        assert rakta.store.correct_word(tmp.path(), "fellow americans", "friends")?
+        assert rakta.store.correct_word(tmp.path(), "fellow americans", "friends", true)?
         let jobs: std.sync.Channel<Job> = std.sync.Channel.unbounded()
         defer jobs.release()
         let events: std.sync.Channel<Heard> = std.sync.Channel.unbounded()
@@ -240,6 +240,32 @@ test "a dictation uses the corrections on disk" {
     }
 }
 
+test "a dictation favours the words on disk, and so does hearing it again" {
+    provide { std.sys.Host, rakta.asr.TinyAsr } {
+        let tmp = std.r#test.TempDir.with_prefix("rakta-favoured")?
+        defer tmp.close() ?? ()
+        assert rakta.store.correct_word(tmp.path(), "Americans", "अमेरिकन्स", false)?
+        let news: std.sync.Channel<News> = std.sync.Channel.unbounded()
+        defer news.release()
+        let writer = rakta.core.Writer.new(rakta.core.Settings { pack: .Hindi })
+        let warned = false
+        learn(tmp.path(), mut writer, mut warned, news)
+        let asr = rakta.asr.Asr.load("models/hi-mr-ur.tzf", "models/silero_vad.onnx")?
+        asr.strength = 2.0
+        let recording = begin(mut asr, mut writer, "hi", 1)
+        assert recording.whole
+        assert recording.favoured == ["अमेरिकन्स"]
+        recording.samples = clip()?
+        asr.push(recording.samples)?
+        let first = words_of(mut asr, "hi", recording)?
+        assert first.contains("fellow अमेरिकन्स")
+        recording.whole = false
+        let again = words_of(mut asr, "hi", recording)?
+        asr.unload()
+        assert again.contains("fellow अमेरिकन्स")
+    }
+}
+
 test "each dictation picks up the latest corrections, and an unreadable file is reported once" {
     provide { std.sys.Host } {
         let tmp = std.r#test.TempDir.with_prefix("rakta-corrected")?
@@ -251,16 +277,16 @@ test "each dictation picks up the latest corrections, and an unreadable file is 
         let warned = false
         learn(root, mut writer, mut warned, news)
         assert writer.whole("nita") == "nita"
-        assert rakta.store.correct_word(root, "nita", "Neeto")?
+        assert rakta.store.correct_word(root, "nita", "Neeto", true)?
         learn(root, mut writer, mut warned, news)
         assert writer.whole("nita") == "Neeto"
         rakta.store.forget_word(root, "nita")?
         learn(root, mut writer, mut warned, news)
         assert writer.whole("nita") == "nita"
         assert news.try_recv().is_err()
-        assert rakta.store.correct_word(root, "nita", "Neeto")?
+        assert rakta.store.correct_word(root, "nita", "Neeto", true)?
         learn(root, mut writer, mut warned, news)
-        for text in ["{", "{\"version\":2}"] {
+        for text in ["{", "{\"version\":3}"] {
             std.sys.write_text("$root/words.json", text)?
             learn(root, mut writer, mut warned, news)
             assert writer.whole("nita") == "Neeto"

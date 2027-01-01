@@ -198,10 +198,10 @@ test "a word is chosen, typed again and saved" {
     w.input_with(mut desk, .Focus { id: field }, show_desk, change_desk)
     desk_frame(mut w, desk)
     w.input_with(mut desk, .Key { key: .Enter, mods: ui.Mods {} }, show_desk, change_desk)
-    assert desk.take_changes() == [Change.Fix { id: 3, heard: "Second", written: "Seconds" }]
+    assert desk.take_changes() == [Change.Fix { id: 3, heard: "Second", written: "Seconds", always: false }]
     tell_desk(mut desk, .SaveFix)
     assert desk.take_changes().is_empty()
-    desk.fixed(spoken_line(3, DAY, "Seconds words"), true)
+    desk.fixed(spoken_line(3, DAY, "Seconds words"), true, .None)
     desk_frame(mut w, desk)
     assert w.rect_of(mend_of(3)) is .None && desk.journal.days[0].entries[0].text == "Seconds words"
     assert desk.journal.trouble.is_empty()
@@ -290,4 +290,38 @@ test "Save cannot be pressed until something would change" {
     assert w.rect_of(save) == .Some(before)
     press(mut w, mut desk, save)
     assert desk.take_changes().len() == 1
+}
+
+test "Always change is off until it is chosen in Fix a word" {
+    let desk = filled_desk()
+    tell_desk(mut desk, .Fix { id: 3 })
+    tell_desk(mut desk, .Pick { at: 0 })
+    tell_desk(mut desk, .Write { text: "Seconds" })
+    assert desk.journal.mend is .Some(mend) && !mend.always
+    let w = desk_scene(desk)
+    press(mut w, mut desk, mend_of(3).child("always").child("switch"))
+    tell_desk(mut desk, .SaveFix)
+    assert desk.take_changes() == [Change.Fix { id: 3, heard: "Second", written: "Seconds", always: true }]
+}
+
+test "the question after a fix is asked once, under its own entry" {
+    let desk = filled_desk()
+    let ask = rakta.core.Ask { id: 3, question: .Stop, heard: "nickel", written: "Nikhil" }
+    for (button, yes) in [("yes", true), ("no", false)] {
+        desk.fixed(spoken_line(3, DAY, "A nickel"), true, .Some(ask.clone()))
+        let w = desk_scene(desk)
+        press(mut w, mut desk, page_home().child("entry3").child("ask").child(button))
+        assert desk.take_changes() == [Change.Answer { ask: ask.clone(), yes }]
+        desk_frame(mut w, desk)
+        assert w.rect_of(page_home().child("entry3").child("ask")) is .None
+    }
+}
+
+test "a question goes away when another fix starts" {
+    let desk = filled_desk()
+    desk.fixed(spoken_line(3, DAY, "A nickel"), true, .Some(rakta.core.Ask { id: 3, question: .Stop, heard: "nickel", written: "Nikhil" }))
+    tell_desk(mut desk, .Fix { id: 2 })
+    assert desk.journal.ask is .None
+    desk.not_answered()
+    assert !desk.journal.trouble.is_empty()
 }
