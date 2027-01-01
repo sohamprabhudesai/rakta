@@ -7,6 +7,9 @@ priv const STAYS_S: f32 = 3.0
 priv const FADE_OUT_S: f32 = 0.3
 priv const LINE_ROOM: f32 = 480.0
 priv const LINE_HEIGHT: f32 = 280.0
+priv const ROOM_ABOVE: f32 = 196.0
+priv const GRIP: Place = Place { x: 52.0, y: 16.0 }
+priv const SMALLEST_DRAG: f32 = 3.0
 priv const WORDS_FADE_S: f32 = 0.12
 priv const WORDS_BELOW: f32 = 23.0
 priv const PANEL_OPENS_S: f32 = 0.12
@@ -19,6 +22,9 @@ pub enum Stage { Rest, Listening, Returning, Blocked }
 pub struct Area { pub x: f32, pub y: f32, pub w: f32, pub h: f32 }
 
 priv const NOWHERE: Area = Area { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+
+@derive(Copy, Eq, Show)
+pub enum Hold { Over, Away, Grab, Drag { dx: f32, dy: f32 }, Drop { dx: f32, dy: f32 } }
 
 pub struct Motion {
     pub stage: Stage
@@ -37,13 +43,77 @@ pub struct Motion {
     priv aimed: bool
     priv unrolled: f32
     pub calm: bool
+    priv over: bool
+    priv grabbed: Option<Place>
+    priv dragged: bool
+    priv placing: bool
+    priv placed: bool
 }
 
 pub fn Motion.new(seed: u32) -> Motion {
-    Motion { stage: .Rest, spots: [], discs: [], skin: 0.0, alpha: 1.0, panel: NOWHERE, panel_alpha: 0.0, words: Place { x: 0.0, y: 0.0 }, words_alpha: 0.0, words_end: 0.0, locked: false, line: Line.new(seed), since: 0.0, aimed: false, unrolled: 0.0, calm: false }
+    Motion { stage: .Rest, spots: [], discs: [], skin: 0.0, alpha: 1.0, panel: NOWHERE, panel_alpha: 0.0, words: Place { x: 0.0, y: 0.0 }, words_alpha: 0.0, words_end: 0.0, locked: false, line: Line.new(seed), since: 0.0, aimed: false, unrolled: 0.0, calm: false, over: false, grabbed: .None, dragged: false, placing: false, placed: false }
+}
+
+pub fn Motion.home(motion: Motion) -> Option<Home> { motion.line.home }
+
+pub fn Motion.put(mut motion: Motion, home: Option<Home>) { motion.line.put(home) }
+
+pub fn Motion.follow(mut motion: Motion, hold: Hold, room: Place) {
+    match hold {
+        .Over => motion.point(true)
+        .Away => motion.point(false)
+        .Grab => motion.grab(room)
+        .Drag { dx, dy } => motion.drag(dx, dy, room)
+        .Drop { dx, dy } => {
+            motion.drag(dx, dy, room)
+            motion.drop()
+        }
+    }
+}
+
+pub fn Motion.point(mut motion: Motion, over: bool) { motion.over = over }
+
+pub fn Motion.grab(mut motion: Motion, room: Place) {
+    if !motion.resting() { return }
+    motion.grabbed = .Some(rest_place(motion.line.home, room))
+    motion.dragged = false
+}
+
+pub fn Motion.drag(mut motion: Motion, dx: f32, dy: f32, room: Place) {
+    let .Some(from) = motion.grabbed else { return }
+    if !motion.dragged && std.f32.hypot(dx, dy) < SMALLEST_DRAG { return }
+    motion.dragged = true
+    let there = Home { x: (from.x + dx) / room.x, y: (from.y + dy) / room.y }
+    motion.line.put(.Some(home_at(rest_place(.Some(there), room), room)))
+}
+
+pub fn Motion.drop(mut motion: Motion) {
+    if motion.dragged {
+        motion.placing = false
+        motion.placed = true
+    }
+    motion.grabbed = .None
+    motion.dragged = false
+    motion.over = false
+}
+
+pub fn Motion.take_placed(mut motion: Motion) -> bool { std.mem.replace(mut motion.placed, false) }
+
+pub fn Motion.ask_to_place(mut motion: Motion) {
+    motion.placing = true
+    motion.show()
+}
+
+pub fn Motion.put_back(mut motion: Motion) {
+    motion.drop()
+    motion.line.put(.None)
+    motion.placing = false
+    motion.placed = true
+    motion.show()
 }
 
 pub fn Motion.press(mut motion: Motion, calm: bool) {
+    motion.drop()
     motion.calm = calm
     motion.aimed = false
     motion.locked = false
@@ -76,7 +146,7 @@ pub fn Motion.step(mut motion: Motion, seconds: f32, voice: f32, room: Place) {
     motion.show_words(seconds, room)
     if motion.stage == .Blocked {
         if motion.age() <= BLOCKED_S {
-            blocked(room, mut motion.spots, mut motion.discs)
+            blocked(motion.line.home, room, mut motion.spots, mut motion.discs)
             return
         }
         motion.line.close()
@@ -88,12 +158,16 @@ pub fn Motion.step(mut motion: Motion, seconds: f32, voice: f32, room: Place) {
         motion.alpha = if motion.calm { 1.0 } else { std.num.clamp(motion.age() / FADE_IN_S, 0.0, 1.0) }
         if motion.alpha >= 1.0 { motion.enter(.Rest) }
     }
-    if motion.stage == .Rest { motion.alpha = motion.resting_alpha() }
+    if motion.stage == .Rest {
+        if motion.over || motion.placing || motion.grabbed is .Some(_) { motion.since = motion.line.now() }
+        motion.alpha = motion.resting_alpha()
+    }
 }
 
-pub fn window_area(room: Place) -> Area {
+pub fn window_area(home: Option<Home>, room: Place) -> Area {
     let w = std.num.min(LINE_ROOM, room.x)
-    Area { x: (room.x - w) / 2.0, y: room.y - LINE_HEIGHT, w, h: LINE_HEIGHT }
+    let open = open_place(home, room)
+    Area { x: open.x - w / 2.0, y: held(open.y - ROOM_ABOVE, 0.0, room.y - LINE_HEIGHT), w, h: LINE_HEIGHT }
 }
 
 pub fn Motion.within(motion: Motion, x: f32, y: f32, width: f32) -> f32 {
@@ -108,7 +182,7 @@ priv fn Motion.show_words(mut motion: Motion, seconds: f32, room: Place) {
     if motion.aimed && motion.stage == .Listening {
         motion.unrolled = if motion.calm { 1.0 } else { std.num.min(1.0, motion.unrolled + seconds / PANEL_OPENS_S) }
     }
-    let share = if motion.stage == .Listening || motion.stage == .Rest { std.num.min(motion.unrolled, motion.line.panel_share()) } else { 0.0 }
+    let share = if motion.stage == .Listening || motion.stage == .Rest { std.num.min(motion.unrolled, motion.line.panel_share(room)) } else { 0.0 }
     motion.panel = motion.line.panel(room, share)
     motion.panel_alpha = share
     if motion.stage == .Listening {
@@ -118,6 +192,20 @@ priv fn Motion.show_words(mut motion: Motion, seconds: f32, room: Place) {
     let goal: f32 = if motion.stage == .Listening { 1.0 } else { 0.0 }
     let change = if motion.calm { 1.0 } else { seconds / WORDS_FADE_S }
     motion.words_alpha = std.num.min(motion.panel_alpha, std.num.clamp(goal, motion.words_alpha - change, motion.words_alpha + change))
+}
+
+priv fn Motion.resting(motion: Motion) -> bool { motion.stage == .Rest && motion.line.settled() && motion.alpha > 0.0 && !motion.spots.is_empty() }
+
+pub fn Motion.grip(motion: Motion, room: Place) -> Option<Area> {
+    if motion.grabbed is .None && !motion.resting() { return .None }
+    let at = motion.grabbed ?? rest_place(motion.line.home, room)
+    .Some(Area { x: at.x - GRIP.x / 2.0, y: at.y - GRIP.y / 2.0, w: GRIP.x, h: GRIP.y })
+}
+
+priv fn Motion.show(mut motion: Motion) {
+    if motion.stage != .Rest { return }
+    motion.since = motion.line.now()
+    motion.alpha = 1.0
 }
 
 priv fn Motion.resting_alpha(motion: Motion) -> f32 {

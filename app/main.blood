@@ -1,9 +1,9 @@
 namespace rakta
 
 @derive(Copy, Eq)
-priv enum Win { Line, Chip, Main }
+priv enum Win { Line, Chip, Grip, Main }
 
-priv enum Msg { Undo, Desk { act: rakta.kit.DeskMsg } }
+priv enum Msg { Undo, Hold { hold: rakta.core.Hold }, Desk { act: rakta.kit.DeskMsg } }
 
 priv struct State {
     motion: rakta.core.Motion
@@ -58,10 +58,16 @@ priv fn on_screen(at: rakta.insert.Caret, screen: ui.Rect) -> Option<rakta.core.
 
 priv fn line_window(s: State) -> ui.app.WindowSpec {
     let screen = screen_of(s)
-    overlay(screen, rakta.core.window_area(room_of(screen)), true, s.screen is .Some(_))
+    overlay(screen, rakta.core.window_area(s.motion.home(), room_of(screen)), true, s.screen is .Some(_))
 }
 
 priv fn chip_window(s: State) -> ui.app.WindowSpec { overlay(screen_of(s), s.chip.area, false, s.chip.visible()) }
+
+priv fn grip_window(s: State) -> ui.app.WindowSpec {
+    let screen = screen_of(s)
+    let grip: Option<rakta.core.Area> = if s.waiting { .None } else { rakta.core.grip_area(s.motion, s.chip, room_of(screen)) }
+    overlay(screen, grip ?? s.chip.area, false, grip is .Some(_))
+}
 
 priv fn screen_of(s: State) -> ui.Rect { s.screen ?? ui.Rect { x: 0.0, y: 0.0, w: 600.0, h: 400.0 } }
 
@@ -79,7 +85,7 @@ priv fn overlay(screen: ui.Rect, box: rakta.core.Area, ignores_mouse: bool, visi
 
 priv fn draw(s: State, mut v: ui.View<Msg>) {
     let .Some(screen) = s.screen else { return }
-    let box = rakta.core.window_area(room_of(screen))
+    let box = rakta.core.window_area(s.motion.home(), room_of(screen))
     v.stack("line", ui.Box { w: .Fill, h: .Fill }) { mut v =>
         let corner = rakta.core.Place { x: box.x, y: box.y }
         rakta.kit.draw_words(mut v, s.motion, s.live, corner)
@@ -116,7 +122,7 @@ priv fn show_chip(mut r: ui.app.Runner<Win, Msg>, mut s: State) needs { ui.Windo
                 w.measure_text(rakta.core.chip_text(landed.words), rakta.kit.LABEL_PT, ui.FACE_MEDIUM, ""),
                 w.measure_text(rakta.kit.UNDO, rakta.kit.LABEL_PT, ui.FACE_SEMIBOLD, ""),
             )
-            s.chip.show(landed.words, width, s.caret, room)
+            s.chip.show(landed.words, width, s.caret, s.motion.home(), room)
         }
         s.landed = .None
     }
@@ -166,12 +172,14 @@ priv fn live(root: str, args: [str], asks: std.sync.Channel<Errand>, answers: st
     defer r.close()
     r.set_fonts(letters_from(rakta.core.font_folder(program)))
     let s = State { motion: rakta.core.Motion.new((std.perf.now_ns() % 4294967295).to_u32()), live: rakta.core.Live.new(), chip: rakta.core.Chip.new(), settings, desk: rakta.kit.Desk.new() }
+    s.motion.put(settings.home)
     if !turn(mut r, mut s, asks, answers) { return 0 }
-    if r.has_open_error(.Line) || r.has_open_error(.Chip) { return give_up("Rakta could not open its window", "Restart your Mac and open Rakta again.")? }
+    if r.has_open_error(.Line) || r.has_open_error(.Chip) || r.has_open_error(.Grip) { return give_up("Rakta could not open its window", "Restart your Mac and open Rakta again.")? }
     find_screen(mut r, mut s)
     if !rakta.menu.open(rakta.core.menu_icon(program), rakta.core.resources_of(program) is .Some(_)) { say("The menu bar icon could not be shown.")? }
     defer rakta.menu.MenuLib.close()
     offer_choices(s.settings)
+    offer_places()
     if !allowed(mut r, mut s, asks, answers)? { return 0 }
     let .Some(keys) = rakta.keys.KeysLib.open() else { return give_up("Rakta ran out of memory", "Close some apps and open Rakta again.")? }
     defer rakta.keys.KeysLib.close(keys)
@@ -251,6 +259,7 @@ priv fn turn(mut r: ui.app.Runner<Win, Msg>, mut s: State, asks: std.sync.Channe
         { s, mut sh =>
             sh.window_with(.Line, "Rakta", line_window(s))
             sh.window_with(.Chip, "Rakta Undo", chip_window(s))
+            sh.window_with(.Grip, "Rakta Line", grip_window(s))
             if s.desk.shown {
                 sh.window_with(.Main, "Rakta", main_window(s))
                 sh.on_close(.Desk { act: .Closed })
@@ -261,6 +270,7 @@ priv fn turn(mut r: ui.app.Runner<Win, Msg>, mut s: State, asks: std.sync.Channe
             match w {
                 .Line => draw(s, mut v)
                 .Chip => rakta.kit.draw_chip(mut v, s.chip, .Undo)
+                .Grip => rakta.kit.draw_grip(mut v, { hold => .Hold { hold } })
                 .Main => draw_desk(s, mut v)
             }
         },
@@ -324,6 +334,7 @@ priv fn run(mut r: ui.app.Runner<Win, Msg>, mut s: State, asks: std.sync.Channel
         hear_choice(mut s, root)?
         if s.reload && s.now is .Ready { return .Switch }
         show_chip(mut r, mut s)
+        place_line(mut r, mut s, root)
 
         let now = std.perf.now_ns()
         let moving = rakta.core.overlay_busy(s.motion, s.chip)

@@ -58,6 +58,7 @@ Ear builds the microphone engine before it is needed, because building it takes 
 - **The window** opens from the menu or when the app is opened again (`app/window.blood`). `core/diary.blood` holds what Home shows. Scribe sends Main each entry as it is saved and again when its fate is known, so Home never reads the disk twice. Home shows 40 entries at a time and offers more. `tools/history-speed` measures reading and searching 10,000 made-up entries.
 - **Changes made in the window** go to the thread that reads history (`mind_shelf`), one at a time, so the disk never holds up Main. A deleted entry stays in memory and on disk for six seconds so it can be brought back. It is erased then, or when the window closes or Rakta quits. If Rakta is stopped by force first, the entry is still there next time. Fix and Delete are not offered while an entry is still on its way to an app, because Scribe is about to write it again.
 - **Dictating into Rakta itself** uses paste. macOS answers questions about an app's own window on the thread that asks, and only Main may touch the window, so Scribe and Ear do not ask.
+- **The line's place** is changed by dragging it, or from the menu. A small window over the resting line takes the mouse and stays still during a drag. The window that draws the line ignores the mouse. `core/place.blood` holds the placement rules.
 - **Open at Login** is off until it is chosen in the menu. macOS keeps the setting.
 
 ## Dictation states
@@ -174,6 +175,7 @@ In `~/Library/Application Support/Rakta/`: `settings.json`, `words.json` (dictio
 
 - **Speech pack:** chosen in the menu bar menu. From a terminal, `scripts/run-mac.sh hindi` or `scripts/run-mac.sh english` starts Rakta with that pack and remembers it. English is used before any choice. The Hindi pack is downloaded the first time it is chosen.
 - **Letters for Hindi:** chosen in the same menu, or with `scripts/run-mac.sh devanagari` or `scripts/run-mac.sh latin`, alone or after the pack. English letters (`latin`) are the default. This changes nothing with the English pack.
+- **The line's place:** saved as `line`, with `x` and `y` as shares of the screen's width and height, so it suits displays of any size. It is left out while the line is in its usual place.
 - **Unreadable files:** Rakta says so and uses the defaults. A damaged file is replaced at the next choice. A file from a newer version is never overwritten.
 
 ### History

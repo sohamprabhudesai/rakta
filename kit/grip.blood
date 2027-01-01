@@ -1,0 +1,20 @@
+namespace rakta.kit
+
+pub fn draw_grip<Msg>(mut v: ui.View<Msg>, send: |rakta.core.Hold| -> Msg) {
+    v.stack("grip", ui.Box { w: .Fill, h: .Fill }) { mut _v => }
+    v.on_input_masked(ui.InputMask.of(.Move).with(.Leave)) { move e =>
+        match e.kind {
+            .Move => .Send(send(.Over))
+            .Leave => .Send(send(.Away))
+            _ => .Pass
+        }
+    }
+    v.on_drag { e =>
+        let hold = match e.kind {
+            .Start => rakta.core.Hold.Grab
+            .Move => rakta.core.Hold.Drag { dx: e.dx, dy: e.dy }
+            .End | .Cancel => rakta.core.Hold.Drop { dx: e.dx, dy: e.dy }
+        }
+        .Some(send(hold))
+    }
+}
