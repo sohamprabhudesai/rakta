@@ -39,6 +39,8 @@ pub fn Asr.load(model: str, vad: str) -> Asr needs { TinyAsr } fails { Failure }
     }
 }
 
+pub fn Asr.use_threads(asr: Asr, count: u32) needs { TinyAsr } { TinyAsr.set_threads(asr.models, count) }
+
 pub fn Asr.start(mut asr: Asr, lang: str, favoured: [str]) needs { TinyAsr } fails { Failure } {
     asr.stop()
     provide { std.mem.Arena } {

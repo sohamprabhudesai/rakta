@@ -80,14 +80,14 @@ priv fn sentence_in(block: str) -> Sentence fails { BadSentence } {
 priv fn add_name(mut slots: Vec<Slot>, name: str) -> bool {
     let sides = name.split("=")
     if sides.len() != 2 { return false }
-    let word = words_of(sides[0])
+    let word = rakta.clips.words_of(sides[0])
     let places = [i for i in 0..slots.len() if slots[i].written[0] == word]
     if places.len() != 1 { return false }
     for choice in choices(sides[1]) { slots[places[0]].accepted.push(choice.clone()) }
     true
 }
 
-priv fn choices(token: str) -> Vec<Vec<str>> { [words_of(choice.replace("_", " ")) for choice in token.split("/")] }
+priv fn choices(token: str) -> Vec<Vec<str>> { [rakta.clips.words_of(choice.replace("_", " ")) for choice in token.split("/")] }
 
 priv fn reading(line: str) -> str {
     let shown: Vec<str> = []

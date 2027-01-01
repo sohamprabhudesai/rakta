@@ -23,14 +23,14 @@ priv fn four() -> Vec<Sentence> fails { BadSentence } {
     sentences_in("a english quiet\nOne\n\nb english quiet\nTwo\n\nc english noisy\nThree\n\nd english noisy\nFour")?
 }
 
-priv fn after_keys(keys: str, loud: bool, already: [str]) -> (Vec<str>, str) fails { std.sys.IoError, std.Malformed, BadSentence, BadClip } {
+priv fn after_keys(keys: str, loud: bool, already: [str]) -> (Vec<str>, str) fails { std.sys.IoError, std.Malformed, BadSentence, rakta.clips.BadClip } {
     let state = Fake { reads: std.sync.Atomic.new(0), open: std.sync.Atomic.new(0), loud }
     let result = press(state, keys, already)?
     assert state.open.load(.SeqCst) == 0
     result
 }
 
-priv fn press(state: Fake, keys: str, already: [str]) -> (Vec<str>, str) fails { std.sys.IoError, std.Malformed, BadSentence, BadClip } {
+priv fn press(state: Fake, keys: str, already: [str]) -> (Vec<str>, str) fails { std.sys.IoError, std.Malformed, BadSentence, rakta.clips.BadClip } {
     provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Process.Test } {
         let sentences = four()?
         std.sys.Fs.make_dir_all("clips")?
@@ -41,7 +41,7 @@ priv fn press(state: Fake, keys: str, already: [str]) -> (Vec<str>, str) fails {
         let done: Vec<str> = []
         for s in sentences {
             let path = clip_path("clips", s.id)
-            if std.sys.Fs.exists(path)? && samples_in(std.sys.Fs.read(path)?)?.len() == 16000 { done.push(s.id.clone()) }
+            if std.sys.Fs.exists(path)? && rakta.clips.samples_in(std.sys.Fs.read(path)?)?.len() == 16000 { done.push(s.id.clone()) }
         }
         (done, std.sys.Stdio.Capture.stdout_text()?)
     }

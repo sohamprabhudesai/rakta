@@ -1,4 +1,4 @@
-namespace rakta.speechtest
+namespace rakta.clips
 
 priv const VIRAMA: u32 = 0x94D
 priv const ANUSVARA: u32 = 0x902

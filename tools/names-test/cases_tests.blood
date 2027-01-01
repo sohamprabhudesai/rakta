@@ -1,0 +1,34 @@
+namespace rakta.namestest
+
+priv fn words(text: str) -> Vec<str> { rakta.clips.words_of(text) }
+
+test "the sentences are the ones the design asks for" {
+    provide { std.sys.Host } {
+        let lines = lines_in(std.sys.Fs.read_text(SENTENCES)?)?
+        for (set, names, count) in [("design", 15u64, 60u64), ("new", 10, 60), ("hinglish", 20, 140), ("unrelated", 15, 17)] {
+            assert names_for(lines, set).len() == names
+            assert [i for i in 0..lines.len() if lines[i].set == set].len() == count
+        }
+        let said = std.text.join([l.text.clone() for l in lines if l.set == "hinglish" && l.kind == .Plain], " ")
+        for word in ["मेरा", "रस्ता", "रात", "नीता"] { assert said.contains(word) }
+    }
+}
+
+test "a name is taught by another sentence than the one it is tested on" {
+    provide { std.sys.Host } {
+        let lines = lines_in(std.sys.Fs.read_text(SENTENCES)?)?
+        for case in cases_of(lines) {
+            for name in names_for(lines, lines[case.line].set) {
+                let from = taught_by(lines, case, name)
+                assert lines[from].name == name && lines[from].kind == .Name && from != case.line
+            }
+        }
+    }
+}
+
+test "what was heard in place of a name is found" {
+    assert heard_instead(words("We deploy the site on Vercel."), words("Vercel"), words("We deploy the sight on versal.")) == .Some("versal")
+    assert heard_instead(words("Kubernetes is up"), words("Kubernetes"), words("cuber needs is up")) == .Some("cuber needs")
+    assert heard_instead(words("no name"), words("Vercel"), words("no name")) == .None
+    assert says(words("Ask Claude's team, Claude Code."), words("claude code")) && !says(words("clouds"), words("cloud"))
+}

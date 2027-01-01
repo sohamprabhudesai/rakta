@@ -1,0 +1,103 @@
+namespace rakta.namestest
+
+pub const SENTENCES: str = "tools/names-test/sentences.txt"
+
+@derive(Copy, Eq, Show)
+pub enum Kind { Name, Similar, Plain }
+
+@derive(Eq, Show)
+pub struct Line { pub set: str, pub name: str, pub kind: Kind, pub text: str }
+
+@derive(Eq, Show)
+pub struct Case { pub line: u64, pub voice: str }
+
+@derive(Copy, Eq, Show)
+pub struct BadLine { pub at: u64 }
+
+pub fn lines_in(file: str) -> Vec<Line> fails { BadLine } {
+    let lines: Vec<Line> = []
+    for row in file.trim().lines() {
+        let parts = row.split("|")
+        if parts.len() != 4 || parts[3].is_empty() { fail BadLine { at: lines.len() + 1 } }
+        let kind: Kind = match parts[2] {
+            "name" => .Name
+            "similar" => .Similar
+            "plain" => .Plain
+            _ => fail BadLine { at: lines.len() + 1 }
+        }
+        if parts[1].is_empty() != (kind == .Plain) { fail BadLine { at: lines.len() + 1 } }
+        lines.push(Line { set: parts[0].clone(), name: parts[1].clone(), kind, text: parts[3].clone() })
+    }
+    lines
+}
+
+pub fn is_hindi(line: Line) -> bool { line.set == "hinglish" }
+
+pub fn cases_of(lines: [Line]) -> Vec<Case> {
+    let cases: Vec<Case> = []
+    for i in 0..lines.len() {
+        let voices: Vec<str> = if is_hindi(lines[i]) { ["Lekha"] } else { ["Samantha", "Daniel", "Rishi", "Karen"] }
+        for voice in voices { cases.push(Case { line: i, voice: voice.clone() }) }
+    }
+    cases
+}
+
+pub fn clip_of(folder: str, voice: str, text: str) -> str {
+    let mark: u64 = 14695981039346656037
+    for byte in std.bytes.of_str("$voice $text") { mark = (mark ^ byte.to_u64()).wrapping_mul(1099511628211) }
+    "$folder/$voice-$mark.wav"
+}
+
+pub fn names_for(lines: [Line], set: str) -> Vec<str> {
+    let wanted: str = if set == "unrelated" { "design" } else { set.clone() }
+    let names: Vec<str> = []
+    for line in lines { if line.set == wanted && line.kind == .Name && !names.contains(line.name) { names.push(line.name.clone()) } }
+    names
+}
+
+pub fn taught_by(lines: [Line], case: Case, name: str) -> u64 {
+    let line = lines[case.line].clone()
+    let said = [i for i in 0..lines.len() if lines[i].name == name && lines[i].kind == .Name && (lines[i].set == line.set || line.set == "unrelated" && lines[i].set == "design")]
+    let same = [i for i in 0..lines.len() if lines[i].name == line.name && lines[i].set == line.set && lines[i].kind == line.kind]
+    let place: u64 = 0
+    for i in 0..same.len() { if same[i] == case.line { place = i } }
+    if line.kind == .Plain { return said[0] }
+    said[(place + if line.kind == .Name { 1 } else { 0 }) % said.len()]
+}
+
+pub fn says(heard: [str], name: [str]) -> bool {
+    if name.is_empty() { return false }
+    let at: u64 = 0
+    while at + name.len() <= heard.len() {
+        if heard[at..at + name.len()] == name { return true }
+        at += 1
+    }
+    false
+}
+
+pub fn heard_instead(said: [str], name: [str], heard: [str]) -> Option<str> {
+    let place: u64 = 0
+    while place + name.len() <= said.len() && said[place..place + name.len()] != name { place += 1 }
+    if place + name.len() > said.len() { return .None }
+    let best: Option<(u64, u64, u64)> = .None
+    for size in 1..4 {
+        for at in 0..heard.len() {
+            if at + size > heard.len() { break }
+            let cost = distance(said[0..place], heard[0..at]) + distance(said[place + name.len()..said.len()], heard[at + size..heard.len()])
+            if best is .Some(b) && b.0 <= cost { continue }
+            best = .Some((cost, at, size))
+        }
+    }
+    let .Some(found) = best else { return .None }
+    .Some(std.text.join(heard[found.1..found.1 + found.2].to_vec(), " "))
+}
+
+priv fn distance(a: [str], b: [str]) -> u64 {
+    let row: Vec<u64> = [i for i in 0..b.len() + 1]
+    for i in 0..a.len() {
+        let next: Vec<u64> = [i + 1]
+        for j in 0..b.len() { next.push(std.num.min(row[j] + if a[i] == b[j] { 0 } else { 1 }, std.num.min(row[j + 1], next[j]) + 1)) }
+        row = next
+    }
+    row[b.len()]
+}

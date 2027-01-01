@@ -6,7 +6,6 @@ Package {
     deps: [
         Dep { name: "rakta.asr", caps: [], allow_ffi: true },
         Dep { name: "rakta.core", caps: [] },
-        Dep { name: "rakta.speechtest", caps: [.Clock, .Env, .Fs, .Process, .Stdio], allow_ffi: true },
-        Dep { name: "rakta.spell", caps: [], allow_ffi: true },
+        Dep { name: "rakta.clips", caps: [] },
     ]
 }

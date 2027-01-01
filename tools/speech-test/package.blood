@@ -6,6 +6,7 @@ Package {
     ffi: Ffi { symbols: ["rk_mic_*"] }
     deps: [
         Dep { name: "rakta.asr", caps: [], allow_ffi: true },
+        Dep { name: "rakta.clips", caps: [] },
         Dep { name: "rakta.mic", caps: [], allow_ffi: true },
     ]
 }

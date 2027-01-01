@@ -1,9 +1,7 @@
-namespace rakta.speechtest
+namespace rakta.clips
 
 @derive(Eq, Show)
 pub struct BadClip { pub reason: str }
-
-pub fn clip_path(folder: str, id: str) -> str { "$folder/$id.wav" }
 
 pub fn samples_in(bytes: [u8]) -> Vec<f32> fails { BadClip } {
     if bytes.len() < 12 || bytes[0..4] != std.bytes.of_str("RIFF") || bytes[8..12] != std.bytes.of_str("WAVE") {

@@ -27,7 +27,7 @@ pub fn uses(pack: Pack, language: Language) -> bool {
 }
 
 pub fn result_of(sentence: Sentence, pack: Pack, text: str) -> Result {
-    let heard = words_of(text)
+    let heard = rakta.clips.words_of(text)
     Result {
         language: sentence.language
         room: sentence.room
@@ -104,8 +104,8 @@ priv fn score_with(pack: Pack, sentences: [Sentence], folder: str) -> Vec<Heard>
         let sentence = sentences[i]
         let path = clip_path(folder, sentence.id)
         if !uses(pack, sentence.language) || !std.sys.Fs.exists(path)? { continue }
-        let samples = samples_in(std.sys.Fs.read(path)?) catch {
-            BadClip { reason } => {
+        let samples = rakta.clips.samples_in(std.sys.Fs.read(path)?) catch {
+            rakta.clips.BadClip { reason } => {
                 std.sys.Stdio.eprintln("$path was left out: $reason.")
                 continue
             }
@@ -133,3 +133,5 @@ pub fn details(sentences: [Sentence], heard: [Heard]) -> str {
     }
     out
 }
+
+priv fn clip_path(folder: str, id: str) -> str { "$folder/$id.wav" }
