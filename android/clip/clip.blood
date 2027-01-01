@@ -32,7 +32,7 @@ pub fn hear(files: Files) -> Heard needs { std.sys.Fs, rakta.asr.TinyAsr } fails
         asr.unload()
         Heard { text, clip_ms: samples.len() * 1000 / RATE, load_ms: (loaded - begun) / 1000000, work_ms: (done - loaded) / 1000000 }
     } catch {
-        std.sys.IoError { .. } => fail Trouble { reason: "the clip could not be read" }
+        std.sys.IoError { kind, .. } => fail Trouble { reason: "the clip could not be read: $kind" }
         rakta.asr.Failure { reason } => fail Trouble { reason }
         Trouble { reason } => fail Trouble { reason }
     }
