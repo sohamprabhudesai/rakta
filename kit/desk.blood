@@ -6,7 +6,7 @@ priv const UNDO_MS: i64 = 6000
 pub enum DeskMsg { Go { page: Page }, Home { act: HomeAct }, Lex { act: LexAct }, Uncopy { id: u64 }, Erase { id: u64, turn: u64 }, Opened, Closed }
 
 @derive(Eq, Show)
-pub enum Change { Erase { id: u64 }, Fix { id: u64, heard: str, written: str, always: bool }, Back { id: u64, at: u64 }, Answer { ask: rakta.core.Ask, yes: bool }, Words, Respell { old: Vec<str>, rows: Vec<rakta.core.Correction> } }
+pub enum Change { Erase { id: u64 }, Fix { id: u64, heard: str, written: str, always: bool }, Back { id: u64, at: u64 }, Dismiss { id: u64 }, Answer { ask: rakta.core.Ask, yes: bool }, Words, Respell { old: Vec<str>, rows: Vec<rakta.core.Correction> } }
 
 @derive(Copy)
 priv struct Binned { id: u64, turn: u64 }
@@ -173,6 +173,15 @@ pub fn Desk.on<Msg>(mut desk: Desk, move msg: DeskMsg, mut cmds: ui.Cmds<Msg>, w
                 desk.journal.trouble = ""
             }
             .CancelFix => desk.stop_mending()
+            .TakeOffer { id } => if desk.diary.take_offer(id) is .Some(offer) {
+                desk.changes.push(.Fix { id, heard: offer.heard.clone(), written: offer.written.clone(), always: false })
+                desk.journal.trouble = ""
+                desk.refresh()
+            }
+            .DropOffer { id } => if desk.diary.take_offer(id) is .Some(_) {
+                desk.changes.push(.Dismiss { id })
+                desk.refresh()
+            }
             .Answer { yes } => if std.mem.replace(mut desk.journal.ask, .None) is .Some(ask) { desk.changes.push(.Answer { ask, yes }) }
         }
     }
@@ -214,7 +223,7 @@ priv fn Desk.refresh(mut desk: Desk) {
     desk.journal.ready = desk.diary.ready
     desk.journal.more = desk.diary.more()
     desk.journal.days = [
-        JournalDay { title: day.title.clone(), note: day.note.clone(), entries: [JournalEntry { binned: line.binned, settled: line.settled, ..JournalEntry.new(line.id, line.place, line.text) } for line in day.lines] }
+        JournalDay { title: day.title.clone(), note: day.note.clone(), entries: [JournalEntry { binned: line.binned, settled: line.settled, offer: line.offer.clone(), ..JournalEntry.new(line.id, line.place, line.text) } for line in day.lines] }
         for day in desk.diary.days()
     ]
 }

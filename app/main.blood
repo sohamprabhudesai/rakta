@@ -324,6 +324,7 @@ priv fn run(mut r: ui.app.Runner<Win, Msg>, mut s: State, asks: std.sync.Channel
                     s.desk.put(line_of(entry))
                     r.invalidate(.Main)
                 }
+                .Offered { id, offer } => { let _ = asks.send(.Offer { id, offer }) }
                 .Forgot { id } => {
                     s.desk.drop(id)
                     r.invalidate(.Main)

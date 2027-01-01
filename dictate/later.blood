@@ -1,0 +1,25 @@
+namespace rakta.dictate
+
+priv const MOST_GUESSES: u64 = 2
+
+priv struct Guess { offer: rakta.core.Offer, samples: Vec<f32> }
+
+pub struct Later { priv id: u64, priv guesses: Vec<Guess> }
+
+pub fn Later.new(id: u64, guesses: [rakta.core.Doubt], samples: [f32]) -> Later {
+    let later = Later { id, guesses: [] }
+    for doubt in guesses {
+        let part = around(samples, doubt.from, doubt.to)
+        if part.is_empty() || later.guesses.len() == MOST_GUESSES { continue }
+        later.guesses.push(Guess { offer: rakta.core.Offer { heard: doubt.heard.clone(), written: doubt.written.clone() }, samples: part })
+    }
+    later
+}
+
+pub fn Later.listen(later: Later, mut asr: rakta.asr.Asr, writer: rakta.core.Writer, pack: rakta.core.Pack, quiet: || -> bool) -> Option<rakta.core.Offer> needs { rakta.asr.TinyAsr } {
+    for guess in later.guesses {
+        if !quiet() { return .None }
+        if hears(mut asr, writer, pack, guess.offer.written, guess.samples, { _ms => quiet() }) { return .Some(guess.offer.clone()) }
+    }
+    .None
+}

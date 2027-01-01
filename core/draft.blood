@@ -33,16 +33,23 @@ pub fn Writer.draft(writer: Writer, parts: [Part]) -> Draft needs { Speller } {
     let text = in_letters(writer, line_of("", parts).text)
     let tokens = tokens_of(text)
     let marks = [Mark { told: writer.names.words.always_changes(text[span.start..span.end], span.written), span: span.clone() } for span in spans_in(writer.corrector, text, tokens, 0)]
-    if writer.names.list.is_empty() { return Draft { text, marks, doubts: [] } }
+    if writer.names.list.is_empty() { return Draft { text, marks, doubts: [], guesses: [] } }
     let taken = [(mark.span.start, mark.span.end) for mark in marks]
     for span in spans_in(writer.names.said, text, tokens, 0) { taken.push((span.start, span.end)) }
+    let units = writer.units(text, parts)
+    let guesses: Vec<Doubt> = []
     for span in spans_in(writer.names.known, text, tokens, 0) {
-        if is_taken(taken, span.start, span.end) || writer.known.real(text[span.start..span.end], writer.names.written) { continue }
+        if is_taken(taken, span.start, span.end) { continue }
+        let heard = text[span.start..span.end].clone()
+        if writer.known.real(heard, writer.names.written) {
+            if writer.names.words.may_offer(Offer { heard: heard.clone(), written: span.written.clone() }) && doubt_at(units, heard, span.written, span.start, span.end) is .Some(guess) { guesses.push(guess.clone()) }
+            continue
+        }
         taken.push((span.start, span.end))
         marks.push(Mark { told: true, span: span.clone() })
     }
-    let doubts = writer.doubts(text, tokens, taken, writer.units(text, parts))
-    Draft { text, marks, doubts }
+    let doubts = writer.doubts(text, tokens, taken, units)
+    Draft { text, marks, doubts, guesses }
 }
 
 pub fn Writer.ways(writer: Writer, name: str) -> Vec<str> {
@@ -73,12 +80,16 @@ priv fn Writer.doubts(writer: Writer, text: str, tokens: [Token], taken: [(u64, 
         if is_taken(used, guess.start, guess.end) || writer.known.real(heard, writer.names.written) { continue }
         used.push((guess.start, guess.end))
         let .Some(written) = guess.name else { continue }
-        let inside = [unit for unit in units if unit.start < guess.end && unit.end > guess.start]
-        if inside.is_empty() { continue }
-        places.push(Doubt { heard, written: written.clone(), start: guess.start, end: guess.end, from: inside[0].from, to: inside[inside.len() - 1].to })
+        if doubt_at(units, heard, written, guess.start, guess.end) is .Some(doubt) { places.push(doubt.clone()) }
     }
     places.sort_by(|a, b| a.start.cmp(b.start))
     places
+}
+
+priv fn doubt_at(units: [Unit], heard: str, written: str, start: u64, end: u64) -> Option<Doubt> {
+    let inside = [unit for unit in units if unit.start < end && unit.end > start]
+    if inside.is_empty() { return .None }
+    .Some(Doubt { heard: heard.clone(), written: written.clone(), start, end, from: inside[0].from, to: inside[inside.len() - 1].to })
 }
 
 priv fn Writer.nearest(writer: Writer, text: str, tokens: [Token]) -> Option<Guess> {

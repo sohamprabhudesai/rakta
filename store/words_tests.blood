@@ -211,3 +211,42 @@ test "changing back an Always change turns it off" {
         assert !load_words(root)?.always_changes("cloud", "Claude")
     }
 }
+
+test "a suggestion is written only while its words are there, and once" {
+    provide { std.sys.Host, Clerk } {
+        let tmp = std.r#test.TempDir.with_prefix("rakta-words")?
+        defer tmp.close() ?? ()
+        let (root, app) = (tmp.path(), rakta.core.App { id: "a", name: "A" })
+        let offer = rakta.core.Offer { heard: "cloud", written: "Claude" }
+        let store = Store.open(root)?
+        assert correct_word(root, "cloud", "Claude", false)?
+        let gone = store.save("I asked cloud", app, 1000)?
+        store.remove(gone.id)?
+        assert store.offer(gone.id, offer)? is .None && store.entry(gone.id) is .None
+        let fixed = store.save("I asked Claude", app, 2000)?
+        assert store.offer(fixed.id, offer)? is .None
+        let entry = store.save("I asked cloud", app, 3000)?
+        assert store.offer(entry.id, offer)? is .Some(one) && one.offer == .Some(offer.clone()) && one.text == entry.text
+        assert store.offer(entry.id, offer)? is .None
+        assert store.entry(entry.id) is .Some(kept) && kept.offer == .Some(offer.clone())
+        assert store.fix_word(entry.id, "cloud", "Claude", false)? is .Some(f) && f.entry.offer is .None && f.entry.text == "I asked Claude" && f.ask is .Some(ask) && ask.question == .Always
+    }
+}
+
+test "a dismissed suggestion does not come back for that pair" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("rakta-words")?
+        defer tmp.close() ?? ()
+        let (root, app) = (tmp.path(), rakta.core.App { id: "a", name: "A" })
+        let offer = rakta.core.Offer { heard: "cloud", written: "Claude" }
+        let store = Store.open(root)?
+        assert correct_word(root, "cloud", "Claude", false)?
+        let first = store.save("the cloud", app, 1000)?
+        assert store.offer(first.id, offer)? is .Some(_)
+        assert store.dismiss(first.id)? is .Some(one) && one.offer is .None && one.text == "the cloud"
+        assert store.dismiss(first.id)? is .None
+        let second = store.save("the cloud", app, 2000)?
+        assert store.offer(second.id, offer)? is .None
+        assert load_words(root)?.favoured() == ["Claude"]
+    }
+}

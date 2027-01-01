@@ -82,6 +82,6 @@
 **Files:** change `dictate/again.blood`, `dictate/workers.blood`, `store/store.blood`, `core/history.blood`, `core/ask.blood`, `kit/home.blood`, `app/window.blood`.
 
 - `Entry.offer: Option<Offer>`, where `Offer { heard, written }`. `Question` gains `Suggest`.
-- [ ] Step 5 runs after insertion, at most 2 places, and gives up when a dictation starts. Tests: review focus 4 and 5, and nothing when history is off.
-- [ ] "Did you mean Claude?" with Change and Dismiss. Change counts as a fix. Dismiss is remembered for the pair and does not stop steps 3 and 4.
-- [ ] "Always change cloud to Claude?" after a second fix. No is remembered.
+- [x] Step 5 runs after insertion, at most 2 places, and gives up when a dictation starts. Tests: review focus 4 and 5, and nothing when history is off.
+- [x] "Did you mean Claude?" with Change and Dismiss. Change counts as a fix. Dismiss is remembered for the pair and does not stop steps 3 and 4.
+- [x] "Always change cloud to Claude?" after a second fix. No is remembered.

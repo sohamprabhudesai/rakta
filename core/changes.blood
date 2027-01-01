@@ -4,14 +4,14 @@ namespace rakta.core
 pub struct Swap { pub heard: str, pub written: str, pub at: u64 }
 
 @derive(Eq, Show)
-pub struct Final { pub text: str, pub changes: Vec<Swap> = [] }
+pub struct Final { pub text: str, pub changes: Vec<Swap> = [], pub guesses: Vec<Doubt> = [] }
 
-@derive(Show)
+@derive(Eq, Show)
 pub struct Doubt { pub heard: str, pub written: str, pub from: f64, pub to: f64, priv start: u64, priv end: u64 }
 
 priv struct Mark { span: Span, told: bool }
 
-pub struct Draft { pub doubts: Vec<Doubt>, priv text: str, priv marks: Vec<Mark> }
+pub struct Draft { pub doubts: Vec<Doubt>, pub guesses: Vec<Doubt>, priv text: str, priv marks: Vec<Mark> }
 
 pub fn Draft.accept(mut draft: Draft, i: u64) {
     let place = draft.doubts[i].clone()
@@ -32,7 +32,7 @@ pub fn Draft.finish(draft: Draft) -> Final {
         at = mark.span.end
     }
     out.push(draft.text[at..draft.text.len()])
-    Final { text: out, changes }
+    Final { text: out, changes, guesses: draft.guesses.clone() }
 }
 
 pub fn Entry.change_back(entry: Entry, at: u64) -> Option<Entry> {
@@ -49,7 +49,8 @@ pub fn Entry.swap_at(entry: Entry, at: u64) -> Option<Swap> {
 pub fn Entry.undoes(entry: Entry, heard: str, written: str) -> bool { entry.changes.any(|swap| same_pair(swap, written, heard)) }
 
 priv fn with_spans(entry: Entry, spans: [Span]) -> Entry {
-    Entry { text: replaced(entry.text, 0, entry.text.len(), spans), changes: shifted(entry.changes, spans), app: entry.app.clone(), ..entry }
+    let text = replaced(entry.text, 0, entry.text.len(), spans)
+    Entry { offer: still_offered(text, entry.offer), text, changes: shifted(entry.changes, spans), app: entry.app.clone(), ..entry }
 }
 
 priv fn same_pair(swap: Swap, heard: str, written: str) -> bool { key_of(swap.heard) == key_of(heard) && key_of(swap.written) == key_of(written) }

@@ -17,7 +17,7 @@ pub fn review(mut asr: rakta.asr.Asr, writer: rakta.core.Writer, pack: rakta.cor
         let part = around(samples, doubt.from, doubt.to)
         if part.is_empty() || !fits(millis_since(began), last ?? expected_ms(part.len()), limit_ms) { continue }
         let started = std.perf.now_ns()
-        if hears(mut asr, writer, pack, doubt.written, part, began, limit_ms) { draft.accept(i) }
+        if hears(mut asr, writer, pack, doubt.written, part, { next_ms => fits(millis_since(began), next_ms, limit_ms) }) { draft.accept(i) }
         last = .Some(millis_since(started))
     }
     draft.finish()
@@ -34,26 +34,26 @@ priv fn around(samples: [f32], from: f64, to: f64) -> Vec<f32> {
     samples[start..std.num.min(end, samples.len())].to_vec()
 }
 
-priv fn hears(mut asr: rakta.asr.Asr, writer: rakta.core.Writer, pack: rakta.core.Pack, name: str, samples: [f32], began: u64, limit_ms: u64) -> bool needs { rakta.asr.TinyAsr } {
+priv fn hears(mut asr: rakta.asr.Asr, writer: rakta.core.Writer, pack: rakta.core.Pack, name: str, samples: [f32], may_go_on: |u64| -> bool) -> bool needs { rakta.asr.TinyAsr } {
     let usual = asr.strength
     asr.strength = match pack { .English => 2.6, .Hindi => 2.0 }
     let ways = writer.ways(name)
-    let heard = try { rakta.core.says_any(only(mut asr, pack.language(), ways, samples, began, limit_ms)?, ways) } catch { rakta.asr.Failure { .. } => false }
+    let heard = try { rakta.core.says_any(only(mut asr, pack.language(), ways, samples, may_go_on)?, ways) } catch { rakta.asr.Failure { .. } => false }
     asr.stop()
     asr.strength = usual
     heard
 }
 
-priv fn only(mut asr: rakta.asr.Asr, language: str, favoured: [str], samples: [f32], began: u64, limit_ms: u64) -> str needs { rakta.asr.TinyAsr } fails { rakta.asr.Failure } {
+priv fn only(mut asr: rakta.asr.Asr, language: str, favoured: [str], samples: [f32], may_go_on: |u64| -> bool) -> str needs { rakta.asr.TinyAsr } fails { rakta.asr.Failure } {
     let started = std.perf.now_ns()
     asr.start(language, favoured)?
     let at: u64 = 0
     while at < samples.len() {
-        if !fits(millis_since(began), 0, limit_ms) { return "" }
+        if !may_go_on(0) { return "" }
         let end = std.num.min(at + BLOCK, samples.len())
         asr.push(samples[at..end])?
         at = end
     }
-    if !fits(millis_since(began), millis_since(started), limit_ms) { return "" }
+    if !may_go_on(millis_since(started)) { return "" }
     asr.finish()?
 }

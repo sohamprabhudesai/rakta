@@ -1,0 +1,48 @@
+namespace rakta.core
+
+priv fn with_cloud() -> Entry {
+    Entry { id: 1, at_ms: 5, text: "I asked cloud to write", app: App { id: "a", name: "A" }, fate: .Inserted, offer: .Some(Offer { heard: "cloud", written: "Claude" }) }
+}
+
+test "a suggestion is kept with the entry, and an older Rakta still shows the words" {
+    assert Entry.decode(1, with_cloud().encode())? == with_cloud()
+    assert std.json.decode<OldPage>(with_cloud().encode())?.text == with_cloud().text
+    assert !with_cloud().with_offer(.None).encode().contains("offer")
+}
+
+test "a suggestion goes when its words go" {
+    let fixed = with_cloud().fix("cloud", "Claude") ?? with_cloud()
+    assert fixed.text == "I asked Claude to write" && fixed.offer is .None
+    let other = with_cloud().fix("write", "read") ?? with_cloud()
+    assert other.text == "I asked cloud to read" && other.offer is .Some(_)
+    assert Entry.decode(1, Entry { text: "clouds", ..with_cloud() }.encode())?.offer is .None
+}
+
+test "a real word heard before a fix is a guess, and the text is left alone" {
+    provide { Shelf } {
+        let words = Words {}
+        assert words.correct("cloud", "Claude", false)
+        let done = writer_of(words, Settings {}).draft(said_at("we meet in the cloud.")).finish()
+        assert done.text == "we meet in the cloud." && done.changes.is_empty()
+        assert done.guesses.len() == 1 && done.guesses[0].heard == "cloud" && done.guesses[0].written == "Claude" && done.guesses[0].from == 4.0
+        assert writer_of(words, Settings {}).draft(said_at("the vessel")).guesses.is_empty()
+    }
+}
+
+test "nothing is suggested for a pair that was dismissed, changed back, turned off or favoured both ways" {
+    provide { Shelf } {
+        for what in ["dismissed", "back", "off", "both"] {
+            let words = Words {}
+            assert words.correct("cloud", "Claude", false) && words.correct("klod", "Claude", false)
+            match what {
+                "dismissed" => words.dismiss(Offer { heard: "Cloud", written: "Claude" })
+                "back" => words.change_back("cloud", "Claude")
+                "off" => words.stop("Claude")
+                _ => { let _ = words.correct("clowd", "cloud", false) }
+            }
+            assert writer_of(words, Settings {}).draft(said_at("the cloud")).guesses.is_empty()
+            assert !words.may_offer(Offer { heard: "cloud", written: "Claude" })
+            if what == "dismissed" { assert agreed(writer_of(words, Settings {}), "klod").text == "Claude" }
+        }
+    }
+}
