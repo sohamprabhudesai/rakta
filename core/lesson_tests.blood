@@ -27,7 +27,7 @@ test "another mishearing of a favoured name is learned, and fixes are counted" {
         let words = Words {}
         assert teach(mut words, "in cursor now", "cursor", "Cursor") == .Learned
         assert teach(mut words, "Crowd is open", "crowd", "Cursor") == .Learned
-        assert teach(mut words, "Crowd is open", "crowd", "Cursor") == .Learned
+        assert teach(mut words, "Crowd is open", "crowd", "Cursor") == .Twice
         assert words.corrections[1].times == 2
     }
 }
@@ -83,5 +83,23 @@ test "two favoured words that are heard as each other both stay" {
         assert words.correct("cloud", "Claude", false) && words.correct("clawed", "cloud", false)
         assert teach(mut words, "the Claude", "Claude", "cloud") == .Learned
         assert words.favours("Claude") && words.favours("cloud")
+    }
+}
+
+test "the second fix of a pair asks about Always change until it is answered" {
+    provide { Clerk } {
+        for yes in [true, false] {
+            let words = Words {}
+            assert teach(mut words, "the versal", "versal", "Vercel") == .Learned
+            assert teach(mut words, "the vessal", "vessal", "Vercel") == .Learned
+            assert teach(mut words, "the versal", "versal", "Vercel") == .Twice
+            assert teach(mut words, "the versal", "versal", "Vercel") == .Twice
+            let .Some(ask) = Ask.after(.Twice, 1, "versal", "Vercel") else { continue }
+            assert ask.text() == "Always change versal to Vercel?"
+            words.answer(ask, yes)
+            assert words.always_changes("versal", "Vercel") == yes
+            assert teach(mut words, "the versal", "versal", "Vercel") == .Learned
+            assert words.always_changes("versal", "Vercel") == yes && !words.always_changes("vessal", "Vercel")
+        }
     }
 }

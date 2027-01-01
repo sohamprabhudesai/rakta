@@ -31,6 +31,7 @@ pub enum News {
     Placed { speech_ms: u64, total_ms: u64 }
     Settled { outcome: rakta.core.Outcome }
     Kept { entry: rakta.core.Entry }
+    Offered { id: u64, offer: rakta.core.Offer }
     Forgot { id: u64 }
 }
 
@@ -128,12 +129,18 @@ pub fn write_down(root: str, folders: [str], settings: rakta.core.Settings, jobs
     learn(root, mut writer, mut warned, news)
     let _ = news.send(.Ready)
     let recording = no_recording()
+    let later: Option<Later> = .None
     while true {
         keeper.look(news)
+        if later is .Some(one) && keeper.entry_of(one.id) is .Some(entry) {
+            if one.listen(mut asr, writer, pack, || jobs.len() == 0) is .Some(offer) { let _ = news.send(.Offered { id: entry, offer: offer.clone() }) }
+            later = .None
+        }
         match jobs.recv_timeout(if keeper.busy() { PASTE_POLL_NS } else { IDLE_NS }) {
             .Err(.Timeout) => keeper.save_again(events, news)
             .Err(.Closed) => { break }
             .Ok(.Start { id }) => {
+                later = .None
                 learn(root, mut writer, mut warned, news)
                 recording = begin(mut asr, mut writer, pack.language(), id)
             }
@@ -161,6 +168,7 @@ pub fn write_down(root: str, folders: [str], settings: rakta.core.Settings, jobs
                     continue
                 }
                 let text = review(mut asr, writer, pack, words, heard.samples, AGAIN_LIMIT_MS)
+                if !text.guesses.is_empty() { later = .Some(Later.new(id, text.guesses, heard.samples)) }
                 keeper.hear(id, text, released, millis_since(released))
                 tell(events, .TextReady { id })
             }

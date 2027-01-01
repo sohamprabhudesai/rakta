@@ -5,7 +5,7 @@ pub struct Report { pub summary: str, pub details: str }
 @derive(Copy)
 priv struct Count { right: u64 = 0, names: u64 = 0, wrong: u64 = 0, others: u64 = 0, changed: u64 = 0, worse: u64 = 0 }
 
-pub fn report(lines: [Line], cases: [Case], plain: [Option<Heard>], favoured: [Option<Heard>], full: [Option<Heard>], timed: [Option<Heard>]) -> Report {
+pub fn report(lines: [Line], cases: [Case], plain: [Option<Heard>], favoured: [Option<Heard>], full: [Option<Heard>], timed: [Option<Heard>], offers: [Option<Heard>]) -> Report {
     let summary = "SYNTHETIC: the Mac's own voices. Real speech will be harder.\n\n| Sentences | Steps | Name right | A name that was not said | Changed by steps 3 and 4 | Made worse by steps 3 and 4 |\n| --- | --- | --- | --- | --- | --- |\n"
     let details = "\n| Set | Steps | What | Said | Heard |\n| --- | --- | --- | --- | --- |\n"
     let letters = rakta.core.Letters.new()
@@ -44,6 +44,20 @@ pub fn report(lines: [Line], cases: [Case], plain: [Option<Heard>], favoured: [O
             let last = way == "1, 3, 4"
             summary.push("| $set | $way | ${part(count.right, count.names)} | ${part(count.wrong, count.others)} | ${if last { part(count.changed, all) } else { "-" }} | ${if last { part(count.worse, all) } else { "-" }} |\n")
         }
+    }
+    summary.push("\n| Suggestions | Made | Right |\n| --- | --- | --- |\n")
+    for set in ["design", "new", "hinglish", "unrelated", "several"] {
+        let (made, right) = (0u64, 0u64)
+        for i in 0..cases.len() {
+            let line = lines[cases[i].line].clone()
+            let .Some(offer) = offers[i].clone() else { continue }
+            if line.set != set { continue }
+            let meant = says(rakta.clips.words_of(if is_hindi(line) { letters.write(line.text) } else { line.text.clone() }), rakta.clips.words_of(offer.text))
+            made += 1
+            if meant { right += 1 }
+            details.push("| $set | 5 | ${if meant { "suggested" } else { "suggested WRONGLY" }} | ${cases[i].voice}: ${line.text} | ${offer.text} |\n")
+        }
+        if made > 0 { summary.push("| $set | $made | $right |\n") }
     }
     summary.push(timing(full, timed))
     Report { summary, details }

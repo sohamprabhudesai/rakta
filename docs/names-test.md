@@ -50,4 +50,14 @@ None of the 100 everyday Hinglish sentences was changed by steps 3 and 4. The 3 
 | Nothing like a name | 56 | 0 ms | 3 ms |
 | Listened again | 43 | 136 to 154 ms | 255 to 261 ms |
 
-Those are three runs while the Mac had other work, at a load of 6 to 9. The time limit changed 6 of the 43, all in `several`: it leaves room for about one name. Before Rakta gave up on slow places, a load of 8 to 17 took single places past 300 ms, up to 565 ms. The last step of listening cannot be stopped, so that can still happen on a very busy Mac.
+Those are three runs while the Mac had other work, at a load of 6 to 9. Two later runs at a load of 4 to 8 stayed at 253 ms or less. The time limit changed 6 of the 43, all in `several`: it leaves room for about one name. Before Rakta gave up on slow places, a load of 8 to 17 took single places past 300 ms, up to 565 ms. The last step of listening cannot be stopped, so that can still happen on a very busy Mac.
+
+| Suggestions | Made | Right |
+| --- | --- | --- |
+| design | 6 | 4 |
+| new | 5 | 5 |
+| hinglish | 2 | 2 |
+| unrelated | 0 | - |
+| several | 5 | 5 |
+
+Both wrong ones were "cooler" heard as Kula. None was made in the 100 everyday Hinglish sentences.

@@ -1,0 +1,20 @@
+namespace rakta.core
+
+@derive(Eq, Show, std.Json)
+pub struct Offer { pub heard: str, pub written: str }
+
+pub fn Words.may_offer(words: Words, offer: Offer) -> bool {
+    let said = words.said(offer.heard, offer.written)
+    words.favours(offer.written) && !words.favours(offer.heard) && !said.never_swap && !said.no_suggest
+}
+
+pub fn Words.dismiss(mut words: Words, offer: Offer) { words.settle(offer.heard, offer.written, { mut pair => pair.no_suggest = true }) }
+
+pub fn Entry.with_offer(entry: Entry, offer: Option<Offer>) -> Entry {
+    Entry { offer: still_offered(entry.text, offer), app: entry.app.clone(), changes: entry.changes.clone(), text: entry.text.clone(), ..entry }
+}
+
+priv fn still_offered(text: str, offer: Option<Offer>) -> Option<Offer> {
+    let .Some(one) = offer else { return .None }
+    if places_to_fix(text, one.heard, one.written).is_empty() { .None } else { .Some(one.clone()) }
+}

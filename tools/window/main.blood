@@ -86,6 +86,7 @@ priv fn make(mut s: State, change: rakta.kit.Change) {
             s.desk.fixed(line(id, TODAY, 972, "Slack", text.replace("Priya", "Preeya"), .Inserted), true, .None)
             s.words.change_back("Preeya", "Priya")
         }
+        .Dismiss { .. } => {}
         .Answer { ask, yes } => s.words.answer(ask, yes)
         .Words => s.desk.words_are(s.words.spellings())
         .Respell { old, rows } => {
@@ -103,6 +104,11 @@ priv fn show(mut s: State, name: str) {
         s.words.stop("Priya")
         s.desk.words_are(s.words.spellings())
     }
+    if name == "offer" {
+        let entry = rakta.core.Entry { id: NOW_MS, at_ms: NOW_MS, text: "I asked cloud to write the letter.", app: rakta.core.App { id: "sample", name: "Slack" }, fate: .Inserted, offer: .Some(rakta.core.Offer { heard: "cloud", written: "Claude" }) }
+        s.desk.put(rakta.core.DiaryLine.new(entry, rakta.core.When { day: TODAY, minute: 972 }))
+    }
+    if name == "twice" { s.desk.fixed(line(NOW_MS, TODAY, 972, "Slack", "I asked Claude to write the letter.", .Inserted), true, .Some(rakta.core.Ask { id: NOW_MS, question: .Always, heard: "cloud", written: "Claude" })) }
     if name == "remove" { on(mut s, .Desk { act: .Lex { act: .Remove { at: 1 } } }, mut cmds) }
     let acts: Vec<rakta.kit.HomeAct> = if name == "bin" {
         [.Delete { id: NOW_MS - 1 }]

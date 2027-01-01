@@ -10,7 +10,7 @@ pub struct App { pub id: str, pub name: str }
 pub enum Fate { Waiting, Inserted, Unconfirmed, NotInserted }
 
 @derive(Eq, Show)
-pub struct Entry { pub id: u64, pub at_ms: u64, pub text: str, pub app: App, pub fate: Fate, pub changes: Vec<Swap> = [] }
+pub struct Entry { pub id: u64, pub at_ms: u64, pub text: str, pub app: App, pub fate: Fate, pub changes: Vec<Swap> = [], pub offer: Option<Offer> = .None }
 
 @derive(Copy, Eq, Show)
 pub enum BadEntry { Damaged, Newer }
@@ -22,7 +22,7 @@ pub enum FileKind { Saved { id: u64 }, Unfinished { id: u64 }, Other }
 pub enum Next { Keep { fate: Fate }, Forget }
 
 @derive(std.Json)
-priv struct Page { version: u64, at_ms: u64, text: str, app_id: str, app_name: str, fate: str, changes: Vec<Swap> = [] }
+priv struct Page { version: u64, at_ms: u64, text: str, app_id: str, app_name: str, fate: str, changes: Vec<Swap> = [], @std.Json(omit_empty) offer: Option<Offer> = .None }
 
 pub fn Entry.encode(entry: Entry) -> str {
     std.json.encode(Page {
@@ -33,6 +33,7 @@ pub fn Entry.encode(entry: Entry) -> str {
         app_name: entry.app.name.clone(),
         fate: fate_name(entry.fate).clone(),
         changes: [swap.clone() for swap in entry.changes],
+        offer: entry.offer.clone(),
     })
 }
 
@@ -46,7 +47,7 @@ pub fn Entry.decode(id: u64, text: str) -> Entry fails { BadEntry } {
         std.json.Bad { .. } => fail .Damaged
     }
     let .Some(fate) = fate_of(page.fate) else { fail .Damaged }
-    Entry { id, at_ms: page.at_ms, text: page.text.clone(), app: App { id: page.app_id.clone(), name: page.app_name.clone() }, fate, changes: still_there(page.text, page.changes) }
+    Entry { id, at_ms: page.at_ms, text: page.text.clone(), app: App { id: page.app_id.clone(), name: page.app_name.clone() }, fate, changes: still_there(page.text, page.changes), offer: still_offered(page.text, page.offer) }
 }
 
 pub fn Entry.unsent(entry: Entry) -> bool { entry.fate is .Waiting | .NotInserted }

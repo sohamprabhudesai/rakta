@@ -4,7 +4,7 @@ namespace rakta.core
 pub struct Fix { pub heard: str, pub written: str, pub always: bool, pub capital: bool, pub undoes: bool = false }
 
 @derive(Copy, Eq, Show)
-pub enum Lesson { Nothing, Learned, Back, Stop }
+pub enum Lesson { Nothing, Learned, Twice, Back, Stop }
 
 pub fn Fix.of(entry: Entry, heard: str, written: str, always: bool) -> Fix {
     Fix { heard: heard.clone(), written: written.clone(), always, capital: gives_capital(entry.text, heard, written), undoes: entry.undoes(heard, written) }
@@ -24,8 +24,9 @@ pub fn Words.learn(mut words: Words, fix: Fix) -> Lesson needs { Speller } {
     let known = Known.new()
     if !same && words.favours(fix.heard) && !words.favours(fix.written) && known.real(fix.written, []) { return if words.said(fix.written, fix.heard).no_stop { .Nothing } else { .Stop } }
     if words.favours(fix.written) || fix.capital || !known.ordinary(fix.written) {
-        let _ = words.correct(fix.heard, fix.written, words.always_changes(fix.heard, fix.written))
-        return .Learned
+        let always = words.always_changes(fix.heard, fix.written)
+        let _ = words.correct(fix.heard, fix.written, always)
+        return if !same && !always && fixed_twice(words, fix.heard, fix.written) { .Twice } else { .Learned }
     }
     .Nothing
 }

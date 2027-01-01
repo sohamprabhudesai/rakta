@@ -34,7 +34,7 @@ read_aloud() {
 in_parts() {
     local waiting=() part failed=0
     for ((part = 0; part < parts; part++)); do
-        nice -n 10 "$tool" "$1" "$folder" "$part" "$parts" "$set" &
+        caffeinate -i nice -n 10 "$tool" "$1" "$folder" "$part" "$parts" "$set" &
         waiting+=($!)
     done
     for part in "${waiting[@]}"; do wait "$part" || failed=1; done
@@ -56,7 +56,7 @@ if [[ "$(cat "$folder/plain.txt" 2>/dev/null)" != "$made_from" ]]; then
     in_parts plain
     echo "$made_from" > "$folder/plain.txt"
 fi
-rm -f "$folder"/favoured-*.tsv "$folder"/full-*.tsv "$folder"/timed-*.tsv
+rm -f "$folder"/favoured-*.tsv "$folder"/full-*.tsv "$folder"/offers-*.tsv "$folder"/timed-*.tsv
 in_parts saved
-"$tool" timed "$folder"
+caffeinate -i "$tool" timed "$folder"
 "$tool" report "$folder"

@@ -17,6 +17,7 @@ pub struct JournalEntry {
     pub text: str
     pub binned: bool = false
     pub settled: bool = true
+    pub offer: Option<rakta.core.Offer> = .None
     priv print: rakta.core.Print
 }
 
@@ -49,6 +50,8 @@ pub enum HomeAct {
     ChangeBack
     CancelFix
     Answer { yes: bool }
+    TakeOffer { id: u64 }
+    DropOffer { id: u64 }
     Delete { id: u64 }
     Restore { id: u64 }
     Unsent
@@ -130,15 +133,19 @@ priv fn draw_entry<Msg>(mut v: ui.View<Msg>, entry: JournalEntry, journal: Journ
                 }
             }
         }
-        if journal.ask is .Some(ask) && ask.id == entry.id { draw_ask(mut v, ask, send) }
+        if journal.ask is .Some(ask) && ask.id == entry.id {
+            draw_line(mut v, "ask", ask.text(), (ask.yes(), send(.Answer { yes: true })), (ask.no(), send(.Answer { yes: false })))
+        } else if entry.offer is .Some(offer) {
+            draw_line(mut v, "offer", "Did you mean ${offer.written}?", ("Change", send(.TakeOffer { id: entry.id })), ("Dismiss", send(.DropOffer { id: entry.id })))
+        }
     }
 }
 
-priv fn draw_ask<Msg>(mut v: ui.View<Msg>, ask: rakta.core.Ask, send: |move HomeAct| -> Msg) {
-    v.row("ask", ui.Box { min_h: CONTROL_HEIGHT, align: .Center, gap: ACT_GAP }) { mut v =>
-        write(mut v, "what", ask.text(), LABEL_PT, .Regular, TEXT, 21.75)
-        quiet_button(mut v, "yes", ask.yes(), send(.Answer { yes: true }))
-        quiet_button(mut v, "no", ask.no(), send(.Answer { yes: false }))
+priv fn draw_line<Msg>(mut v: ui.View<Msg>, key: str, text: str, move yes: (str, Msg), move no: (str, Msg)) {
+    v.row(key, ui.Box { min_h: CONTROL_HEIGHT, align: .Center, gap: ACT_GAP }) { mut v =>
+        write(mut v, "what", text, LABEL_PT, .Regular, TEXT, 21.75)
+        quiet_button(mut v, "yes", yes.0, yes.1)
+        quiet_button(mut v, "no", no.0, no.1)
     }
 }
 

@@ -340,3 +340,19 @@ test "a word Rakta changed can be changed back from Fix a word" {
     press(mut w, mut desk, mend_of(3).child("back").child("button"))
     assert desk.take_changes().is_empty()
 }
+
+test "a suggestion has Change and Dismiss, each used once" {
+    for (button, wanted) in [("yes", Change.Fix { id: 3, heard: "cloud", written: "Claude", always: false }), ("no", Change.Dismiss { id: 3 })] {
+        let desk = filled_desk()
+        let entry = rakta.core.Entry { id: 3, at_ms: 3, text: "The cloud", app: rakta.core.App { id: "a", name: "Notes" }, fate: .Inserted, offer: .Some(rakta.core.Offer { heard: "cloud", written: "Claude" }) }
+        desk.put(rakta.core.DiaryLine.new(entry, rakta.core.When { day: DAY, minute: 160 }))
+        let w = desk_scene(desk)
+        let line = page_home().child("entry3").child("offer")
+        press(mut w, mut desk, line.child(button))
+        assert desk.take_changes() == [wanted.clone()]
+        desk_frame(mut w, desk)
+        assert w.rect_of(line) is .None
+        tell_desk(mut desk, .TakeOffer { id: 3 })
+        assert desk.take_changes().is_empty()
+    }
+}

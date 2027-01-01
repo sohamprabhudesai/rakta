@@ -14,6 +14,7 @@ pub struct DiaryLine {
     pub place: str
     pub binned: bool
     pub settled: bool
+    pub offer: Option<Offer>
     priv changes: Vec<Swap>
     priv at_ms: u64
     priv day: i64
@@ -47,6 +48,7 @@ pub fn DiaryLine.new(entry: Entry, at: When) -> DiaryLine {
         place: if entry.app.name.is_empty() { time } else { "${entry.app.name}, $time" }
         binned: false
         settled: true
+        offer: entry.offer.clone()
         changes: entry.changes.clone()
         at_ms: entry.at_ms
         day: at.day
@@ -119,6 +121,11 @@ pub fn Diary.text_of(diary: Diary, id: u64) -> Option<str> {
 pub fn Diary.changes_of(diary: Diary, id: u64) -> Vec<Swap> {
     for line in diary.lines { if line.id == id { return line.changes.clone() } }
     []
+}
+
+pub fn Diary.take_offer(mut diary: Diary, id: u64) -> Option<Offer> {
+    for line in mut diary.lines { if line.id == id { return std.mem.replace(mut line.offer, .None) } }
+    .None
 }
 
 pub fn Diary.look_for(mut diary: Diary, move words: str) {

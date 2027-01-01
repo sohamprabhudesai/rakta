@@ -189,6 +189,7 @@ In `~/Library/Application Support/Rakta/`: `settings.json`, `words.json` (dictio
 - **Unreadable files:** damaged files and files from a newer version are counted and left alone. Only deleting them or clearing history removes them.
 - **Password fields:** nothing is saved while a password field has focus. If a password field refuses the words, their entry is deleted.
 - **History off:** an entry is deleted once its words are inserted. Words that never arrived stay until they are dealt with.
+- **Suggestion:** an entry may have one open suggestion, `offer`, described under Suggestions.
 - **Changes:** an entry also lists the words Rakta changed: what it heard, what it wrote, and the byte where that starts. `core/changes.blood` moves the places when another word is fixed. Entries without the list still open. The version stays 1, because an older Rakta skips the list and shows the words.
 - **Access:** folders are created `0700` and files `0600`.
 
@@ -243,6 +244,17 @@ Once the key is released, Scribe checks the finished text before it is saved (`c
 - **Left alone:** words changed by Always change, names already right, names that are off, pairs the user changed back, and a word as near to one name as to another.
 - **Trouble:** if the library fails or the audio does not reach the word, it stays as heard.
 - **Change back** restores every place in the entry where Rakta made that change, and never makes it again. Typing the heard word back does the same. Fixing it to the name once more allows it again. Words heard right are not touched by Change back.
+
+#### Suggestions
+
+“cloud” is a real word, so Rakta never changes it to Claude by itself, even after that fix. It listens again and asks (`dictate/later.blood`).
+
+- **When:** after the words are inserted and the entry is settled, so it adds nothing to the wait. At most two places in a dictation. It gives up as soon as another job arrives, such as a new dictation. No audio is lost: it waits in the queue.
+- **Audio** is kept only for those places, and dropped once they are checked or the next dictation starts.
+- **Who writes it:** Scribe only tells the app. The thread that makes the window's changes to history reads the entry again and writes the suggestion, so a deleted or fixed entry never comes back (`Store.offer`).
+- **Kept** in the entry as `offer`. It goes when its words are fixed or the entry is deleted.
+- **Dismiss** sets `no_suggest` for the pair. Known and near mishearings of the name still work. Nothing is suggested for pairs changed back, names that are off, or when both words are favoured.
+- **Fixed twice:** the second fix of the same pair asks “Always change cloud to Claude?”. No sets `no_always`, and it is not asked again. Until it is answered, later fixes ask again.
 
 The measurements are in `docs/names-test.md`.
 
