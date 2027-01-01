@@ -1,0 +1,6 @@
+Package {
+    name: "rakta.clip"
+    version: "0.0.0"
+    caps: [.Fs]
+    deps: [Dep { name: "rakta.asr", caps: [], allow_ffi: true }]
+}

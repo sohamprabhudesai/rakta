@@ -20,7 +20,7 @@ The riskiest parts, as plain as possible, on real devices.
   - Done when: Works in Notes, Chrome and Terminal.
 - [x] **0.7** Show a plain red pill in an `OverlayHud` window.
   - Done when: It appears without taking focus from the app in front.
-- [ ] **0.8** Android spike: one Activity with `BloodView`, plus TinyASR built for `aarch64-linux-android`.
+- [x] **0.8** Android spike: one Activity with `BloodView`, plus TinyASR built for `aarch64-linux-android`.
   - Done when: A bundled clip is transcribed on a physical phone.
 - [ ] **0.9** Record 100 test clips and score TinyASR on them: Indian English, Hindi and mixed Hindi-English, quiet and noisy.
   - Done when: A table of word error rate by language in `docs/speech-test.md`.

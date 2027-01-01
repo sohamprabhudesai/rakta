@@ -17,7 +17,7 @@ pub shareable extern service TinyAsr {
     fn push(session: rakta.asr.Session, samples: [f32]) -> Option<std.ffi.CStr> = "tinyasr_session_push"
     fn finish(session: rakta.asr.Session) -> Option<std.ffi.CStr> = "tinyasr_session_finish"
     fn end(session: rakta.asr.Session) -> () = "tinyasr_session_free"
-    fn sysctl(name: std.ffi.CStr, mut value: i32, mut size: std.ffi.CSize, new_value: Option<std.ffi.Ptr<u8>>, new_size: std.ffi.CSize) -> i32 = "sysctlbyname"
+    fn cores() -> u32 = "rk_asr_cores"
 }
 
 priv const LEAD_SAMPLES: u64 = 8000
@@ -34,7 +34,7 @@ pub fn Asr.load(model: str, vad: str) -> Asr needs { TinyAsr } fails { Failure }
         let err: Vec<u8> = Vec.filled(512, 0)
         let loaded = TinyAsr.load(c_text(model)?, c_text(vad)?, mut err)
         let .Some(models) = loaded else { fail Failure { reason: reason_in(err) } }
-        TinyAsr.set_threads(models, performance_cores())
+        TinyAsr.set_threads(models, TinyAsr.cores())
         Asr { strength: LIBRARY_STRENGTH, models, session: .None, heard: Transcript {} }
     }
 }
@@ -84,13 +84,6 @@ priv fn Asr.take(mut asr: Asr, events: std.ffi.CStr) fails { Failure } {
     try { asr.heard.apply(events.to_str()?)? } catch {
         std.json.Bad { .. } | std.Malformed { .. } => fail Failure { reason: "TinyASR sent events that could not be read" }
     }
-}
-
-priv fn performance_cores() -> u32 needs { TinyAsr } {
-    let cores: i32 = 0
-    let size = std.ffi.CSize.from_u64(4)
-    let result = TinyAsr.sysctl(c"hw.perflevel0.physicalcpu", mut cores, mut size, .None, std.ffi.CSize.from_u64(0))
-    if result != 0 || cores < 1 { 1 } else { cores.to_u32() }
 }
 
 priv fn c_text(text: str) -> std.ffi.CStr needs { std.mem.Arena } fails { Failure } {
