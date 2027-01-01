@@ -38,7 +38,7 @@ Create these in task 0.1 and keep them working:
 - TinyASR through its own C library, because it can favour the user's vocabulary and already runs on Android.
 - Speech recognition runs in its own process on Mac.
 - Dark theme only for 1.0.
-- Android ships as a voice keyboard first.
+- Android ships as a bubble first, on Android 14 and later.
 
 ## Ask the owner before
 

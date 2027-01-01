@@ -1,6 +1,6 @@
 # The Android bubble
 
-**Status: waiting for the owner's yes.** Nothing here is built. `PLAN.md` and the issues still say "voice keyboard first" until this is approved.
+**Status: approved by the owner on 1 January 2027.** The trial comes first. Nothing else here is built.
 
 Tap a text field in any app and a small bubble slides in at the side. Your own keyboard stays. Hold the bubble, speak, let go, and the words appear at the cursor.
 
@@ -16,7 +16,7 @@ The owner chose it on 1 January 2027, after comparing it with a voice keyboard.
 - It is the closest thing to holding Fn on the Mac.
 - Wispr Flow and Superwhisper both use a bubble on Android, so people know it.
 
-The voice keyboard becomes the fallback, for when Google Play or a phone refuses the bubble.
+The voice keyboard (#35) is the fallback, for when Google Play or a phone refuses the bubble.
 
 ## How it behaves
 
@@ -39,7 +39,7 @@ The voice keyboard becomes the fallback, for when Google Play or a phone refuses
 To be proved by the trial below.
 
 - **Permissions:** the microphone and Accessibility. An accessibility service can show its own window (`TYPE_ACCESSIBILITY_OVERLAY`) without "display over other apps".
-- **Inserting:** `commitText` from the accessibility service's input method, which puts text at the cursor. It needs Android 13, and KDE Connect avoids it there because of a crash, so Android 14 is the suggested minimum for 1.0. `commitText` does not report failure, so Rakta reads the field back.
+- **Inserting:** `commitText` from the accessibility service's input method, which puts text at the cursor. It needs Android 13, and KDE Connect avoids it there because of a crash, so 1.0 needs Android 14. `commitText` does not report failure, so Rakta reads the field back.
 - **Microphone:** a foreground service of type `microphone`, started by touching the bubble. Google's pages do not say this is allowed for an accessibility service. DictateKeyboard, an open-source app, does it.
 - **Privacy:** ask for the smallest access that works, ideally without reading the whole screen. The text beside the cursor is used for spacing and never logged or stored.
 
@@ -75,23 +75,7 @@ If a phone cannot keep up, we pick a mode or model that it can run before buildi
 4. **Setup and the app.** First run, Home, Words, Models, Settings, and words shared with the Mac.
 5. **Three phones and Google Play.** A Pixel, a Samsung and a mid-range phone, then the accessibility declaration, the consent video and an internal test.
 
-The trial would run before the stage 3 gate (#34). That is an exception for the owner to allow; the rest still waits for the gate.
-
-## What changes once this is approved
-
-| Where | Now | After |
-| --- | --- | --- |
-| `PLAN.md`, stage 4 | "The same core, as a voice keyboard" | "The same core, as a bubble" |
-| `PLAN.md`, 4.1 | Voice keyboard | Floating bubble, starting with the trial |
-| `PLAN.md`, 5.5 | Floating bubble | Voice keyboard, as the fallback |
-| `PLAN.md`, risks | The keyboard is complete without the bubble | If Google Play refuses the bubble, 5.5 moves up |
-| #45 | Stage 5, waits for #40 | Stage 4, task 4.1. The trial may start before #34 |
-| #35 | Stage 4, task 4.1 | Stage 5, task 5.5. Waits for #40 |
-| #36, #39, #40 | | #36 measures at real speaking speed. #39 and #40 list #45 instead of #35 |
-| `ARCHITECTURE.md`, trigger on Android | Voice keyboard | Bubble |
-| `CLAUDE.md`, decisions | "Android ships as a voice keyboard first" | "Android ships as a bubble first" |
-
-The Android issues are assigned to hemanthreddy55, so they need to know before the issues change.
+The owner allowed the trial to run before the stage 3 gate (#34). The rest still waits for that gate.
 
 ## Risks
 

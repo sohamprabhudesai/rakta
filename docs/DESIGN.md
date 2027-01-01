@@ -17,7 +17,7 @@ Images are in `design/screens/` at twice the real size. `design/source/Artery.ht
 | `Settings.png` | Trigger, text, cleanup and privacy |
 | `Onboarding.png` | First run, step 1 of 3. Blood flows through the logo |
 | `AndroidKeyboard.png`, `AndroidHome.png` | The phone. These still show the old blob and need redrawing |
-| `AndroidBubble.png` | Proposed: the Android bubble. See [ANDROID-BUBBLE.md](ANDROID-BUBBLE.md) |
+| `AndroidBubble.png` | The Android bubble. See [ANDROID-BUBBLE.md](ANDROID-BUBBLE.md) |
 | `Logo.png` | Logo versions |
 
 All dictations, names and counts in them are samples.
