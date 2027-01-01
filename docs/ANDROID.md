@@ -23,7 +23,7 @@ Galaxy S24 (SM-S921E), Android 17, English pack, 11 second clip, 1 January 2027.
 - Java 21, and the Android SDK in `~/Library/Android/sdk` or wherever `ANDROID_HOME` points
 - SDK packages `platform-tools`, `platforms;android-36`, `build-tools;36.0.0` and `ndk;28.2.13676358`
 - Rust from rustup with `rustup target add aarch64-linux-android`. Homebrew's Rust cannot build for Android, so the script uses the one in `~/.cargo/bin`. Set `RAKTA_CARGO` to use another
-- A 64-bit ARM phone with Android 9 or later and USB debugging on
+- A 64-bit ARM phone with Android 14 or later and USB debugging on
 
 ## Commands
 
@@ -32,6 +32,8 @@ Galaxy S24 (SM-S921E), Android 17, English pack, 11 second clip, 1 January 2027.
 | `scripts/probe-android.sh` | Builds TinyASR and a plain test program, runs it on the phone and prints the times |
 | `scripts/build-android.sh` | Builds `build/Rakta.apk` |
 | `scripts/run-android.sh` | Builds the app, installs it and opens it |
+
+The app opens on the bubble trial from [ANDROID-BUBBLE.md](ANDROID-BUBBLE.md). `scripts/run-android.sh` opens the clip page instead.
 
 ## Parts
 

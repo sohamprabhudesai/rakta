@@ -1,9 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="name">Rakta</string>
+    <string name="bubble">Rakta bubble</string>
+    <string name="bubble_about">Shows the bubble when you tap a text field, and puts words at your cursor. It cannot read the rest of your screen.</string>
     <item name="blood" type="id" />
     <style name="Rakta" parent="android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/bg</item>
     </style>
     <color name="bg">#080506</color>
+    <color name="text">#F8F2F2</color>
+    <color name="muted">#AE9DA0</color>
+    <color name="red">#CB1530</color>
+    <color name="red_bright">#F2354E</color>
+    <color name="overlay">#150D0F</color>
+    <color name="overlay_line">#54343A</color>
 </resources>
