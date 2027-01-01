@@ -43,21 +43,21 @@
 - `Ask { id: u64, question: Question, heard: str, written: str }`, `Question { Stop, Always }`
 
 **Tasks**
-- [ ] The file: version 2 holds the new parts. Tests: a version 1 file opens with nothing lost and `times` 1; a version 2 file from before these parts opens; everything reads back as written.
-- [ ] Real words: the service, Rakta's lists and the Mac's checker. Tests: `hai`, `मीटिंग` and `cloud` are real; `versal` is not; `Cloud's` is real; a checker that cannot answer makes every word real.
-- [ ] What is learned: every row of the design's Learning table that does not need history. Tests: `versal>Vercel` learned; `there>their` and `teh>the` not; `cursor>Cursor` learned mid-sentence; `There>Their` at a start not; a second mishearing of a favoured name counts; Always change learns anything; fixing twice gives `times` 2.
-- [ ] Stop listening: `Nikhil>nickel` asks. Stop turns the name off, so `Words.favoured()` and the corrector leave it out. Keep is not asked again for that pair. The Words page shows it as off, with Turn on. Undoing a deletion keeps both facts.
-- [ ] Checks, docs, commit, push, update #99, watch CI.
+- [x] The file: version 2 holds the new parts. Tests: a version 1 file opens with nothing lost and `times` 1; a version 2 file from before these parts opens; everything reads back as written.
+- [x] Real words: the service, Rakta's lists and the Mac's checker. Tests: `hai`, `मीटिंग` and `cloud` are real; `versal` is not; `Cloud's` is real; a checker that cannot answer makes every word real.
+- [x] What is learned: every row of the design's Learning table that does not need history. Tests: `versal>Vercel` learned; `there>their` and `teh>the` not; `cursor>Cursor` learned mid-sentence; `There>Their` at a start not; a second mishearing of a favoured name counts; Always change learns anything; fixing twice gives `times` 2.
+- [x] Stop listening: `Nikhil>nickel` asks. Stop turns the name off, so `Words.favoured()` and the corrector leave it out. Keep is not asked again for that pair. The Words page shows it as off, with Turn on. Undoing a deletion keeps both facts.
+- [x] Checks, docs, commit, push, update #99, watch CI.
 
 ## Part 2: the measuring tool (`feat/measure-names`)
 
 **Files:** `tools/names-test/` (`main.blood`, `sentences.txt`, `new.txt`, `hinglish.txt`, `unrelated.txt`), `scripts/names-test.sh`, `docs/names-test.md`.
 
 - `scripts/names-test.sh` makes the clips with `say` in `build/names-test/`, then listens with the app's own code and prints one table. It uses at most 4 processes at once and aims for a minute.
-- [ ] The design's 120 sentences, both ways round: learned from one, tested on the other, all 15 names saved.
-- [ ] New clips: 10 names and 60 sentences that no limit was chosen on. They are written and committed before steps 3 and 4 exist.
-- [ ] Hinglish: 100 everyday sentences with 20 names saved, including Meera, Rakta and Neeto. Mera, rasta, raat and neeta are among the words.
-- [ ] It prints names right, similar words made wrong, unrelated sentences changed and time. Part 2 reports nothing learned, and favouring.
+- [x] The design's 120 sentences, both ways round: learned from one, tested on the other, all 15 names saved.
+- [x] New clips: 10 names and 60 sentences that no limit was chosen on. They are written and committed before steps 3 and 4 exist.
+- [x] Hinglish: 100 everyday sentences with 20 names saved, including Meera, Rakta and Neeto. Mera, rasta, raat and neeta are among the words.
+- [x] It prints names right, similar words made wrong, unrelated sentences changed and time. Part 2 reports nothing learned, and favouring.
 
 ## Part 3: known and near mishearings (`feat/near-words`)
 
