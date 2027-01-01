@@ -1,6 +1,6 @@
 # Learning from fixes
 
-Design for issue #98. Waiting for the owner's approval. Nothing here is built except where it says so.
+Design for issue #98. Approved by the owner on 1 January 2027. Nothing here is built except where it says so.
 
 ## Why
 
