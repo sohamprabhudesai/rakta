@@ -10,7 +10,7 @@ Decisions and screens live in Blood. Anything that talks to the operating system
 | Screens | `ui` and `ui.app` | `ui` inside `BloodView` | Controls and tokens; layouts differ |
 | Speech | TinyASR C library, own process | TinyASR C library | Yes |
 | Microphone | AVAudioEngine | AudioRecord | No |
-| Trigger | Fn through an event tap | Voice keyboard | No |
+| Trigger | Fn through an event tap | Bubble | No |
 | Insertion | Accessibility, paste, copy | InputConnection | No |
 | Downloads, secrets | URLSession, Keychain | System HTTPS, Keystore | No |
 

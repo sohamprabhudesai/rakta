@@ -94,9 +94,9 @@ Ready for other people.
 
 ## Stage 4: Android 1.0
 
-The same core, as a voice keyboard.
+The same core, as a bubble over any app. [ANDROID-BUBBLE.md](ANDROID-BUBBLE.md) has the design and the order of work. It needs Android 14.
 
-- [ ] **4.1** An `InputMethodService` in Kotlin that hosts the listening screen. If `BloodView` is unreliable there, draw this one screen in Kotlin.
+- [ ] **4.1** The floating bubble. It starts with a trial on the owner's phone, which may run before the stage 3 gate. If the microphone fails, or inserting fails in two of the three apps, 5.5 comes first instead.
   - Done when: Works in WhatsApp, Gmail and Chrome.
 - [ ] **4.2** Microphone, model downloads and storage in Kotlin; logic from the shared Blood core.
   - Done when: The shared tests pass on the device.
@@ -119,7 +119,7 @@ Chosen from what people actually ask for.
 - [ ] **5.2** Voice editing of selected text.
 - [ ] **5.3** Larger models: Parakeet, Whisper, Cohere, through blood-stt.
 - [ ] **5.4** File transcription and speaker labels.
-- [ ] **5.5** Floating bubble on Android, with the Google Play accessibility declaration.
+- [ ] **5.5** A voice keyboard for Android, as the fallback where the bubble is refused.
 
 **Gate:** Each one ships only after a written reason.
 
@@ -139,5 +139,5 @@ Chosen from what people actually ask for.
 | Devanagari or Odia renders badly in Blood | Tried in 1.3 on a Mac: both are right in the system font and in fixed-weight Anek files. Test again in 2.1 with the bundled fonts, and on Android. |
 | Fn clashes with macOS | First run asks people to set the 🌐 key to “Do Nothing”. Offer Right Option as an alternative. |
 | Insertion fails in some apps | The three-step chain always ends with the text saved and a Copy button. |
-| BloodView fails inside a keyboard | Draw that one screen in Kotlin and keep the core. |
-| Google Play rejects the bubble | The voice keyboard is a complete product without it. |
+| BloodView fails inside the bubble | Draw the bubble in Kotlin and keep the core. |
+| Google Play rejects the bubble | Move 5.5 up and ship the voice keyboard there. |
