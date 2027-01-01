@@ -17,7 +17,7 @@ priv fn show_all(s: Opened, mut v: ui.View<Did>) {
         if s.page == .Home { draw_home(mut v, s.journal, { move act => .Home { act: move act } }) }
         if s.page == .Words {
             page_head(mut v, "Dictionary", "Names and terms, spelled your way.") { mut v => main_button(mut v, "add", "Add word", .Pressed) }
-            list_row(mut v, 0, "Priya", "when it hears pria, preeya", .Pressed, .Removed)
+            list_row(mut v, 0, "Priya", "when it hears pria, preeya", .None, .Pressed, .Removed)
         }
     }
 }

@@ -147,7 +147,7 @@ pub fn text_input<Msg>(mut v: ui.View<Msg>, key: str, label: str, value: str, wi
     v.field(key, label, value, ui.FieldSpec { w: .Fixed { pt: width }, h: .Fixed { pt: CONTROL_HEIGHT }, style }, { move text => send(move text) })
 }
 
-pub fn list_row<Msg>(mut v: ui.View<Msg>, at: u64, name: str, about: str, move open: Msg, move delete: Msg) {
+pub fn list_row<Msg>(mut v: ui.View<Msg>, at: u64, name: str, about: str, move turn_on: Option<Msg>, move open: Msg, move delete: Msg) {
     let clear = v.style(ui.Style { bg: .Some(ui.Color.clear()), hover_bg: .Some(ui.Color.clear()), pressed_bg: .Some(ui.Color.clear()), radius: CONTROL_RADIUS })
     v.col("row$at", ui.Box {}) { mut v =>
         rule(mut v)
@@ -157,6 +157,7 @@ pub fn list_row<Msg>(mut v: ui.View<Msg>, at: u64, name: str, about: str, move o
             v.describe_label("Change $name")
             v.row("name", ui.Box { w: .Fixed { pt: ROW_NAME }, pad: ui.Insets { top: ROW_PAD, right: ROW_PAD, bottom: ROW_PAD } }) { mut v => write(mut v, "text", name, ROW_PT, .Semibold, TEXT, ROW_PITCH) }
             v.row("about", ui.Box { w: .Fill, pad: ui.Insets { top: ROW_PAD, right: ROW_PAD, bottom: ROW_PAD } }) { mut v => write(mut v, "text", about, ROW_PT, .Regular, if lit { TEXT } else { MUTED }, ROW_PITCH) }
+            if turn_on is .Some(msg) { quiet_button(mut v, "on", "Turn on", msg) }
             delete_button(mut v, "delete", "Delete $name", move delete)
         }
     }

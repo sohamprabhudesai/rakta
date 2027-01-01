@@ -1,0 +1,14 @@
+Package {
+    name: "rakta.spell"
+    version: "0.0.0"
+    caps: []
+    deps: [Dep { name: "rakta.core", caps: [] }]
+    ffi: Ffi {
+        symbols: ["rk_spell_*"]
+        macos: Link {
+            c_sources: ["rk_spell.m"]
+            c_flags: ["-fobjc-arc", "-Wall", "-Wextra", "-Werror", "-O2"]
+            frameworks: ["AppKit"]
+        }
+    }
+}

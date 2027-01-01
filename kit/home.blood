@@ -34,6 +34,7 @@ pub struct Journal {
     pub chosen: Option<u64> = .None
     pub copied: Option<u64> = .None
     pub trouble: str = ""
+    pub ask: Option<rakta.core.Ask> = .None
 }
 
 pub enum HomeAct {
@@ -46,6 +47,7 @@ pub enum HomeAct {
     Always
     SaveFix
     CancelFix
+    Answer { yes: bool }
     Delete { id: u64 }
     Restore { id: u64 }
     Unsent
@@ -127,6 +129,15 @@ priv fn draw_entry<Msg>(mut v: ui.View<Msg>, entry: JournalEntry, journal: Journ
                 }
             }
         }
+        if journal.ask is .Some(ask) && ask.id == entry.id { draw_ask(mut v, ask, send) }
+    }
+}
+
+priv fn draw_ask<Msg>(mut v: ui.View<Msg>, ask: rakta.core.Ask, send: |move HomeAct| -> Msg) {
+    v.row("ask", ui.Box { min_h: CONTROL_HEIGHT, align: .Center, gap: ACT_GAP }) { mut v =>
+        write(mut v, "what", ask.text(), LABEL_PT, .Regular, TEXT, 21.75)
+        quiet_button(mut v, "yes", ask.yes(), send(.Answer { yes: true }))
+        quiet_button(mut v, "no", ask.no(), send(.Answer { yes: false }))
     }
 }
 

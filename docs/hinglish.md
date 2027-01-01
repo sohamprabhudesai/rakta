@@ -22,6 +22,8 @@ Text already in English letters, numbers and punctuation are left alone. “।�
 
 `core/letters_words.blood` has about 3,570 Devanagari spellings in 90 KB: 290 names, 620 Hindi words and 2,500 English words. They were written for Rakta, not copied from another list. Each line is the English-letter spelling, then the Devanagari forms.
 
+`core/everyday.blood` is different. It has about 1,000 everyday Hindi words, and 160 verbs with their endings, that the rules already spell well. Nothing is converted with it. Rakta uses it only to tell real words from misheard names.
+
 ## Accuracy
 
 Measured once, on 31 December 2026, on 120 sentences that were written separately and not looked at while the converter was built. The version measured is commit `87bef61`.

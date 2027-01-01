@@ -1,5 +1,9 @@
 namespace rakta.core
 
+priv fn rows_for(heard: [str], written: str, always: bool) -> Vec<Correction> { [Correction { heard: one.clone(), written: written.clone(), always } for one in heard] }
+
+priv fn spelling_of(written: str, heard: [str], always: bool) -> Spelling { Spelling { written: written.clone(), always, rows: rows_for(heard, written, always) } }
+
 priv fn spelt(pairs: [(str, str)]) -> Vec<str> {
     let words = Words { corrections: [Correction { heard: heard.clone(), written: written.clone() } for (heard, written) in pairs] }
     ["${s.written}: ${s.heard_text()}" for s in words.spellings()]
@@ -35,14 +39,14 @@ test "a word that is already right is not worth saving" {
 }
 
 test "a word that is being changed starts as it was" {
-    let form = WordForm.of(Spelling { written: "Priya", heard: ["pria", "preeya"] })
+    let form = WordForm.of(spelling_of("Priya", ["pria", "preeya"], false))
     assert form.written == "Priya" && form.heard == "pria, preeya" && !form.ready()
     form.heard = "pria"
-    assert form.ready() && form.old == ["pria", "preeya"]
+    assert form.ready() && form.old() == ["pria", "preeya"]
 }
 
 test "a correction with a comma in it stays whole" {
-    let form = WordForm.of(Spelling { written: "Kubernetes", heard: ["cooper, netties", "kuber"] })
+    let form = WordForm.of(spelling_of("Kubernetes", ["cooper, netties", "kuber"], false))
     form.heard = "cooper, netties, kuber, cube"
     assert form.all_heard() == ["cooper, netties", "kuber", "cube"]
 }
@@ -50,9 +54,9 @@ test "a correction with a comma in it stays whole" {
 test "changing a word replaces its corrections and leaves the others" {
     let words = Words {}
     for (heard, written) in [("pria", "Priya"), ("nita", "Neeto"), ("preeya", "Priya")] { let _ = words.correct(heard, written, true) }
-    words.respell(["pria", "preeya"], ["priyah"], "Priya", false)
+    words.respell(["pria", "preeya"], rows_for(["priyah"], "Priya", false))
     assert ["${c.heard}>${c.written}" for c in words.corrections] == ["nita>Neeto", "priyah>Priya"]
-    words.respell(["priyah"], [], "", false)
+    words.respell(["priyah"], [])
     assert ["${c.heard}>${c.written}" for c in words.corrections] == ["nita>Neeto"]
 }
 
@@ -63,9 +67,33 @@ test "a word can be always changed for one spelling and favoured for another" {
 }
 
 test "choosing Always change is worth saving" {
-    let form = WordForm.of(Spelling { written: "OK", heard: ["okay"], always: true })
+    let form = WordForm.of(spelling_of("OK", ["okay"], true))
     assert form.always && !form.ready()
     form.always = false
     assert form.ready()
     assert !WordForm.new().always
+}
+
+test "changing a word keeps how often it was fixed and whether it is off" {
+    let words = Words {}
+    for _ in 0..2 { assert words.correct("nickel", "Nikhil", false) }
+    words.stop("Nikhil")
+    let form = WordForm.of(words.spellings()[0])
+    form.heard = "nickel, nikel"
+    words.respell(form.old(), form.rows())
+    assert ["${c.heard} ${c.times} ${c.off}" for c in words.corrections] == ["nickel 2 true", "nikel 0 true"]
+    let taken = words.spellings()[0].clone()
+    words.respell(taken.heard(), [])
+    words.respell([], taken.rows)
+    assert words.spellings() == [taken]
+}
+
+test "a word that is off can be turned on again" {
+    let words = Words {}
+    assert words.correct("nickel", "Nikhil", false) && words.correct("nikil", "Nikhil", true)
+    words.stop("nikhil")
+    assert words.spellings().all(|s| s.off) && words.favoured().is_empty()
+    let spelling = words.spellings()[1].clone()
+    words.respell(spelling.heard(), spelling.turned_on())
+    assert words.spellings().all(|s| !s.off) && words.favoured() == ["Nikhil"]
 }

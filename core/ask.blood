@@ -1,0 +1,21 @@
+namespace rakta.core
+
+@derive(Copy, Eq, Show)
+pub enum Question { Stop }
+
+@derive(Eq, Show)
+pub struct Ask { pub id: u64, pub question: Question, pub heard: str, pub written: str }
+
+pub fn Ask.text(ask: Ask) -> str {
+    match ask.question { .Stop => "Stop listening for ${ask.written}?" }
+}
+
+pub fn Ask.yes(ask: Ask) -> str { match ask.question { .Stop => "Stop" } }
+
+pub fn Ask.no(ask: Ask) -> str { match ask.question { .Stop => "Keep" } }
+
+pub fn Words.answer(mut words: Words, ask: Ask, yes: bool) {
+    match ask.question {
+        .Stop => if yes { words.stop(ask.written) } else { words.settle(ask.heard, ask.written, { mut pair => pair.no_stop = true }) }
+    }
+}

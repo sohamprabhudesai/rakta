@@ -1,0 +1,54 @@
+namespace rakta.core
+
+pub service Speller { fn knows(word: str) -> bool }
+
+pub struct Known { priv words: Set<str> }
+
+pub fn Known.new() -> Known {
+    let words: Set<str> = Set.new()
+    for list in [HINDI, ENGLISH] {
+        for line in list.trim().lines() {
+            let parts = line.split(" ")
+            let _ = words.insert(std.text.lower(parts[0]))
+            for i in 1..parts.len() { let _ = words.insert(fold(parts[i])) }
+        }
+    }
+    let letters = Letters.new()
+    for word in everyday_words() {
+        let _ = words.insert(fold(word))
+        let _ = words.insert(std.text.lower(letters.write(word)))
+    }
+    Known { words }
+}
+
+pub fn Known.real(known: Known, text: str, favoured: [str]) -> bool needs { Speller } {
+    let tokens = tokens_of(text)
+    let key = phrase(text, tokens)
+    for name in favoured { if key_of(name) == key || key_of(name) == owner(key) { return true } }
+    for token in tokens {
+        let word = owner(token.word)
+        if known.holds(word) { continue }
+        let typed = text[token.start..token.start + std.num.min(word.len(), token.end - token.start)].clone()
+        if alphabet_of(word) == .Latin && (Speller.knows(raised(word)) || std.text.upper(typed) != typed && Speller.knows(typed)) { continue }
+        return false
+    }
+    true
+}
+
+pub fn Known.ordinary(known: Known, text: str) -> bool needs { Speller } {
+    for token in tokens_of(text) { if !known.holds(owner(token.word)) { return false } }
+    true
+}
+
+priv fn Known.holds(known: Known, word: str) -> bool needs { Speller } {
+    match alphabet_of(word) {
+        .Latin => known.words.contains(word) || Speller.knows(word)
+        .Devanagari => known.words.contains(fold(word))
+        .Odia | .Bengali => true
+    }
+}
+
+priv fn raised(word: str) -> str {
+    let first = width_of(scalar_at(word, 0))
+    "${std.text.upper(word[0..first])}${word[first..word.len()]}"
+}

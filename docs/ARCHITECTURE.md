@@ -195,10 +195,16 @@ Fixing a word is a hint: Rakta favours the right word from then on, and the voic
 `words.json` holds what Rakta wrote and what it should have written. `core/words.blood` decides the format, `core/writer.blood` picks the words to favour, `core/corrector.blood` makes the replacements, and `store/words.blood` reads and writes the file. Android and import and export use the same format:
 
 ```json
-{"version": 2, "corrections": [{"heard": "cloud", "written": "Claude", "always": false}, {"heard": "okay", "written": "OK", "always": true}]}
+{"version": 2,
+ "corrections": [{"heard": "nicole", "written": "Nikhil", "always": false, "times": 1, "off": false}],
+ "settled": [{"heard": "nickel", "written": "Nikhil", "never_swap": false, "no_always": false, "no_stop": true, "no_suggest": false}]}
 ```
 
-Version 1 had no `always`. Those files still open, and their words are favoured. The next change saves the file as version 2, which older copies of Rakta leave alone.
+- `times` is how many dictations it was fixed in. 0 means it was added on the Words page, or changed back.
+- `off` means the name is not favoured or written in place of anything, until it is turned on again.
+- `settled` holds what the user has decided about a pair. It is not shown as a word. Removing a word leaves it, so a wrong swap does not come back with the word.
+
+Version 1 had only `heard` and `written`. Those files still open, and their words are favoured. The next change saves the file as version 2, which older copies of Rakta leave alone.
 
 Snippets will be a second list beside `corrections`. Adding them raises the version, so that a Rakta that does not know them never drops them.
 
@@ -212,6 +218,15 @@ Snippets will be a second list beside `corrections`. Adding them raises the vers
 - **Damaged or newer files** are handled as `settings.json` is: a message is shown once, the next change replaces a damaged file, and a newer file is never overwritten. Until the file can be read, Rakta uses the corrections it last read, or none.
 - **Damaged files are kept:** before one is replaced, it is renamed to `words-damaged-1.json`, or the next free number, so no earlier copy is overwritten.
 - **Fixing an old dictation** changes the word everywhere in that entry, and nothing else in it.
+
+#### What a fix teaches
+
+The design is in `docs/superpowers/specs/2027-01-01-learning-from-fixes-design.md`. `core/lesson.blood` holds the rules.
+
+- **Learned:** names and unusual words. A fix to an ordinary word changes that entry only. A word is ordinary if its small-letter form is real, unless the user gave it a capital in the middle of a sentence.
+- **Real words** (`core/known.blood`): the Mac's spelling checker in US, British and Indian English, Rakta's Hindi and English lists, everyday Hindi (`core/everyday.blood`) and favoured words. In Devanagari the checker is not asked.
+- **The checker** is a service, `rakta.core.Speller`, with one question. `native/mac/spell` answers it. If it takes more than 200 ms or cannot answer, the word counts as real and is left alone. It says every word in capitals is right, so words in capitals are checked in small letters.
+- **Stop listening:** changing a favoured name to a real word teaches nothing. Home asks “Stop listening for Nikhil?” instead.
 
 #### Favoured words
 
@@ -245,4 +260,6 @@ These sentences were not about the favoured words. Nearly every change was to a 
 | `load_words(root)` | Lists the corrections |
 | `correct_word(root, heard, written, always)` | Adds or changes one. False if there is no word to correct or nothing to write |
 | `forget_word(root, heard)` | Removes one |
-| `Store.fix_word(id, heard, written, always)` | Fixes a word in a history entry and remembers it. Returns the changed entry |
+| `Store.fix_word(id, heard, written, always)` | Fixes a word in a history entry and learns from it. Returns the changed entry and a question, if there is one |
+| `answer_ask(root, ask, yes)` | Remembers the answer to that question |
+| `respell_words(root, old, rows)` | Adds, changes, removes or turns on a word in one save |

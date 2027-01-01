@@ -46,7 +46,7 @@ test "a correction is removed whatever its capitals and punctuation" {
 test "words read back as they were written" {
     let words = learned([("blocars", "blockers"), ("say \"hi\"", "say \\ hi\n"), ("मीटिंग", "meeting")])
     assert Words.decode(words.encode())?.corrections == words.corrections
-    assert learned([("nita", "Neeto")]).encode() == "{\"version\":2,\"corrections\":[{\"heard\":\"nita\",\"written\":\"Neeto\",\"always\":true}]}"
+    assert learned([("nita", "Neeto")]).encode() == "{\"version\":2,\"corrections\":[{\"heard\":\"nita\",\"written\":\"Neeto\",\"always\":true,\"times\":1,\"off\":false}],\"settled\":[]}"
 }
 
 test "damaged words and words from a newer Rakta are told apart" {
@@ -88,4 +88,42 @@ test "a favoured word that was itself wrong is not favoured any more" {
     let words = Words {}
     assert words.correct("blocars", "blokers", false) && words.correct("blokers", "blockers", false)
     assert words.favoured() == ["blockers"]
+}
+
+test "version 2 files from before times, off and settled pairs still open" {
+    let words = Words.decode("{\"version\":2,\"corrections\":[{\"heard\":\"cloud\",\"written\":\"Claude\",\"always\":false}]}")?
+    assert words.corrections[0].times == 1 && !words.corrections[0].off && words.settled.is_empty()
+}
+
+test "how often, off and settled pairs read back as they were written" {
+    let words = Words {}
+    for _ in 0..3 { assert words.correct("cloud", "Claude", false) }
+    words.stop("Claude")
+    words.change_back("versale", "Vercel")
+    words.answer(Ask { id: 1, question: .Stop, heard: "nickel", written: "Nikhil" }, false)
+    let back = Words.decode(words.encode())?
+    assert back.corrections == words.corrections && back.settled == words.settled
+    assert back.corrections[0].times == 3 && back.corrections[0].off
+    assert back.said("Versale", "vercel").never_swap && back.said("nickel", "Nikhil").no_stop
+}
+
+test "fixing a word to something else counts again and leaves settled pairs alone" {
+    let words = Words {}
+    for _ in 0..2 { assert words.correct("versal", "Vercel", false) }
+    words.change_back("versal", "Vercel")
+    assert words.corrections[0].times == 0 && words.favoured() == ["Vercel"]
+    assert words.correct("versal", "Versailles", false)
+    assert words.corrections[0].times == 1 && words.said("versal", "Vercel").never_swap
+    assert words.correct("versal", "Vercel", false)
+    assert words.corrections[0].times == 1 && words.settled.is_empty()
+}
+
+test "a name that is off is never favoured or swapped in, until it is always changed on purpose" {
+    let words = Words {}
+    assert words.correct("nickel", "Nikhil", false) && words.correct("nikil", "Nikhil", true)
+    words.stop("Nikhil")
+    assert words.correct("nicole", "Nikhil", false)
+    assert words.favoured().is_empty() && Corrector.new(words).fix("nikil nicole nickel") == "nikil nicole nickel"
+    assert words.correct("nikil", "Nikhil", true)
+    assert words.favoured() == ["Nikhil"] && Corrector.new(words).fix("nikil") == "Nikhil"
 }

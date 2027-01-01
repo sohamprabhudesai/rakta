@@ -1,5 +1,9 @@
 namespace rakta.kit
 
+priv fn heard_as(written: str, heard: [str], always: bool) -> rakta.core.Spelling{ rakta.core.Spelling{ written: written.clone(), always, rows: lex_rows(written, heard, always, 1) } }
+
+priv fn lex_rows(written: str, heard: [str], always: bool, times: u64) -> Vec<rakta.core.Correction> { [rakta.core.Correction { heard: one.clone(), written: written.clone(), always, times } for one in heard] }
+
 priv fn page_words() -> ui.Id { ui.key("all").child("window").child("page").child("column").child("lexicon") }
 
 priv fn lex(mut desk: Desk, move act: LexAct) {
@@ -12,7 +16,7 @@ priv fn lex_desk() -> Desk {
     let cmds = ui.Cmds.new<DeskMsg>()
     desk.on(.Go { page: .Words }, mut cmds, { move msg => move msg })
     assert desk.take_changes() == [Change.Words]
-    desk.words_are([rakta.core.Spelling { written: "Priya", heard: ["pria", "preeya"] }, .{ written: "OAuth", heard: ["oh auth"] }])
+    desk.words_are([heard_as("Priya", ["pria", "preeya"], false), heard_as("OAuth", ["oh auth"], false)])
     desk
 }
 
@@ -46,10 +50,10 @@ test "a word is added with the keyboard alone" {
     w.input_with(mut desk, .Commit { text: "nita" }, show_desk, change_desk)
     desk_frame(mut w, desk)
     w.input_with(mut desk, .Key { key: .Enter, mods: ui.Mods {} }, show_desk, change_desk)
-    assert desk.take_changes() == [Change.Respell { old: [], heard: ["nita"], written: "Neeto", always: false }]
+    assert desk.take_changes() == [Change.Respell { old: [], rows: lex_rows("Neeto", ["nita"], false, 0) }]
     lex(mut desk, .Save)
     assert desk.take_changes().is_empty() && desk.lexicon.form is .Some(_)
-    desk.words_are([rakta.core.Spelling { written: "Neeto", heard: ["nita"] }])
+    desk.words_are([heard_as("Neeto", ["nita"], false)])
     assert desk.lexicon.form is .None
 }
 
@@ -60,7 +64,7 @@ test "a word is changed in its own row" {
     assert w.rect_of(page_words().child("row1")) is .None && w.rect_of(page_words().child("form")) is .Some(_)
     lex(mut desk, .Hear { text: "oh auth, o off" })
     lex(mut desk, .Save)
-    assert desk.take_changes() == [Change.Respell { old: ["oh auth"], heard: ["oh auth", "o off"], written: "OAuth", always: false }]
+    assert desk.take_changes() == [Change.Respell { old: ["oh auth"], rows: [rakta.core.Correction { heard: "oh auth", written: "OAuth" }, .{ heard: "o off", written: "OAuth", times: 0 }] }]
 }
 
 test "Escape closes the form and changes nothing" {
@@ -75,12 +79,12 @@ test "a removed word can be brought back" {
     let desk = lex_desk()
     let w = desk_scene(desk)
     press(mut w, mut desk, page_words().child("row0").child("line").child("delete"))
-    assert desk.take_changes() == [Change.Respell { old: ["pria", "preeya"], heard: [], written: "", always: false }]
+    assert desk.take_changes() == [Change.Respell { old: ["pria", "preeya"], rows: [] }]
     assert w.rect_of(page_words().child("removed")) is .None
-    desk.words_are([rakta.core.Spelling { written: "OAuth", heard: ["oh auth"] }])
+    desk.words_are([heard_as("OAuth", ["oh auth"], false)])
     desk_frame(mut w, desk)
     press(mut w, mut desk, page_words().child("removed").child("undo"))
-    assert desk.take_changes() == [Change.Respell { old: [], heard: ["pria", "preeya"], written: "Priya", always: false }]
+    assert desk.take_changes() == [Change.Respell { old: [], rows: lex_rows("Priya", ["pria", "preeya"], false, 1) }]
 }
 
 test "a change that could not be saved keeps the form and says so" {
@@ -99,7 +103,7 @@ test "a change that could not be saved keeps the form and says so" {
 test "the form fits a narrow window, and long rows grow" {
     let desk = lex_desk()
     let long: Vec<str> = [std.text.join(["something$i" for i in 0..30], " ")]
-    desk.words_are([rakta.core.Spelling { written: "Priya", heard: long.clone() }, .{ written: "OAuth", heard: ["oh auth"] }])
+    desk.words_are([heard_as("Priya", long, false), heard_as("OAuth", ["oh auth"], false)])
     let w = ui.Scene.open<DeskMsg>(256, WINDOW_MIN_WIDTH, WINDOW_MIN_HEIGHT)
     w.prefer(.Instant)
     desk_frame(mut w, desk)
@@ -116,7 +120,7 @@ test "the form fits a narrow window, and long rows grow" {
 test "an open form stays on the page when the list gets shorter" {
     let desk = lex_desk()
     lex(mut desk, .Change { at: 1 })
-    desk.words_are([rakta.core.Spelling { written: "Priya", heard: ["pria"] }])
+    desk.words_are([heard_as("Priya", ["pria"], false)])
     assert desk_scene(desk).rect_of(page_words().child("form")) is .Some(_)
 }
 
@@ -128,15 +132,25 @@ test "Always change is off until it is chosen, and is saved with the word" {
     assert desk.lexicon.form is .Some(form) && !form.always
     press(mut w, mut desk, page_words().child("form").child("choice").child("always").child("switch"))
     lex(mut desk, .Save)
-    assert desk.take_changes() == [Change.Respell { old: ["oh auth"], heard: ["oh auth"], written: "OAuth", always: true }]
+    assert desk.take_changes() == [Change.Respell { old: ["oh auth"], rows: lex_rows("OAuth", ["oh auth"], true, 1) }]
 }
 
 test "a removed word comes back with its choice" {
     let desk = lex_desk()
-    desk.words_are([rakta.core.Spelling { written: "OK", heard: ["okay"], always: true }])
+    desk.words_are([heard_as("OK", ["okay"], true)])
     lex(mut desk, .Remove { at: 0 })
     let _ = desk.take_changes()
     desk.words_are([])
     lex(mut desk, .Restore)
-    assert desk.take_changes() == [Change.Respell { old: [], heard: ["okay"], written: "OK", always: true }]
+    assert desk.take_changes() == [Change.Respell { old: [], rows: lex_rows("OK", ["okay"], true, 1) }]
+}
+
+test "a word that is off says so and can be turned on in its row" {
+    let desk = lex_desk()
+    desk.words_are([rakta.core.Spelling { off: true, ..heard_as("Nikhil", ["nickel"], false) }, heard_as("OAuth", ["oh auth"], false)])
+    let w = desk_scene(desk)
+    assert w.rect_of(page_words().child("row1").child("line").child("on")) is .None
+    press(mut w, mut desk, page_words().child("row0").child("line").child("on"))
+    assert desk.take_changes() == [Change.Respell { old: ["nickel"], rows: lex_rows("Nikhil", ["nickel"], false, 1) }]
+    assert desk.lexicon.form is .None
 }

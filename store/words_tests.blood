@@ -1,5 +1,9 @@
 namespace rakta.store
 
+priv layer Clerk: rakta.core.Speller { fn knows(word: str) -> bool { " nickel other those basic ".contains(" $word ") } }
+
+priv fn rows(heard: [str], written: str) -> Vec<rakta.core.Correction> { [rakta.core.Correction { heard: one.clone(), written: written.clone() } for one in heard] }
+
 priv fn known(root: str) -> str needs { std.sys.Fs } {
     try { std.text.join(["${c.heard}>${c.written}" for c in load_words(root)?.corrections], ", ") } catch {
         std.sys.IoError { .. } => "unreadable"
@@ -75,7 +79,7 @@ test "words from a newer Rakta are left alone" {
 }
 
 test "fixing a word changes that entry, remembers the word and leaves the rest" {
-    provide { std.sys.Host } {
+    provide { std.sys.Host, Clerk } {
         let tmp = std.r#test.TempDir.with_prefix("rakta-words")?
         defer tmp.close() ?? ()
         let store = Store.open(tmp.path())?
@@ -85,28 +89,59 @@ test "fixing a word changes that entry, remembers the word and leaves the rest" 
         let _ = store.save("More blocars.", app, 2000)?
         let fixed = store.fix_word(first.id, "blocars", "blockers", true)?
         let wanted = rakta.core.Entry { id: 1000, at_ms: 1000, text: "The basic blockers.", app: app.clone(), fate: .Inserted }
-        assert fixed == .Some(wanted.clone())
+        assert fixed is .Some(f) && f.entry == wanted && f.remembered && f.ask is .None
         let found = Store.open(tmp.path())?.load()?
         assert [e.text.clone() for e in found.entries] == ["More blocars.", "The basic blockers."]
         assert found.entries[1] == wanted
         assert known(tmp.path()) == "blocars>blockers"
-        assert store.fix_word(first.id, "blockers", " ", true)? == .None
-        assert store.fix_word(3000, "nita", "Neeto", true)? == .None
-        assert known(tmp.path()) == "blocars>blockers, nita>Neeto"
+        assert store.fix_word(first.id, "blockers", " ", true)? is .None
+        assert store.fix_word(3000, "nita", "Neeto", true)? is .None
+        assert known(tmp.path()) == "blocars>blockers"
         assert std.sys.Fs.list("${tmp.path()}/history")?.len() == 2
     }
 }
 
 test "an entry is fixed even when the words file is from a newer Rakta" {
-    provide { std.sys.Host } {
+    provide { std.sys.Host, Clerk } {
         let tmp = std.r#test.TempDir.with_prefix("rakta-words")?
         defer tmp.close() ?? ()
         let store = Store.open(tmp.path())?
         let entry = store.save("blocars", rakta.core.App { id: "a", name: "A" }, 1000)?
         put("${tmp.path()}/words.json", "{\"version\":3}")?
-        let fixed: Option<Option<rakta.core.Entry>> = try store.fix_word(entry.id, "blocars", "blockers", true)
-        assert fixed is .None
+        assert store.fix_word(entry.id, "blocars", "blockers", true)? is .Some(f) && !f.remembered
         assert store.load()?.entries[0].text == "blockers"
+    }
+}
+
+test "a fix that teaches nothing leaves no words file" {
+    provide { std.sys.Host, Clerk } {
+        let tmp = std.r#test.TempDir.with_prefix("rakta-words")?
+        defer tmp.close() ?? ()
+        let store = Store.open(tmp.path())?
+        let entry = store.save("Other words", rakta.core.App { id: "a", name: "A" }, 1000)?
+        assert store.fix_word(entry.id, "Other", "Those", false)? is .Some(f) && f.entry.text == "Those words" && f.remembered && f.ask is .None
+        assert !std.sys.Fs.exists("${tmp.path()}/words.json")?
+    }
+}
+
+test "after Stop a name stays off when Rakta starts again" {
+    provide { std.sys.Host, Clerk } {
+        let tmp = std.r#test.TempDir.with_prefix("rakta-words")?
+        defer tmp.close() ?? ()
+        let store = Store.open(tmp.path())?
+        assert correct_word(tmp.path(), "nicole", "Nikhil", false)?
+        let entry = store.save("The coin is Nikhil.", rakta.core.App { id: "a", name: "A" }, 1000)?
+        let .Some(fixed) = store.fix_word(entry.id, "Nikhil", "nickel", false)? else {
+            assert false
+            return
+        }
+        let .Some(ask) = fixed.ask else {
+            assert false
+            return
+        }
+        assert ask == rakta.core.Ask { id: 1000, question: .Stop, heard: "nickel", written: "Nikhil" }
+        answer_ask(tmp.path(), ask, true)?
+        assert load_words(tmp.path())?.favoured().is_empty() && known(tmp.path()) == "nicole>Nikhil"
     }
 }
 
@@ -115,14 +150,14 @@ test "a word is added, changed and removed in one save each" {
         let tmp = std.r#test.TempDir.with_prefix("rakta-words")?
         defer tmp.close() ?? ()
         let root = tmp.path()
-        assert respell_words(root, [], ["pria", "preeya"], "Priya", false)?.spellings().len() == 1
+        assert respell_words(root, [], rows(["pria", "preeya"], "Priya"))?.spellings().len() == 1
         assert known(root) == "pria>Priya, preeya>Priya"
-        let _ = respell_words(root, ["pria", "preeya"], ["priyah"], "Priya", false)?
+        let _ = respell_words(root, ["pria", "preeya"], rows(["priyah"], "Priya"))?
         assert known(root) == "priyah>Priya"
-        assert respell_words(root, ["priyah"], [], "", false)?.corrections.is_empty()
+        assert respell_words(root, ["priyah"], [])?.corrections.is_empty()
         assert known(root) == ""
         put("$root/words.json", "{\"version\":3,\"later\":true}")?
-        let changed: Option<rakta.core.Words> = try respell_words(root, [], ["nita"], "Neeto", false)
+        let changed: Option<rakta.core.Words> = try respell_words(root, [], rows(["nita"], "Neeto"))
         assert changed is .None && known(root) == "newer"
     }
 }

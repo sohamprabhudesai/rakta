@@ -6,7 +6,7 @@ priv const UNDO_MS: i64 = 6000
 pub enum DeskMsg { Go { page: Page }, Home { act: HomeAct }, Lex { act: LexAct }, Uncopy { id: u64 }, Erase { id: u64, turn: u64 }, Opened, Closed }
 
 @derive(Eq, Show)
-pub enum Change { Erase { id: u64 }, Fix { id: u64, heard: str, written: str, always: bool }, Words, Respell { old: Vec<str>, heard: Vec<str>, written: str, always: bool } }
+pub enum Change { Erase { id: u64 }, Fix { id: u64, heard: str, written: str, always: bool }, Answer { ask: rakta.core.Ask, yes: bool }, Words, Respell { old: Vec<str>, rows: Vec<rakta.core.Correction> } }
 
 @derive(Copy)
 priv struct Binned { id: u64, turn: u64 }
@@ -71,9 +71,10 @@ pub fn Desk.not_erased(mut desk: Desk, id: u64) {
     desk.warn("That dictation could not be deleted.")
 }
 
-pub fn Desk.fixed(mut desk: Desk, move line: rakta.core.DiaryLine, remembered: bool) {
+pub fn Desk.fixed(mut desk: Desk, move line: rakta.core.DiaryLine, remembered: bool, ask: Option<rakta.core.Ask>) {
     if desk.journal.mend is .Some(mend) && mend.id == line.id { desk.stop_mending() }
     desk.put(move line)
+    desk.journal.ask = ask.clone()
     if !remembered { desk.warn("The word is fixed here, but Rakta could not remember it for next time.") }
 }
 
@@ -81,6 +82,8 @@ pub fn Desk.not_fixed(mut desk: Desk) {
     desk.saving = false
     desk.warn("That change could not be saved.")
 }
+
+pub fn Desk.not_answered(mut desk: Desk) { desk.warn("Your answer could not be saved.") }
 
 pub fn Desk.words_are(mut desk: Desk, move spellings: Vec<rakta.core.Spelling>) { desk.lexicon.fill(move spellings) }
 
@@ -150,6 +153,7 @@ pub fn Desk.on<Msg>(mut desk: Desk, move msg: DeskMsg, mut cmds: ui.Cmds<Msg>, w
             }
             .Fix { id } => if desk.diary.text_of(id) is .Some(text) {
                 desk.stop_mending()
+                desk.journal.ask = .None
                 desk.journal.mend = .Some(rakta.core.Mend.new(id, text))
             }
             .Pick { at } => {
@@ -164,6 +168,7 @@ pub fn Desk.on<Msg>(mut desk: Desk, move msg: DeskMsg, mut cmds: ui.Cmds<Msg>, w
                 desk.journal.trouble = ""
             }
             .CancelFix => desk.stop_mending()
+            .Answer { yes } => if std.mem.replace(mut desk.journal.ask, .None) is .Some(ask) { desk.changes.push(.Answer { ask, yes }) }
         }
     }
 }

@@ -1,0 +1,36 @@
+namespace rakta.core
+
+priv layer Clerk: Speller { fn knows(word: str) -> bool { " cloud there their the nickel cursor okay ok Jason crowd McDonald sale ".contains(" $word ") } }
+
+priv layer Silent: Speller { fn knows(_word: str) -> bool { true } }
+
+test "a word is real if the Mac, Rakta's own lists or a favoured name has it" {
+    provide { Clerk } {
+        let known = Known.new()
+        for word in ["cloud", "CLOUD", "Cloud's", "cloud’s", "jason", "McDonald", "hai", "Kya", "मीटिंग", "है", "cloud sale", "Vercel", "vercel's", "?!", ""] { assert known.real(word, ["Vercel"]) }
+        for word in ["versal", "VERSAL", "cuber sale", "क्वर्सल", "vercel's sal"] { assert !known.real(word, ["Vercel"]) }
+    }
+}
+
+test "only the small letters decide whether a word is ordinary" {
+    provide { Clerk } {
+        let known = Known.new()
+        assert known.ordinary("Cloud") && known.ordinary("the cloud") && known.ordinary("accept")
+        assert !known.ordinary("Jason") && !known.ordinary("cloud versal")
+    }
+}
+
+test "every word is real when the checker cannot answer" {
+    provide { Silent } { assert Known.new().real("versal", []) && Known.new().ordinary("Versal") }
+}
+
+test "everyday Hindi is known in both scripts, and names are not" {
+    provide { Clerk } {
+        let known = Known.new()
+        for word in ["mera", "kal", "ghar", "raat", "rasta", "rakha", "karunga", "jaoge", "मेरा", "रखा", "करूँगा", "जाओगे"] { assert known.real(word, []) }
+        for word in ["meera", "neeta", "rakta", "मीरा"] { assert !known.real(word, []) }
+        let began = std.perf.now_ns()
+        let _ = Known.new()
+        assert std.perf.now_ns() - began < 500000000
+    }
+}

@@ -13,6 +13,7 @@ Package {
         Dep { name: "rakta.mic", caps: [], allow_ffi: true },
         Dep { name: "rakta.kit", caps: [], allow_ffi: true },
         Dep { name: "rakta.store", caps: [.Fs] },
+        Dep { name: "rakta.spell", caps: [], allow_ffi: true },
         Dep { name: "rakta.screen", caps: [], allow_ffi: true },
         Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] },
         Dep { name: "ui.app", source: .Blood, allow_ffi: true },

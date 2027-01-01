@@ -17,7 +17,7 @@ pub struct Lexicon {
     priv saving: bool = false
 }
 
-pub enum LexAct { Add, Change { at: u64 }, Hear { text: str }, Write { text: str }, Always, Save, Cancel, Remove { at: u64 }, Restore }
+pub enum LexAct { Add, Change { at: u64 }, Hear { text: str }, Write { text: str }, Always, Save, Cancel, Remove { at: u64 }, Restore, TurnOn { at: u64 } }
 
 pub fn Lexicon.act(mut lexicon: Lexicon, move act: LexAct) -> Option<Change> {
     match move act {
@@ -28,20 +28,25 @@ pub fn Lexicon.act(mut lexicon: Lexicon, move act: LexAct) -> Option<Change> {
         .Always => lexicon.change_form({ mut form => form.always = !form.always })
         .Cancel => lexicon.close_form()
         .Save => if lexicon.form is .Some(form) && form.ready() && !lexicon.busy {
-            let change = Change.Respell { old: form.old.clone(), heard: form.all_heard(), written: form.written.trim(), always: form.always }
+            let change = Change.Respell { old: form.old(), rows: form.rows() }
             lexicon.saving = true
             return .Some(lexicon.ask(move change))
         }
         .Remove { at } => if at < lexicon.spellings.len() && !lexicon.busy {
             let spelling = lexicon.spellings[at].clone()
-            let change = Change.Respell { old: spelling.heard.clone(), heard: [], written: "", always: false }
+            let change = Change.Respell { old: spelling.heard(), rows: [] }
             lexicon.close_form()
             lexicon.removing = .Some(move spelling)
             return .Some(lexicon.ask(move change))
         }
         .Restore => if lexicon.removed is .Some(spelling) && !lexicon.busy {
-            let change = Change.Respell { old: [], heard: spelling.heard.clone(), written: spelling.written.clone(), always: spelling.always }
+            let change = Change.Respell { old: [], rows: spelling.rows.clone() }
             return .Some(lexicon.ask(move change))
+        }
+        .TurnOn { at } => if at < lexicon.spellings.len() && !lexicon.busy {
+            let spelling = lexicon.spellings[at].clone()
+            lexicon.close_form()
+            return .Some(lexicon.ask(.Respell { old: spelling.heard(), rows: spelling.turned_on() }))
         }
     }
     .None
@@ -106,7 +111,8 @@ pub fn draw_lexicon<Msg: std.Storable>(mut v: ui.View<Msg>, lexicon: Lexicon, se
                 draw_word_form(mut v, form, send)
             } else {
                 let spelling = lexicon.spellings[i].clone()
-                list_row(mut v, i, spelling.written, if spelling.always { "always instead of ${spelling.heard_text()}" } else { "may be heard as ${spelling.heard_text()}" }, send(.Change { at: i }), send(.Remove { at: i }))
+                let about = if spelling.off { "off, was heard as ${spelling.heard_text()}" } else if spelling.always { "always instead of ${spelling.heard_text()}" } else { "may be heard as ${spelling.heard_text()}" }
+                list_row(mut v, i, spelling.written, about, if spelling.off { .Some(send(.TurnOn { at: i })) } else { .None }, send(.Change { at: i }), send(.Remove { at: i }))
             }
         }
         if lexicon.ready && lexicon.spellings.is_empty() && lexicon.form is .None && lexicon.trouble.is_empty() {

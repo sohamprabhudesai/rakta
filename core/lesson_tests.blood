@@ -1,0 +1,85 @@
+namespace rakta.core
+
+priv fn teach(mut words: Words, text: str, heard: str, written: str) -> Lesson needs { Speller } { words.learn(Fix.of(text, heard, written, false)) }
+
+test "names and unusual words are learned, and ordinary words are not" {
+    provide { Clerk } {
+        let words = Words {}
+        assert teach(mut words, "Use versal now", "versal", "Vercel") == .Learned
+        for (text, heard, written) in [("I like there car", "there", "their"), ("There car. There", "There", "Their"), ("teh cat", "teh", "the"), ("the crowd is big", "crowd", "cloud")] { assert teach(mut words, text, heard, written) == .Nothing }
+        assert listed(words) == "versal>Vercel"
+    }
+}
+
+test "a capital in the middle of a sentence makes an ordinary word a name" {
+    provide { Clerk } {
+        let words = Words {}
+        assert teach(mut words, "Cursor is open. Cursor", "cursor", "Cursor") == .Nothing
+        assert teach(mut words, "Open it in cursor now", "cursor", "Cursor") == .Learned
+        assert words.favoured() == ["Cursor"]
+    }
+}
+
+test "another mishearing of a favoured name is learned, and fixes are counted" {
+    provide { Clerk } {
+        let words = Words {}
+        assert teach(mut words, "in cursor now", "cursor", "Cursor") == .Learned
+        assert teach(mut words, "Crowd is open", "crowd", "Cursor") == .Learned
+        assert teach(mut words, "Crowd is open", "crowd", "Cursor") == .Learned
+        assert words.corrections[1].times == 2
+    }
+}
+
+test "Always change learns anything, and a later fix leaves it on" {
+    provide { Clerk } {
+        let words = Words {}
+        assert words.learn(Fix.of("okay there", "okay", "ok", true)) == .Learned
+        assert Corrector.new(words).fix("okay") == "ok"
+        assert words.learn(Fix.of("okay there", "okay", "ok", false)) == .Nothing
+        assert words.corrections[0].always
+    }
+}
+
+test "typing the old word in place of an Always change turns that off" {
+    provide { Clerk } {
+        let words = Words {}
+        assert words.correct("okay", "OK", true)
+        assert teach(mut words, "OK then", "OK", "okay") == .Back
+        assert !words.corrections[0].always && words.said("okay", "OK").never_swap
+        assert Corrector.new(words).fix("okay") == "okay"
+    }
+}
+
+test "putting a real word in place of a favoured name asks whether to stop" {
+    provide { Clerk } {
+        let words = Words {}
+        assert words.correct("nicole", "Nikhil", false)
+        assert teach(mut words, "made of Nikhil", "Nikhil", "nickel") == .Stop
+        assert listed(words) == "nicole>Nikhil"
+        words.answer(Ask { id: 1, question: .Stop, heard: "nickel", written: "Nikhil" }, false)
+        assert teach(mut words, "made of Nikhil", "Nikhil", "nickel") == .Nothing
+        assert teach(mut words, "made of Nikhil", "Nikhil", "cloud") == .Stop
+        words.answer(Ask { id: 1, question: .Stop, heard: "cloud", written: "Nikhil" }, true)
+        assert words.favoured().is_empty()
+    }
+}
+
+test "respelling a favoured name changes it, and asks nothing" {
+    provide { Clerk } {
+        let words = Words {}
+        assert words.correct("nita", "Neto", false)
+        assert teach(mut words, "at Neto today", "Neto", "Neeto") == .Learned
+        assert words.favoured() == ["Neeto"]
+        assert teach(mut words, "at Neeto today", "Neeto", "neeto") == .Learned
+        assert words.favoured() == ["neeto"]
+    }
+}
+
+test "two favoured words that are heard as each other both stay" {
+    provide { Clerk } {
+        let words = Words {}
+        assert words.correct("cloud", "Claude", false) && words.correct("clawed", "cloud", false)
+        assert teach(mut words, "the Claude", "Claude", "cloud") == .Learned
+        assert words.favours("Claude") && words.favours("cloud")
+    }
+}
