@@ -3,10 +3,10 @@ namespace rakta.kit
 priv const COPIED_MS: i64 = 1500
 priv const UNDO_MS: i64 = 6000
 
-pub enum DeskMsg { Go { page: Page }, Home { act: HomeAct }, Uncopy { id: u64 }, Erase { id: u64, turn: u64 }, Opened, Closed }
+pub enum DeskMsg { Go { page: Page }, Home { act: HomeAct }, Lex { act: LexAct }, Uncopy { id: u64 }, Erase { id: u64, turn: u64 }, Opened, Closed }
 
 @derive(Eq, Show)
-pub enum Change { Erase { id: u64 }, Fix { id: u64, heard: str, written: str } }
+pub enum Change { Erase { id: u64 }, Fix { id: u64, heard: str, written: str }, Words, Respell { old: Vec<str>, heard: Vec<str>, written: str } }
 
 @derive(Copy)
 priv struct Binned { id: u64, turn: u64 }
@@ -16,6 +16,7 @@ pub struct Desk {
     pub page: Page
     pub opening: rakta.core.Opening
     pub journal: Journal
+    pub lexicon: Lexicon
     priv diary: rakta.core.Diary
     priv copy: Option<str>
     priv changes: Vec<Change>
@@ -25,11 +26,12 @@ pub struct Desk {
 }
 
 pub fn Desk.new() -> Desk {
-    Desk { shown: false, page: .Home, opening: rakta.core.Opening.new(), journal: Journal {}, diary: rakta.core.Diary.new(), copy: .None, changes: [], bin: [], turns: 0, saving: false }
+    Desk { shown: false, page: .Home, opening: rakta.core.Opening.new(), journal: Journal {}, lexicon: Lexicon {}, diary: rakta.core.Diary.new(), copy: .None, changes: [], bin: [], turns: 0, saving: false }
 }
 
 pub fn Desk.open(mut desk: Desk, calm: bool) {
     desk.shown = true
+    if desk.page == .Words { desk.changes.push(.Words) }
     desk.opening.opened(calm)
 }
 
@@ -80,6 +82,10 @@ pub fn Desk.not_fixed(mut desk: Desk) {
     desk.warn("That change could not be saved.")
 }
 
+pub fn Desk.words_are(mut desk: Desk, move spellings: Vec<rakta.core.Spelling>) { desk.lexicon.fill(move spellings) }
+
+pub fn Desk.no_words(mut desk: Desk, reason: str) { desk.lexicon.fail_with(reason) }
+
 pub fn Desk.text_of(desk: Desk, id: u64) -> Option<str> { desk.diary.text_of(id) }
 
 pub fn Desk.take_changes(mut desk: Desk) -> Vec<Change> { std.mem.replace(mut desk.changes, []) }
@@ -92,7 +98,16 @@ pub fn Desk.take_copy(mut desk: Desk) -> Option<str> { std.mem.replace(mut desk.
 
 pub fn Desk.on<Msg>(mut desk: Desk, move msg: DeskMsg, mut cmds: ui.Cmds<Msg>, wrap: fn(move DeskMsg) -> Msg) {
     match move msg {
-        .Go { page } => desk.page = page
+        .Go { page } => {
+            desk.page = page
+            desk.lexicon.removed = .None
+            if page == .Words { desk.changes.push(.Words) }
+        }
+        .Lex { act } => {
+            let field: Option<str> = match act { .Add => .Some("written"), .Change { .. } => .Some("heard"), _ => .None }
+            if desk.lexicon.act(move act) is .Some(change) { desk.changes.push(change.clone()) }
+            if field is .Some(name) { cmds.focus(on_page("lexicon").child("form").child("fields").child(name).child("field")) }
+        }
         .Opened => cmds.focus(ui.key("all").child(OPENING_KEYS))
         .Closed => desk.close()
         .Erase { id, turn } => if desk.bin.any(|old| old.id == id && old.turn == turn) {
@@ -155,15 +170,19 @@ pub fn Desk.on<Msg>(mut desk: Desk, move msg: DeskMsg, mut cmds: ui.Cmds<Msg>, w
 pub fn Desk.draw<Msg: std.Storable>(desk: Desk, mut v: ui.View<Msg>, lead: f32, wrap: fn(move DeskMsg) -> Msg, other: |mut ui.View<Msg>, Page| -> ()) {
     v.stack("all", ui.Box { w: .Fill, h: .Fill }) { mut v =>
         draw_window(mut v, desk.page, lead, { page => wrap(.Go { page }) }) { mut v =>
-            if desk.page == .Home { draw_home(mut v, desk.journal, { move act => wrap(.Home { act: move act }) }) } else { other(mut v, desk.page) }
+            match desk.page {
+                .Home => draw_home(mut v, desk.journal, { move act => wrap(.Home { act: move act }) })
+                .Words => draw_lexicon(mut v, desk.lexicon, { move act => wrap(.Lex { act: move act }) })
+                page => other(mut v, page)
+            }
         }
         draw_opening(mut v, desk.opening)
     }
 }
 
-priv fn right_field(id: u64) -> ui.Id {
-    ui.key("all").child("window").child("page").child("column").child("home").child("entry$id").child("mend").child("right").child("field")
-}
+priv fn on_page(part: str) -> ui.Id { ui.key("all").child("window").child("page").child("column").child(part) }
+
+priv fn right_field(id: u64) -> ui.Id { on_page("home").child("entry$id").child("mend").child("right").child("field") }
 
 priv fn Desk.change_mend(mut desk: Desk, change: |mut rakta.core.Mend| -> ()) {
     let .Some(mend) = std.mem.replace(mut desk.journal.mend, .None) else { return }

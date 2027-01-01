@@ -203,6 +203,7 @@ Snippets will be a second list beside `corrections`. Adding them raises the vers
 - **Capitals:** a correction is written as the user typed it. At the start of a sentence, a correction with no capitals of its own gets one if the word had one.
 - **No chains:** what a correction wrote is never corrected again. If the user corrects such a word, the older correction is changed too.
 - **Live words:** a settled word that may be the start of a longer correction stays dimmed until the next words decide it.
+- **The Words page** (`kit/lexicon.blood`) lists corrections by what is written, newest first. Adding, changing and removing a word is one save each (`respell_words`), made by the same thread as changes to history.
 - **Picking up changes:** Scribe reads the file at the start of each dictation, so a new correction applies to the next one.
 - **Damaged or newer files** are handled as `settings.json` is: a message is shown once, the next change replaces a damaged file, and a newer file is never overwritten. Until the file can be read, Rakta uses the corrections it last read, or none.
 - **Damaged files are kept:** before one is replaced, it is renamed to `words-damaged-1.json`, or the next free number, so no earlier copy is overwritten.

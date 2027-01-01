@@ -8,6 +8,8 @@ priv fn shelved(root: str, errand: Errand) -> str needs { std.sys.Clock, std.sys
         .NotErased { id } => "not erased $id"
         .Fixed { line, remembered } => "fixed ${line.text} $remembered"
         .NotFixed => "not fixed"
+        .Words { spellings } => std.text.join(["${s.written}: ${s.heard_text()}" for s in spellings], "; ")
+        .NoWords { reason } => reason.clone()
     }
 }
 
@@ -48,5 +50,23 @@ test "changes asked for just before Rakta closes are still made" {
         asks.release()
         answers.release()
         assert store.load()?.entries.len() == 1
+    }
+}
+
+test "the Words page reads and changes the corrected words" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("rakta-window")?
+        defer tmp.close() ?? ()
+        let root = tmp.path()
+        assert shelved(root, .Change { change: .Words }) == ""
+        assert shelved(root, .Change { change: .Respell { old: [], heard: ["pria", "preeya"], written: "Priya" } }) == "Priya: pria, preeya"
+        assert shelved(root, .Change { change: .Words }) == "Priya: pria, preeya"
+        assert shelved(root, .Change { change: .Respell { old: ["pria", "preeya"], heard: [], written: "" } }) == ""
+        std.sys.write_text("$root/words.json", "first {")?
+        assert shelved(root, .Change { change: .Words }) == WORDS_DAMAGED
+        assert shelved(root, .Change { change: .Respell { old: [], heard: ["nita"], written: "Neeto" } }) == "Neeto: nita"
+        std.sys.write_text("$root/words.json", "{\"version\":2}")?
+        assert shelved(root, .Change { change: .Words }) == WORDS_NEWER
+        assert shelved(root, .Change { change: .Respell { old: [], heard: ["nita"], written: "Neeto" } }) == WORDS_NEWER
     }
 }

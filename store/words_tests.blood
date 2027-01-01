@@ -109,3 +109,20 @@ test "an entry is fixed even when the words file is from a newer Rakta" {
         assert store.load()?.entries[0].text == "blockers"
     }
 }
+
+test "a word is added, changed and removed in one save each" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("rakta-words")?
+        defer tmp.close() ?? ()
+        let root = tmp.path()
+        assert respell_words(root, [], ["pria", "preeya"], "Priya")?.spellings().len() == 1
+        assert known(root) == "pria>Priya, preeya>Priya"
+        let _ = respell_words(root, ["pria", "preeya"], ["priyah"], "Priya")?
+        assert known(root) == "priyah>Priya"
+        assert respell_words(root, ["priyah"], [], "")?.corrections.is_empty()
+        assert known(root) == ""
+        put("$root/words.json", "{\"version\":2,\"later\":true}")?
+        let changed: Option<rakta.core.Words> = try respell_words(root, [], ["nita"], "Neeto")
+        assert changed is .None && known(root) == "newer"
+    }
+}
