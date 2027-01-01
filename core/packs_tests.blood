@@ -1,0 +1,33 @@
+namespace rakta.core
+
+test "the app and the script fetch the same files and expect the same sums" {
+    provide { std.sys.Host } {
+        let list = std.sys.Fs.read_text("scripts/models.txt")?
+        for pack in packs() {
+            let facts = pack.facts()
+            assert list.contains("${pack.file()} ${facts.packed_sum} ${facts.unpacked_sum}")
+        }
+        let script = std.sys.Fs.read_text("scripts/get-models.sh")?
+        let parts = MODELS_URL.split("/resolve/")
+        assert script.contains(parts[0])
+        assert script.contains("revision=\"${parts[1].split("/")[0]}\"")
+    }
+}
+
+test "a pack is fetched from its own file" {
+    assert Pack.Hindi.address("https://a/models") == "https://a/models/hi-mr-ur.tzf.gz"
+    assert MODELS_URL.starts_with("https://")
+}
+
+test "the room needed covers what is left to fetch and the unpacked pack" {
+    let facts = PackFacts { packed: 30000000, unpacked: 40000000, packed_sum: "", unpacked_sum: "" }
+    assert facts.room(0) == 120000000
+    assert facts.room(10000000) == 110000000
+    assert facts.room(99000000) == 90000000
+}
+
+test "sizes are rounded, but never so that too little space looks like enough" {
+    assert megabytes(31845582) == 32 && megabytes(33400935) == 33 && megabytes(0) == 0
+    let text = PackTrouble.NoRoom { needed: 100000001, free: 100999999 }.text()
+    assert text.contains("needs 101 MB") && text.contains("has 100 MB")
+}

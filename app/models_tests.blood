@@ -1,0 +1,55 @@
+namespace rakta
+
+priv fn packs_state() -> State {
+    let s = State { motion: rakta.core.Motion.new(1), live: rakta.core.Live.new(), chip: rakta.core.Chip.new(), settings: rakta.core.Settings {}, desk: rakta.kit.Desk.new() }
+    s.desk.packs.rack.loaded = .Some(.English)
+    let _ = s.desk.packs.rack.take_orders()
+    hindi_news(mut s, .Absent, .None)
+    s
+}
+
+priv fn hindi_news(mut s: State, state: rakta.core.PackState, trouble: Option<rakta.core.PackTrouble>) { s.desk.packs.rack.hear(rakta.core.PackNews { pack: .Hindi, state, trouble, turn: 1000 }) }
+
+test "a pack chosen in the menu is downloaded first, and the page shows the same" {
+    provide { std.sys.Host, rakta.menu.MenuLib } {
+        let tmp = std.r#test.TempDir.with_prefix("rakta-models")?
+        defer tmp.close() ?? ()
+        let s = packs_state()
+        s.desk.packs.choose(.Hindi)
+        hear_choice(mut s, tmp.path())?
+        assert s.settings.pack == .English && !s.reload
+        assert s.desk.packs.rack.cell(.Hindi).state is .Fetching { .. }
+        hindi_news(mut s, .Kept, .None)
+        s.now = .Listening { id: 1 }
+        hear_choice(mut s, tmp.path())?
+        assert s.settings.pack == .Hindi && s.reload
+        assert s.desk.packs.rack.used == .Hindi && !s.desk.packs.rack.can_delete(.English)
+        assert rakta.store.load_settings(tmp.path())?.pack == .Hindi
+    }
+}
+
+test "a pack used from the page becomes the one in the menu, and is saved" {
+    provide { std.sys.Host, rakta.menu.MenuLib } {
+        let tmp = std.r#test.TempDir.with_prefix("rakta-models")?
+        defer tmp.close() ?? ()
+        let s = packs_state()
+        hindi_news(mut s, .Kept, .None)
+        let cmds = ui.Cmds.new<Msg>()
+        on(mut s, .Desk { act: .Pack { pack: .Hindi, act: .Use } }, mut cmds)
+        hear_choice(mut s, tmp.path())?
+        assert s.reload && s.settings.pack == .Hindi
+        assert rakta.store.load_settings(tmp.path())?.pack == .Hindi
+    }
+}
+
+test "a damaged or missing pack is noticed before it is loaded" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("rakta-models")?
+        defer tmp.close() ?? ()
+        let folders = ["${tmp.path()}/none", tmp.path()]
+        assert (pack_trouble(folders, .Hindi) ?? "").contains("is not on this Mac")
+        std.sys.write_text("${tmp.path()}/hi-mr-ur.tzf", "broken")?
+        assert (pack_trouble(folders, .Hindi) ?? "").contains("is damaged")
+        assert pack_trouble(["models", tmp.path()], .Hindi) is .None
+    }
+}

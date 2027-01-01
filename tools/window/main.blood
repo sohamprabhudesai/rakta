@@ -55,8 +55,7 @@ priv fn made_up(count: u64) -> Vec<rakta.core.DiaryLine> {
 priv fn draw(s: State, mut v: ui.View<Msg>) {
     s.desk.draw(mut v, s.lead, { move msg => Msg.Desk { act: move msg } }) { mut v, page =>
         match page {
-            .Home | .Words => {}
-            .Models => rakta.kit.page_head(mut v, "Models", "This page is not built yet.") { mut _v => }
+            .Home | .Words | .Models => {}
             .Settings => rakta.kit.page_head(mut v, "Settings", "This page is not built yet.") { mut _v => }
         }
     }
@@ -107,14 +106,33 @@ priv fn page_named(name: str) -> rakta.kit.Page {
     if name == "words" { .Words } else if name == "models" { .Models } else if name == "settings" { .Settings } else { .Home }
 }
 
-pub fn main() -> u8 { provide { std.sys.Host, ui.WindowHost, rakta.screen.ScreenLib } { start() catch { std.sys.IoError { .. } => 1 } } }
+pub fn main() -> u8 { provide { std.sys.Host, std.tasks.PoolTasks, ui.WindowHost, rakta.screen.ScreenLib, rakta.fetch.FetchLib } { with_packs() catch { std.sys.IoError { .. } => 1 } } }
 
-priv fn start() -> u8 needs { std.sys.Env, std.sys.Stdio, ui.WindowHost, rakta.screen.ScreenLib } fails { std.sys.IoError } {
+priv fn with_packs() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks, ui.WindowHost, rakta.screen.ScreenLib, rakta.fetch.FetchLib } fails { std.sys.IoError } {
+    let folder = std.sys.Env.var("RAKTA_PACKS") ?? ""
+    let place = rakta.packs.Place.usual(folder, ["$folder/comes-with-rakta", "$folder/models"])
+    if std.sys.Env.var("RAKTA_MODELS_URL") is .Some(base) { place.base = base }
+    let orders: std.sync.Channel<rakta.core.PackOrder> = std.sync.Channel.unbounded()
+    let news: std.sync.Channel<rakta.core.PackNews> = std.sync.Channel.unbounded()
+    let code: Result<u8, std.sys.IoError> = .Ok(1)
+    scope {
+        let minder = fork { rakta.packs.mind(place, orders, { item => let _ = news.send(item) }) }
+        code = try start(orders, news, !folder.is_empty())
+        orders.close()
+        minder.join_ok()
+    }
+    orders.release()
+    news.release()
+    code?
+}
+
+priv fn start(orders: std.sync.Channel<rakta.core.PackOrder>, news: std.sync.Channel<rakta.core.PackNews>, live: bool) -> u8 needs { std.sys.Env, std.sys.Stdio, ui.WindowHost, rakta.screen.ScreenLib } fails { std.sys.IoError } {
     let picture = std.sys.Env.var("RAKTA_PICTURE")
     let many = if std.sys.Env.var("RAKTA_MADE_UP") is .Some(text) { std.num.parse_u64(text) catch { std.Malformed { .. } | std.Overflow { .. } => 0 } } else { 0 }
     let s = sample(if picture is .Some(_) { 0.0 } else { rakta.kit.TRAFFIC_LIGHTS }, many)
     if std.sys.Env.var("RAKTA_PAGE") is .Some(name) { s.desk.page = page_named(name) }
     if std.sys.Env.var("RAKTA_SHOW") is .Some(name) { show(mut s, name) }
+    if !live { show_packs(mut s, std.sys.Env.var("RAKTA_SHOW") ?? "") }
     let r = if picture is .Some(_) { ui.app.Runner.open_headless<ui.app.Main, Msg>() } else { ui.app.Runner.open<ui.app.Main, Msg>() }
     defer r.close()
     let fonts = ui.app.FontSet.new()
@@ -172,6 +190,7 @@ priv fn start() -> u8 needs { std.sys.Env, std.sys.Stdio, ui.WindowHost, rakta.s
                 if timing { std.sys.Stdio.write_out("${gaps.len()} frames: $gaps\n")? }
             }
         }
+        if tend_packs(mut s, orders, news, live, (now - last).to_f32() / 1000000000.0, calm) { r.invalidate(ui.app.MAIN) }
         last = now
     }
     0

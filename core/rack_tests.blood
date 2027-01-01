@@ -1,0 +1,174 @@
+namespace rakta.core
+
+priv fn rack_with(english: PackState, hindi: PackState) -> Rack {
+    let rack = Rack.new(.English)
+    rack.loaded = .Some(.English)
+    let _ = rack.take_orders()
+    rack.hear(PackNews { pack: .English, state: english, trouble: .None, turn: 0 })
+    rack.hear(PackNews { pack: .Hindi, state: hindi, trouble: .None, turn: 0 })
+    rack
+}
+
+priv fn hindi_is(mut rack: Rack, state: PackState, trouble: Option<PackTrouble>) {
+    rack.hear(PackNews { pack: .Hindi, state, trouble, turn: rack.cell(.Hindi).turn })
+}
+
+priv fn tasks(mut rack: Rack) -> Vec<PackTask> { [order.task for order in rack.take_orders()] }
+
+test "every pack is looked at first, and nothing is claimed before" {
+    let rack = Rack.new(.English)
+    assert tasks(mut rack) == [PackTask.Look, .Look]
+    assert rack.cell(.Hindi).state == .Unseen && !rack.can_delete(.Hindi)
+}
+
+test "a pack on this Mac is switched to at once" {
+    let rack = rack_with(.Included, .Kept)
+    rack.choose(.Hindi)
+    assert rack.take_ready() == .Some(.Hindi) && rack.take_ready() is .None
+    assert tasks(mut rack).is_empty()
+    rack.choose(.English)
+    assert rack.take_ready() is .None
+}
+
+test "choosing a pack that is not here downloads it, then switches" {
+    let rack = rack_with(.Included, .Absent)
+    rack.choose(.Hindi)
+    assert rack.take_ready() is .None && rack.next == .Some(.Hindi)
+    assert tasks(mut rack) == [PackTask.Fetch]
+    hindi_is(mut rack, .Fetching { have: 12000000 }, .None)
+    assert rack.menu_line() == .Some("Downloading the Hindi speech pack, 12 of 32 MB")
+    hindi_is(mut rack, .Checking, .None)
+    assert rack.take_ready() is .None
+    hindi_is(mut rack, .Kept, .None)
+    assert rack.take_ready() == .Some(.Hindi) && rack.next is .None && rack.menu_line() is .None
+}
+
+test "a pack chosen before it was looked at is switched to or downloaded afterwards" {
+    for (state, switches) in [(PackState.Kept, true), (PackState.Absent, false)] {
+        let rack = Rack.new(.English)
+        rack.loaded = .Some(.English)
+        let _ = rack.take_orders()
+        rack.choose(.Hindi)
+        assert rack.take_orders().is_empty()
+        hindi_is(mut rack, state, .None)
+        assert (rack.take_ready() == .Some(.Hindi)) == switches
+        assert (tasks(mut rack) == [PackTask.Fetch]) == !switches
+    }
+}
+
+test "a download from the page does not switch by itself" {
+    let rack = rack_with(.Included, .Absent)
+    rack.fetch(.Hindi)
+    hindi_is(mut rack, .Kept, .None)
+    assert rack.take_ready() is .None && rack.used == .English
+}
+
+test "a failed download leaves the working pack alone and says why once" {
+    let rack = rack_with(.Included, .Absent)
+    rack.choose(.Hindi)
+    hindi_is(mut rack, .Absent, .Some(.Spoiled))
+    assert rack.take_ready() is .None && rack.used == .English && rack.next is .None
+    assert rack.take_missed() == .Some(Missed { pack: .Hindi, trouble: .Spoiled }) && rack.take_missed() is .None
+    assert rack.cell(.Hindi).trouble == .Some(.Spoiled)
+    rack.fetch(.Hindi)
+    assert rack.cell(.Hindi).trouble is .None
+}
+
+test "looking again keeps the reason a download failed" {
+    let rack = rack_with(.Included, .Absent)
+    rack.fetch(.Hindi)
+    hindi_is(mut rack, .Absent, .Some(.Busy))
+    hindi_is(mut rack, .Absent, .None)
+    assert rack.cell(.Hindi).trouble == .Some(.Busy)
+    hindi_is(mut rack, .Paused { have: 7 }, .Some(.Busy))
+    hindi_is(mut rack, .Paused { have: 7 }, .None)
+    assert rack.cell(.Hindi).trouble == .Some(.Busy)
+    hindi_is(mut rack, .Kept, .None)
+    assert rack.cell(.Hindi).trouble is .None
+}
+
+test "choosing another pack stops waiting for the first" {
+    let rack = rack_with(.Included, .Absent)
+    rack.choose(.Hindi)
+    rack.choose(.English)
+    hindi_is(mut rack, .Kept, .None)
+    assert rack.take_ready() is .None
+}
+
+test "pausing keeps the part, cancelling does not, and old news is ignored" {
+    let rack = rack_with(.Included, .Absent)
+    rack.choose(.Hindi)
+    let old = rack.cell(.Hindi).turn
+    hindi_is(mut rack, .Fetching { have: 5 }, .None)
+    rack.pause(.Hindi)
+    assert rack.cell(.Hindi).state == .Paused { have: 5 } && rack.next is .None
+    rack.hear(PackNews { pack: .Hindi, state: .Fetching { have: 6 }, trouble: .None, turn: old })
+    assert rack.cell(.Hindi).state == .Paused { have: 5 }
+    rack.fetch(.Hindi)
+    assert rack.cell(.Hindi).state == .Fetching { have: 5 }
+    rack.cancel(.Hindi)
+    assert rack.cell(.Hindi).state == .Absent
+    assert tasks(mut rack) == [PackTask.Fetch, .Pause, .Fetch, .Cancel]
+}
+
+test "the pack in use and one still loaded for a dictation cannot be deleted" {
+    let rack = rack_with(.Kept, .Kept)
+    assert !rack.bin(.English) && rack.can_delete(.Hindi)
+    rack.choose(.Hindi)
+    assert !rack.can_delete(.Hindi)
+    rack.used = rack.take_ready() ?? .English
+    assert !rack.bin(.English) && !rack.bin(.Hindi)
+    rack.loaded = .Some(.Hindi)
+    assert rack.bin(.English) && !rack.bin(.Hindi)
+}
+
+test "a pack that comes with Rakta is not deleted" {
+    let rack = rack_with(.Kept, .Included)
+    assert !rack.bin(.Hindi)
+}
+
+test "a deleted pack can be brought back, and choosing it does so" {
+    let rack = rack_with(.Included, .Kept)
+    assert rack.bin(.Hindi)
+    rack.restore(.Hindi)
+    rack.erase(.Hindi)
+    assert tasks(mut rack).is_empty()
+    assert rack.bin(.Hindi)
+    rack.choose(.Hindi)
+    rack.erase(.Hindi)
+    assert tasks(mut rack).is_empty() && rack.take_ready() == .Some(.Hindi)
+}
+
+test "a pack is erased once, and says so if it could not be" {
+    let rack = rack_with(.Included, .Kept)
+    assert rack.bin(.Hindi)
+    rack.erase(.Hindi)
+    rack.erase(.Hindi)
+    assert tasks(mut rack) == [PackTask.Delete] && rack.cell(.Hindi).state == .Absent
+    hindi_is(mut rack, .Kept, .Some(.NotDeleted))
+    assert rack.cell(.Hindi).trouble == .Some(.NotDeleted)
+}
+
+test "the chosen pack starts once it has been downloaded again" {
+    let rack = rack_with(.Absent, .Absent)
+    rack.loaded = .None
+    rack.fetch(.English)
+    rack.hear(PackNews { pack: .English, state: .Kept, trouble: .None, turn: rack.cell(.English).turn })
+    assert rack.take_ready() == .Some(.English)
+}
+
+test "a pack that is here but would not load is not tried over and over" {
+    let rack = Rack.new(.English)
+    rack.hear(PackNews { pack: .English, state: .Included, trouble: .None, turn: 0 })
+    rack.look()
+    rack.hear(PackNews { pack: .English, state: .Included, trouble: .None, turn: 0 })
+    assert rack.take_ready() is .None
+}
+
+test "the menu says what choosing a pack would do" {
+    let rack = rack_with(.Included, .Absent)
+    assert rack.menu_name(.English) == "English"
+    assert rack.menu_name(.Hindi) == "Hindi, 32 MB to download"
+    rack.fetch(.Hindi)
+    assert rack.menu_name(.Hindi) == "Hindi, downloading"
+}

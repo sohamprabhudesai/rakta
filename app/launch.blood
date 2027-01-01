@@ -2,6 +2,9 @@ namespace rakta
 
 priv fn tell(mut s: State, line: str, problem: bool, pane: rakta.menu.Pane) needs { rakta.menu.MenuLib, std.sys.Stdio } fails { std.sys.IoError } {
     s.trouble = problem
+    s.menu_line = line.clone()
+    s.menu_pane = pane
+    s.pack_line = ""
     rakta.menu.show(line, problem, pane)
     say("$line.")?
 }

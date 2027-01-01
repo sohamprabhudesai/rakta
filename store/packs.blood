@@ -1,0 +1,88 @@
+namespace rakta.store
+
+priv const DISK_FULL: i32 = 28
+priv const QUOTA_FULL: i32 = 69
+
+@derive(Copy, Eq, Show)
+pub enum Keeping { Kept, Spoiled, Full, NotSaved }
+
+pub fn packs_folder(root: str) -> str { "$root/models" }
+
+pub fn make_packs_folder(root: str) -> bool needs { std.sys.Fs } {
+    let made: Option<()> = try {
+        make_folder(root)?
+        make_folder(packs_folder(root))?
+    }
+    made is .Some(_)
+}
+
+pub fn look_at_pack(folders: [str], pack: rakta.core.Pack, facts: rakta.core.PackFacts) -> rakta.core.PackState needs { std.sys.Fs } {
+    let last = folders.len() - 1
+    for folder in folders[0..last] { if size_of("$folder/${pack.file()}") > 0 { return .Included } }
+    let folder = folders[last].clone()
+    let path = "$folder/${pack.file()}"
+    let found = size_of(path) > 0
+    if found && is_whole(path, facts) { return .Kept }
+    let have = size_of(part_path(folder, pack))
+    if have > 0 { .Paused { have } } else if found { .Damaged } else { .Absent }
+}
+
+pub fn part_path(folder: str, pack: rakta.core.Pack) -> str { "$folder/.${pack.file()}.gz.part" }
+
+pub fn part_size(folder: str, pack: rakta.core.Pack) -> u64 needs { std.sys.Fs } { size_of(part_path(folder, pack)) }
+
+pub fn keep_pack(folder: str, pack: rakta.core.Pack, facts: rakta.core.PackFacts) -> Keeping needs { std.sys.Fs } {
+    let part = part_path(folder, pack)
+    let unpacked = unpacked_path(folder, pack)
+    try {
+        let packed = std.sys.Fs.read(part)?
+        let whole: Option<Vec<u8>> = if sum_of(packed) == facts.packed_sum { try std.compress.gzip.decompress(packed, facts.unpacked) } else { .None }
+        let good = if whole is .Some(bytes) { sum_of(bytes) == facts.unpacked_sum } else { false }
+        if !good {
+            let _ = drop_part(folder, pack)
+            return .Spoiled
+        }
+        if whole is .Some(bytes) { replace_with(unpacked, "$folder/${pack.file()}", bytes)? }
+        let _ = drop_part(folder, pack)
+        .Kept
+    } catch { std.sys.IoError { kind, .. } => if kind == (.Other { code: DISK_FULL }) || kind == (.Other { code: QUOTA_FULL }) { .Full } else { .NotSaved } }
+}
+
+pub fn drop_part(folder: str, pack: rakta.core.Pack) -> bool needs { std.sys.Fs } {
+    let dropped: Option<()> = try {
+        remove_file(unpacked_path(folder, pack))?
+        remove_file(part_path(folder, pack))?
+    }
+    dropped is .Some(_)
+}
+
+pub fn drop_pack(folder: str, pack: rakta.core.Pack) -> bool needs { std.sys.Fs } {
+    let dropped: Option<()> = try remove_file("$folder/${pack.file()}")
+    dropped is .Some(_) && drop_part(folder, pack)
+}
+
+priv fn replace_with(unfinished: str, path: str, bytes: [u8]) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let fd = std.sys.Fs.open_mode_os(std.path.OsPath.from_str(unfinished), .Truncate, FILE_MODE)?
+    errdefer std.sys.Fs.remove(unfinished) ?? ()
+    {
+        defer std.sys.Fs.close_quiet(move fd)
+        std.sys.Fs.write_all(fd, bytes)?
+        std.sys.Fs.sync(fd, .Ordered)?
+    }
+    std.sys.Fs.rename(unfinished, path)?
+}
+
+priv fn unpacked_path(folder: str, pack: rakta.core.Pack) -> str { "$folder/.${pack.file()}.tmp" }
+
+priv fn is_whole(path: str, facts: rakta.core.PackFacts) -> bool needs { std.sys.Fs } {
+    if size_of(path) != facts.unpacked { return false }
+    let bytes: Option<Vec<u8>> = try std.sys.Fs.read(path)
+    if bytes is .Some(all) { sum_of(all) == facts.unpacked_sum } else { false }
+}
+
+priv fn sum_of(bytes: [u8]) -> str { std.text.to_hex([b for b in std.crypto.sha256(bytes)]) }
+
+priv fn size_of(path: str) -> u64 needs { std.sys.Fs } {
+    let found: Option<std.sys.Stat> = try std.sys.Fs.stat(path)
+    if found is .Some(stat) { stat.len } else { 0 }
+}

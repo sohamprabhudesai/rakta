@@ -1,0 +1,176 @@
+namespace rakta.core
+
+@derive(Copy, Eq, Show)
+pub enum PackState { Unseen, Absent, Fetching { have: u64 }, Retrying { have: u64 }, Paused { have: u64 }, Checking, Kept, Included, Damaged }
+
+@derive(Copy, Eq, Show)
+pub enum PackTask { Look, Fetch, Pause, Cancel, Delete }
+
+@derive(Copy, Eq, Show)
+pub struct PackOrder { pub pack: Pack, pub task: PackTask, pub turn: u64 }
+
+@derive(Copy, Eq, Show)
+pub struct PackNews { pub pack: Pack, pub state: PackState, pub trouble: Option<PackTrouble>, pub turn: u64 }
+
+@derive(Copy, Eq, Show)
+pub struct PackCell { pub pack: Pack, pub state: PackState = .Unseen, pub trouble: Option<PackTrouble> = .None, pub binned: bool = false, priv turn: u64 = 0 }
+
+@derive(Copy, Eq, Show)
+pub struct Missed { pub pack: Pack, pub trouble: PackTrouble }
+
+pub struct Rack {
+    pub cells: Vec<PackCell>
+    pub used: Pack
+    pub loaded: Option<Pack> = .None
+    pub next: Option<Pack> = .None
+    priv orders: Vec<PackOrder> = []
+    priv ready: Option<Pack> = .None
+    priv missed: Option<Missed> = .None
+    priv fresh: bool = true
+}
+
+pub fn PackState.usable(state: PackState) -> bool { state is .Kept | .Included }
+
+pub fn PackState.arriving(state: PackState) -> bool { state is .Fetching { .. } | .Retrying { .. } | .Checking }
+
+pub fn PackState.have(state: PackState) -> u64 { match state { .Fetching { have } | .Retrying { have } | .Paused { have } => have, _ => 0 } }
+
+pub fn Rack.new(used: Pack) -> Rack {
+    let rack = Rack { cells: [PackCell { pack } for pack in packs()], used }
+    rack.look()
+    rack
+}
+
+pub fn Rack.look(mut rack: Rack) { for cell in rack.cells { rack.orders.push(PackOrder { pack: cell.pack, task: .Look, turn: cell.turn }) } }
+
+pub fn Rack.cell(rack: Rack, pack: Pack) -> PackCell { rack.cells[rack.place(pack)] }
+
+pub fn Rack.take_orders(mut rack: Rack) -> Vec<PackOrder> { std.mem.replace(mut rack.orders, []) }
+
+pub fn Rack.take_ready(mut rack: Rack) -> Option<Pack> { std.mem.replace(mut rack.ready, .None) }
+
+pub fn Rack.take_missed(mut rack: Rack) -> Option<Missed> { std.mem.replace(mut rack.missed, .None) }
+
+pub fn Rack.take_fresh(mut rack: Rack) -> bool { std.mem.replace(mut rack.fresh, false) }
+
+pub fn Rack.choose(mut rack: Rack, pack: Pack) {
+    rack.fresh = true
+    rack.next = .None
+    rack.restore(pack)
+    let state = rack.cell(pack).state
+    if pack == rack.used && (rack.loaded is .Some(_) || state.usable()) { return }
+    if state.usable() {
+        rack.ready = .Some(pack)
+        return
+    }
+    rack.next = .Some(pack)
+    rack.fetch(pack)
+}
+
+pub fn Rack.fetch(mut rack: Rack, pack: Pack) {
+    let state = rack.cell(pack).state
+    if state is .Absent | .Paused { .. } | .Damaged { rack.ask(pack, .Fetch, .Fetching { have: state.have() }) }
+}
+
+pub fn Rack.pause(mut rack: Rack, pack: Pack) {
+    let state = rack.cell(pack).state
+    if !(state is .Fetching { .. } | .Retrying { .. }) { return }
+    rack.forget(pack)
+    rack.ask(pack, .Pause, if state.have() == 0 { .Absent } else { .Paused { have: state.have() } })
+}
+
+pub fn Rack.cancel(mut rack: Rack, pack: Pack) {
+    if !(rack.cell(pack).state is .Fetching { .. } | .Retrying { .. } | .Paused { .. }) { return }
+    rack.forget(pack)
+    rack.ask(pack, .Cancel, .Absent)
+}
+
+pub fn Rack.held(rack: Rack, pack: Pack) -> bool { pack == rack.used || rack.loaded == .Some(pack) || rack.ready == .Some(pack) }
+
+pub fn Rack.can_delete(rack: Rack, pack: Pack) -> bool { rack.cell(pack).state == .Kept && !rack.held(pack) }
+
+pub fn Rack.bin(mut rack: Rack, pack: Pack) -> bool {
+    if !rack.can_delete(pack) { return false }
+    rack.change(pack, { mut cell =>
+        cell.binned = true
+        cell.trouble = .None
+    })
+    true
+}
+
+pub fn Rack.restore(mut rack: Rack, pack: Pack) { rack.change(pack, { mut cell => cell.binned = false }) }
+
+pub fn Rack.erase(mut rack: Rack, pack: Pack) {
+    if !rack.cell(pack).binned { return }
+    rack.restore(pack)
+    if rack.can_delete(pack) { rack.ask(pack, .Delete, .Absent) }
+}
+
+pub fn Rack.hear(mut rack: Rack, news: PackNews) {
+    let before = rack.cell(news.pack)
+    if news.turn < before.turn { return }
+    rack.change(news.pack, { mut cell =>
+        cell.state = news.state
+        if news.trouble is .Some(_) || news.state != before.state { cell.trouble = news.trouble }
+    })
+    let wanted = rack.next == .Some(news.pack)
+    if news.state.usable() {
+        let mended = news.pack == rack.used && rack.loaded is .None && !before.state.usable() && before.state != .Unseen
+        if wanted || mended {
+            rack.next = .None
+            rack.ready = .Some(news.pack)
+        }
+    } else if wanted && news.trouble is .Some(trouble) {
+        rack.next = .None
+        rack.missed = .Some(Missed { pack: news.pack, trouble })
+    } else if wanted && before.state == .Unseen {
+        rack.fetch(news.pack)
+    }
+}
+
+pub fn Rack.menu_name(rack: Rack, pack: Pack) -> str {
+    let cell = rack.cell(pack)
+    match cell.state {
+        .Unseen | .Kept | .Included => pack.name()
+        .Absent | .Damaged => "${pack.name()}, ${megabytes(pack.facts().packed)} MB to download"
+        .Fetching { .. } | .Retrying { .. } | .Checking => "${pack.name()}, downloading"
+        .Paused { .. } => "${pack.name()}, download paused"
+    }
+}
+
+pub fn Rack.menu_line(rack: Rack) -> Option<str> {
+    for cell in rack.cells {
+        let name = cell.pack.name()
+        match cell.state {
+            .Fetching { have } => { return .Some("Downloading the $name speech pack, ${megabytes(have)} of ${megabytes(cell.pack.facts().packed)} MB") }
+            .Retrying { .. } => { return .Some("The $name download was interrupted. Trying again") }
+            .Checking => { return .Some("Checking the $name speech pack") }
+            _ => {}
+        }
+    }
+    .None
+}
+
+priv fn Rack.place(rack: Rack, pack: Pack) -> u64 {
+    for i in 0..rack.cells.len() { if rack.cells[i].pack == pack { return i } }
+    0
+}
+
+priv fn Rack.forget(mut rack: Rack, pack: Pack) { if rack.next == .Some(pack) { rack.next = .None } }
+
+priv fn Rack.change(mut rack: Rack, pack: Pack, how: |mut PackCell| -> ()) {
+    let at = rack.place(pack)
+    let cell = rack.cells[at]
+    how(mut cell)
+    rack.cells[at] = cell
+    rack.fresh = true
+}
+
+priv fn Rack.ask(mut rack: Rack, pack: Pack, task: PackTask, state: PackState) {
+    rack.change(pack, { mut cell =>
+        cell.turn += 1
+        cell.state = state
+        cell.trouble = .None
+    })
+    rack.orders.push(PackOrder { pack, task, turn: rack.cell(pack).turn })
+}

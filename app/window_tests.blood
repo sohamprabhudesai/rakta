@@ -10,6 +10,7 @@ priv fn shelved(root: str, errand: Errand) -> str needs { std.sys.Clock, std.sys
         .NotFixed => "not fixed"
         .Words { spellings } => std.text.join(["${s.written}: ${s.heard_text()}" for s in spellings], "; ")
         .NoWords { reason } => reason.clone()
+        .Pack { .. } | .Passed => "passed"
     }
 }
 
@@ -41,12 +42,16 @@ test "changes asked for just before Rakta closes are still made" {
         for i in 1..6 { let _ = store.save("Words.", rakta.core.App { id: "a", name: "A" }, i * 1000)? }
         let asks: std.sync.Channel<Errand> = std.sync.Channel.unbounded()
         let answers: std.sync.Channel<Shelved> = std.sync.Channel.unbounded()
+        let orders: std.sync.Channel<rakta.core.PackOrder> = std.sync.Channel.unbounded()
         scope {
-            let reader = fork { mind_shelf(root, asks, answers) }
+            let reader = fork { mind_shelf(root, asks, answers, orders) }
+            let _ = asks.send(.Packs { order: rakta.core.PackOrder { pack: .Hindi, task: .Delete, turn: 1 } })
             for i in 1..5 { let _ = asks.send(.Change { change: .Erase { id: i * 1000 } }) }
             asks.close()
             reader.join_ok()
         }
+        assert orders.try_recv() is .Ok(_)
+        orders.release()
         asks.release()
         answers.release()
         assert store.load()?.entries.len() == 1

@@ -25,9 +25,13 @@ priv struct State {
     calm: bool = false
     leaving: bool = false
     opened_ns: u64 = 0
+    packs_ns: u64 = 0
+    pack_line: str = ""
+    menu_line: str = ""
+    menu_pane: rakta.menu.Pane = .None
 }
 
-priv enum End { Quit, Switch, NoModel { reason: str } }
+priv enum End { Quit, Switch, NoModel { reason: str }, NoPack { reason: str } }
 
 @derive(Copy)
 priv struct Landed { id: u64, words: u64 }
@@ -130,12 +134,12 @@ priv fn show_chip(mut r: ui.app.Runner<Win, Msg>, mut s: State) needs { ui.Windo
 }
 
 pub fn main() -> u8 {
-    provide { std.sys.Host, std.tasks.PoolTasks, ui.WindowHost, rakta.keys.KeysLib, rakta.mic.MicLib, rakta.asr.TinyAsr, rakta.insert.InsertLib, rakta.insert.Mac, rakta.screen.ScreenLib, rakta.menu.MenuLib } {
+    provide { std.sys.Host, std.tasks.PoolTasks, ui.WindowHost, rakta.keys.KeysLib, rakta.mic.MicLib, rakta.asr.TinyAsr, rakta.insert.InsertLib, rakta.insert.Mac, rakta.screen.ScreenLib, rakta.menu.MenuLib, rakta.fetch.FetchLib } {
         start() catch { std.sys.IoError { .. } => 1 }
     }
 }
 
-priv fn start() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks, ui.WindowHost, rakta.keys.KeysLib, rakta.mic.MicLib, rakta.asr.TinyAsr, rakta.insert.InsertLib, rakta.core.Desktop, rakta.screen.ScreenLib, rakta.menu.MenuLib } fails { std.sys.IoError } {
+priv fn start() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks, ui.WindowHost, rakta.keys.KeysLib, rakta.mic.MicLib, rakta.asr.TinyAsr, rakta.insert.InsertLib, rakta.core.Desktop, rakta.screen.ScreenLib, rakta.menu.MenuLib, rakta.fetch.FetchLib } fails { std.sys.IoError } {
     let .Some(home) = std.sys.Env.var("HOME") else { return give_up("Rakta could not find your home folder", "Log out, log in again and open Rakta.")? }
     let root = rakta.store.usual_root(home)
     let args = std.os.args()
@@ -148,16 +152,22 @@ priv fn start() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.St
     }
 }
 
-priv fn open_up(root: str, args: [str]) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks, ui.WindowHost, rakta.keys.KeysLib, rakta.mic.MicLib, rakta.asr.TinyAsr, rakta.insert.InsertLib, rakta.core.Desktop, rakta.screen.ScreenLib, rakta.menu.MenuLib } fails { std.sys.IoError } {
+priv fn open_up(root: str, args: [str]) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks, ui.WindowHost, rakta.keys.KeysLib, rakta.mic.MicLib, rakta.asr.TinyAsr, rakta.insert.InsertLib, rakta.core.Desktop, rakta.screen.ScreenLib, rakta.menu.MenuLib, rakta.fetch.FetchLib } fails { std.sys.IoError } {
     let asks: std.sync.Channel<Errand> = std.sync.Channel.unbounded()
     let answers: std.sync.Channel<Shelved> = std.sync.Channel.unbounded()
+    let orders: std.sync.Channel<rakta.core.PackOrder> = std.sync.Channel.unbounded()
+    let place = rakta.packs.Place.usual(root, rakta.core.model_folders(program_path(), root))
     let code: Result<u8, std.sys.IoError> = .Ok(1)
     scope {
-        let reader = fork { mind_shelf(root, asks, answers) }
+        let reader = fork { mind_shelf(root, asks, answers, orders) }
+        let minder = fork { rakta.packs.mind(place, orders, { news => let _ = answers.send(.Pack { news }) }) }
         code = try live(root, args, asks, answers)
         asks.close()
         reader.join_ok()
+        orders.close()
+        minder.join_ok()
     }
+    orders.release()
     asks.release()
     answers.release()
     code?
@@ -172,6 +182,7 @@ priv fn live(root: str, args: [str], asks: std.sync.Channel<Errand>, answers: st
     r.set_fonts(letters_from(rakta.core.font_folder(program)))
     let s = State { motion: rakta.core.Motion.new((std.perf.now_ns() % 4294967295).to_u32()), live: rakta.core.Live.new(), chip: rakta.core.Chip.new(), settings, desk: rakta.kit.Desk.new() }
     s.motion.put(settings.home)
+    s.desk.packs.rack.used = settings.pack
     if !turn(mut r, mut s, asks, answers) { return 0 }
     if r.has_open_error(.Line) || r.has_open_error(.Chip) || r.has_open_error(.Grip) { return give_up("Rakta could not open its window", "Restart your Mac and open Rakta again.")? }
     find_screen(mut r, mut s)
@@ -189,7 +200,8 @@ priv fn live(root: str, args: [str], asks: std.sync.Channel<Errand>, answers: st
         match session(mut r, mut s, asks, answers, keys, root, folders)? {
             .Quit => { break }
             .Switch => {}
-            .NoModel { reason } => { if !choose_again(mut r, mut s, asks, answers, root, reason, rakta.core.resources_of(program) is .Some(_))? { break } }
+            .NoModel { reason } => { if !choose_again(mut r, mut s, asks, answers, root, reason, pack_fix(s.settings.pack, rakta.core.resources_of(program) is .Some(_)))? { break } }
+            .NoPack { reason } => { if !choose_again(mut r, mut s, asks, answers, root, reason, "choose Open Rakta and download this one on the Models page")? { break } }
         }
     }
     0
@@ -200,6 +212,8 @@ priv fn session(mut r: ui.app.Runner<Win, Msg>, mut s: State, asks: std.sync.Cha
     s.reload = false
     s.now = .Ready
     let settings = s.settings
+    s.desk.packs.rack.loaded = .Some(settings.pack)
+    if pack_trouble(folders, settings.pack) is .Some(reason) { return .NoPack { reason } }
     if !s.trouble { tell(mut s, "Loading the ${settings.pack.name()} speech pack", false, .None)? }
     let events: std.sync.Channel<rakta.dictate.Heard> = std.sync.Channel.unbounded()
     let orders: std.sync.Channel<rakta.dictate.Order> = std.sync.Channel.unbounded()

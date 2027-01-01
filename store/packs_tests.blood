@@ -1,0 +1,102 @@
+namespace rakta.store
+
+priv const TEXT: str = "a speech pack made for this test"
+
+priv fn small() -> rakta.core.PackFacts {
+    let packed = std.compress.gzip.compress(std.bytes.of_str(TEXT))
+    rakta.core.PackFacts { packed: packed.len(), unpacked: TEXT.len(), packed_sum: sum_of(packed), unpacked_sum: sum_of(std.bytes.of_str(TEXT)) }
+}
+
+priv fn put_part(folder: str, text: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.write(part_path(folder, .Hindi), std.compress.gzip.compress(std.bytes.of_str(text)))?
+}
+
+test "a whole download becomes the pack and leaves nothing else behind" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("rakta-packs")?
+        defer tmp.close() ?? ()
+        let root = "${tmp.path()}/Rakta"
+        assert make_packs_folder(root) && make_packs_folder(root)
+        let folder = packs_folder(root)
+        assert mode(folder)? == 448
+        put_part(folder, TEXT)?
+        assert keep_pack(folder, .Hindi, small()) == .Kept
+        assert std.sys.Fs.read_text("$folder/hi-mr-ur.tzf")? == TEXT
+        assert mode("$folder/hi-mr-ur.tzf")? == 384
+        assert std.sys.Fs.list(folder)?.len() == 1
+    }
+}
+
+test "a damaged download is thrown away and the pack that works stays" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("rakta-packs")?
+        defer tmp.close() ?? ()
+        let folder = tmp.path()
+        put("$folder/hi-mr-ur.tzf", "the working pack")?
+        put_part(folder, "something else")?
+        assert keep_pack(folder, .Hindi, small()) == .Spoiled
+        assert std.sys.Fs.read_text("$folder/hi-mr-ur.tzf")? == "the working pack"
+        assert std.sys.Fs.list(folder)?.len() == 1
+    }
+}
+
+test "a file that unpacks to something else is not kept" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("rakta-packs")?
+        defer tmp.close() ?? ()
+        for facts in [rakta.core.PackFacts { unpacked_sum: "0", ..small() }, rakta.core.PackFacts { unpacked: 3, ..small() }] {
+            put_part(tmp.path(), TEXT)?
+            assert keep_pack(tmp.path(), .Hindi, facts) == .Spoiled
+            assert std.sys.Fs.list(tmp.path())?.is_empty()
+        }
+    }
+}
+
+test "a pack that cannot be written is not called damaged, and the part is kept" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("rakta-packs")?
+        defer tmp.close() ?? ()
+        put_part(tmp.path(), TEXT)?
+        std.sys.Fs.make_dir_all("${tmp.path()}/hi-mr-ur.tzf/inside")?
+        assert keep_pack(tmp.path(), .Hindi, small()) == .NotSaved
+        assert part_size(tmp.path(), .Hindi) == small().packed
+    }
+}
+
+test "what is on this Mac is told apart" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("rakta-packs")?
+        defer tmp.close() ?? ()
+        let mine = "${tmp.path()}/mine"
+        let app = "${tmp.path()}/app"
+        std.sys.Fs.make_dir_all(mine)?
+        std.sys.Fs.make_dir_all(app)?
+        let folders = [app.clone(), mine.clone()]
+        assert look_at_pack(folders, .Hindi, rakta.core.Pack.Hindi.facts()) == .Absent
+        put("$mine/hi-mr-ur.tzf", "not the pack")?
+        assert look_at_pack(folders, .Hindi, rakta.core.Pack.Hindi.facts()) == .Damaged
+        put(part_path(mine, .Hindi), "12345")?
+        assert look_at_pack(folders, .Hindi, rakta.core.Pack.Hindi.facts()) == .Paused { have: 5 }
+        put("$app/hi-mr-ur.tzf", "whatever the app was signed with")?
+        assert look_at_pack(folders, .Hindi, rakta.core.Pack.Hindi.facts()) == .Included
+        assert drop_pack(mine, .Hindi) && drop_pack(mine, .Hindi)
+        assert std.sys.Fs.list(mine)?.is_empty() && std.sys.Fs.list(app)?.len() == 1
+    }
+}
+
+test "the real pack is recognised, and a changed byte is noticed" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("rakta-packs")?
+        defer tmp.close() ?? ()
+        let path = "${tmp.path()}/hi-mr-ur.tzf"
+        let _ = std.sys.Fs.copy_file("models/hi-mr-ur.tzf", path)?
+        let folders = ["none", tmp.path()]
+        assert look_at_pack(folders, .Hindi, rakta.core.Pack.Hindi.facts()) == .Kept
+        {
+            let fd = std.sys.Fs.open(path, .WriteOnly)?
+            defer std.sys.Fs.close_quiet(move fd)
+            let _ = std.sys.Fs.write_at(fd, 20000000, std.bytes.of_str("x"))?
+        }
+        assert look_at_pack(folders, .Hindi, rakta.core.Pack.Hindi.facts()) == .Damaged
+    }
+}

@@ -1,0 +1,49 @@
+namespace rakta.core
+
+priv const LONGEST_WAIT_MS: u64 = 10000
+priv const BUSY_TRIES: u64 = 6
+
+@derive(Copy, Eq, Show)
+pub enum HaulEnd { Done, Lost, Refused { status: u64 }, Full, Unwritable }
+
+@derive(Copy, Eq, Show)
+pub enum HaulNext { Check, Again { wait_ms: u64 }, Full, Stop { trouble: PackTrouble } }
+
+@derive(Copy)
+pub struct Haul { priv total: u64, pub have: u64, priv furthest: u64, priv tries: u64 }
+
+pub fn Haul.new(total: u64, have: u64) -> Haul { Haul { total, have, furthest: have, tries: 0 } }
+
+pub fn Haul.reach(mut haul: Haul, have: u64) -> bool {
+    let moved = have != haul.have
+    haul.have = have
+    if have > haul.furthest {
+        haul.furthest = have
+        haul.tries = 0
+    }
+    moved
+}
+
+pub fn Haul.ended(mut haul: Haul, end: HaulEnd) -> HaulNext {
+    match end {
+        .Done => if haul.have >= haul.total { .Check } else { haul.again() }
+        .Lost => haul.again()
+        .Full => .Full
+        .Unwritable => .Stop { trouble: .NotSaved }
+        .Refused { status } => if !passing(status) {
+            .Stop { trouble: .Refused }
+        } else if haul.tries + 1 >= BUSY_TRIES {
+            .Stop { trouble: .Busy }
+        } else {
+            haul.again()
+        }
+    }
+}
+
+priv fn Haul.again(mut haul: Haul) -> HaulNext {
+    let wait = std.num.min(LONGEST_WAIT_MS, 1000 << std.num.min(haul.tries, 4))
+    haul.tries += 1
+    .Again { wait_ms: wait }
+}
+
+priv fn passing(status: u64) -> bool { status == 408 || status == 416 || status == 429 || status >= 500 }

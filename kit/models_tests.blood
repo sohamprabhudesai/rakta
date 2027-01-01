@@ -1,0 +1,138 @@
+namespace rakta.kit
+
+priv fn page_models() -> ui.Id { ui.key("all").child("window").child("page").child("column").child("models") }
+
+priv fn hindi_row() -> ui.Id { page_models().child("pack-hi") }
+
+priv fn pack_button(name: str) -> ui.Id { hindi_row().child("line").child("acts").child(name) }
+
+priv fn packs_desk(english: rakta.core.PackState, hindi: rakta.core.PackState) -> Desk {
+    let desk = filled_desk()
+    desk.page = .Models
+    desk.packs.rack.loaded = .Some(.English)
+    let _ = desk.packs.rack.take_orders()
+    desk.packs.rack.hear(rakta.core.PackNews { pack: .English, state: english, trouble: .None, turn: 0 })
+    hindi_turns(mut desk, hindi)
+    desk
+}
+
+priv fn hindi_turns(mut desk: Desk, state: rakta.core.PackState) {
+    desk.packs.rack.hear(rakta.core.PackNews { pack: .Hindi, state, trouble: .None, turn: 1000 })
+}
+
+priv fn asked(mut desk: Desk) -> Vec<rakta.core.PackTask> { [order.task for order in desk.packs.rack.take_orders()] }
+
+priv fn enter(mut w: ui.Scene<DeskMsg>, mut desk: Desk) {
+    w.input_with(mut desk, .Key { key: .Enter, mods: ui.Mods {} }, show_desk, change_desk)
+    desk_frame(mut w, desk)
+}
+
+test "Models looks at the packs each time it is opened" {
+    let desk = filled_desk()
+    let _ = desk.packs.rack.take_orders()
+    let cmds = ui.Cmds.new<DeskMsg>()
+    desk.on(.Go { page: .Models }, mut cmds, { move msg => move msg })
+    assert asked(mut desk) == [rakta.core.PackTask.Look, .Look]
+    desk.open(true)
+    assert asked(mut desk) == [rakta.core.PackTask.Look, .Look]
+}
+
+test "each state offers only what can be done" {
+    let all = ["fetch", "pause", "cancel", "use", "delete", "undo"]
+    for (state, offered) in [
+        (rakta.core.PackState.Unseen, ""), (.Absent, "fetch"), (.Fetching { have: 9 }, "pause cancel"), (.Retrying { have: 9 }, "pause cancel"),
+        (.Paused { have: 9 }, "fetch cancel"), (.Checking, ""), (.Kept, "use delete"), (.Included, "use"), (.Damaged, "fetch"),
+    ] {
+        let desk = packs_desk(.Included, state)
+        let w = desk_scene(desk)
+        let shown = [name.clone() for name in all if w.rect_of(pack_button(name)) is .Some(_)]
+        assert std.text.join(shown, " ") == offered
+        for name in shown { assert (w.rect_of(pack_button(name)) ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }).h >= CONTROL_HEIGHT }
+    }
+}
+
+test "the pack in use has no delete button" {
+    let w = desk_scene(packs_desk(.Kept, .Kept))
+    let acts = page_models().child("pack-en").child("line").child("acts")
+    assert w.rect_of(acts.child("used")) is .Some(_)
+    assert w.rect_of(acts.child("delete")) is .None && w.rect_of(acts.child("use")) is .None
+}
+
+test "a download is started, paused, resumed and cancelled with the keyboard" {
+    let desk = packs_desk(.Included, .Absent)
+    let w = desk_scene(desk)
+    w.input_with(mut desk, .Focus { id: pack_button("fetch") }, show_desk, change_desk)
+    desk_frame(mut w, desk)
+    enter(mut w, mut desk)
+    hindi_turns(mut desk, .Fetching { have: 7000000 })
+    desk_frame(mut w, desk)
+    enter(mut w, mut desk)
+    enter(mut w, mut desk)
+    w.input_with(mut desk, .Key { key: .Tab, mods: ui.Mods {} }, show_desk, change_desk)
+    desk_frame(mut w, desk)
+    enter(mut w, mut desk)
+    assert asked(mut desk) == [rakta.core.PackTask.Fetch, .Pause, .Fetch, .Cancel]
+}
+
+test "a deleted pack is erased after the time for Undo, not before" {
+    let desk = packs_desk(.Included, .Kept)
+    let w = desk_scene(desk)
+    press(mut w, mut desk, pack_button("delete"))
+    assert asked(mut desk).is_empty()
+    press(mut w, mut desk, pack_button("undo"))
+    w.input_with(mut desk, .Key { key: .Enter, mods: ui.Mods {} }, show_desk, change_desk)
+    let cmds = ui.Cmds.new<DeskMsg>()
+    desk.on(.Pack { pack: .Hindi, act: .Erase { turn: 1 } }, mut cmds, { move msg => move msg })
+    assert asked(mut desk).is_empty()
+    desk.packs.rack.used = .English
+    let _ = desk.packs.rack.take_ready()
+    desk_frame(mut w, desk)
+    press(mut w, mut desk, pack_button("delete"))
+    desk.on(.Pack { pack: .Hindi, act: .Erase { turn: 1 } }, mut cmds, { move msg => move msg })
+    assert asked(mut desk).is_empty()
+    desk.on(.Pack { pack: .Hindi, act: .Erase { turn: 2 } }, mut cmds, { move msg => move msg })
+    assert asked(mut desk) == [rakta.core.PackTask.Delete]
+}
+
+test "closing the window erases a deleted pack" {
+    let desk = packs_desk(.Included, .Kept)
+    let w = desk_scene(desk)
+    press(mut w, mut desk, pack_button("delete"))
+    desk.close()
+    assert asked(mut desk) == [rakta.core.PackTask.Delete]
+}
+
+test "cells flow only while bytes arrive, and not at all with Reduce Motion" {
+    for (state, calm, flows) in [(rakta.core.PackState.Fetching { have: 9000000 }, false, true), (.Fetching { have: 9000000 }, true, false), (.Retrying { have: 9000000 }, false, false), (.Paused { have: 9000000 }, false, false)] {
+        let desk = packs_desk(.Included, state)
+        for _ in 0..200 { let _ = desk.packs.step(0.02, calm) }
+        let before = desk.packs.flow
+        assert desk.packs.step(0.02, calm) == flows
+        assert (desk.packs.flow != before) == flows
+    }
+}
+
+test "the page fits a narrow window" {
+    let desk = packs_desk(.Kept, .Fetching { have: 20000000 })
+    desk.packs.rack.next = .Some(.Hindi)
+    let w = ui.Scene.open<DeskMsg>(256, WINDOW_MIN_WIDTH, WINDOW_MIN_HEIGHT)
+    w.prefer(.Instant)
+    desk_frame(mut w, desk)
+    let none = ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+    let row = w.rect_of(hindi_row()) ?? none
+    let cancel = w.rect_of(pack_button("cancel")) ?? none
+    assert cancel.w > 0.0 && cancel.x + cancel.w <= row.x + row.w + 0.5
+    let about = w.rect_of(hindi_row().child("line").child("about")) ?? none
+    let pause = w.rect_of(pack_button("pause")) ?? none
+    assert about.x + about.w <= pause.x + 0.5
+}
+
+test "a chosen pack that is missing can be downloaded and is not called in use" {
+    for state in [rakta.core.PackState.Absent, .Damaged] {
+        let desk = packs_desk(state, .Absent)
+        desk.packs.rack.loaded = .None
+        let w = desk_scene(desk)
+        let acts = page_models().child("pack-en").child("line").child("acts")
+        assert w.rect_of(acts.child("fetch")) is .Some(_) && w.rect_of(acts.child("used")) is .None
+    }
+}

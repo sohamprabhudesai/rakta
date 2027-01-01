@@ -22,6 +22,7 @@ rakta/
   app/             Mac windows, overlay line, menu bar
   dictate/         the threads that carry out a dictation, from Fn to saved and inserted text
   kit/             theme from design/tokens.json, controls, artery line, logo
+  packs/           the thread that downloads, checks and deletes speech packs
   engine/          the speech process and its message format
   store/           reads and writes the history and settings files
   native/asr/      Blood bindings to tinyasr.h and tinylid.h
@@ -40,6 +41,7 @@ rakta/
 | Ear | Starts and reads the microphone, measures the level, finds the text cursor |
 | Scribe | Runs TinyASR, saves the text, inserts it and records what happened |
 | Reader | Reads the history from disk the first time the window opens |
+| Packs | Downloads, checks and deletes speech packs |
 
 They talk through channels. While you speak, Scribe sends Main the words that settled and the ones that may still change, numbered by dictation so late words never show in the next one. Words are never printed or logged. The text is saved and goes in as soon as it is ready, without waiting for a frame: Rules is a thread of its own for this reason. Scribe keeps the audio until it has the words, so if TinyASR fails during a recording, the whole recording is recognised once more. Task 1.2 moves TinyASR to its own process.
 
@@ -55,7 +57,7 @@ Ear builds the microphone engine before it is needed, because building it takes 
 - **One copy.** Rakta holds a lock on `running.lock` in its folder while it runs. A second copy says so and closes.
 - **The icon's place.** macOS hides the leftmost menu bar icons when they do not fit beside the notch, and a new app starts leftmost. Rakta asks for a place near the right the first time it runs. After that macOS keeps the place, including one chosen by dragging with ⌘.
 - **Problems** show in the menu bar: a `!` beside the icon, the reason at the top of the menu, and a shortcut to System Settings when a permission is missing. If Rakta cannot start, an alert says why.
-- **Speech pack and letters** are chosen in the menu. A change is saved at once. The threads stop and start again with it as soon as no dictation is in progress, so nothing said is lost. If the pack is missing, Rakta stays open so another can be chosen.
+- **Speech pack and letters** are chosen in the menu. A change is saved at once. The threads stop and start again with it as soon as no dictation is in progress, so nothing said is lost. If the pack is missing or damaged, Rakta stays open so another can be chosen or this one downloaded.
 - **The window** opens from the menu or when the app is opened again (`app/window.blood`). `core/diary.blood` holds what Home shows. Scribe sends Main each entry as it is saved and again when its fate is known, so Home never reads the disk twice. Home shows 40 entries at a time and offers more. `tools/history-speed` measures reading and searching 10,000 made-up entries.
 - **Changes made in the window** go to the thread that reads history (`mind_shelf`), one at a time, so the disk never holds up Main. A deleted entry stays in memory and on disk for six seconds so it can be brought back. It is erased then, or when the window closes or Rakta quits. If Rakta is stopped by force first, the entry is still there next time. Fix and Delete are not offered while an entry is still on its way to an app, because Scribe is about to write it again.
 - **Dictating into Rakta itself** uses paste. macOS answers questions about an app's own window on the thread that asks, and only Main may touch the window, so Scribe and Ear do not ask.
@@ -172,12 +174,27 @@ In `~/Library/Application Support/Rakta/`: `settings.json`, `words.json` (dictio
 
 ### Settings
 
-`core/settings.blood` decides the format and lists the speech packs; `store/settings.blood` reads and writes the file. The Models and Settings screens should use the same functions.
+`core/settings.blood` decides the format and lists the speech packs; `store/settings.blood` reads and writes the file. The menu, the Models page and the Settings screen use the same functions.
 
-- **Speech pack:** chosen in the menu bar menu. From a terminal, `scripts/run-mac.sh hindi` or `scripts/run-mac.sh english` starts Rakta with that pack and remembers it. English is used before any choice. The Hindi pack is downloaded the first time it is chosen.
+- **Speech pack:** chosen in the menu bar menu. From a terminal, `scripts/run-mac.sh hindi` or `scripts/run-mac.sh english` starts Rakta with that pack and remembers it. English is used before any choice. A pack that is not on this Mac is downloaded when it is chosen in the menu, and used once it has been checked.
 - **Letters for Hindi:** chosen in the same menu, or with `scripts/run-mac.sh devanagari` or `scripts/run-mac.sh latin`, alone or after the pack. English letters (`latin`) are the default. This changes nothing with the English pack.
 - **The line's place:** saved as `line`, with `x` and `y` as shares of the screen's width and height, so it suits displays of any size. It is left out while the line is in its usual place.
 - **Unreadable files:** Rakta says so and uses the defaults. A damaged file is replaced at the next choice. A file from a newer version is never overwritten.
+
+### Speech packs
+
+`core/packs.blood` lists each pack's sizes, SHA-256 sums and address. `scripts/get-models.sh` fetches the same files for a build, and a test keeps the two lists equal.
+
+- **One set of rules.** `core/rack.blood` holds the state of every pack and decides what may be done. The menu and the Models page (`kit/models.blood`) both act on it, so they always agree.
+- **Downloading:** `native/mac/fetch` hands the bytes from URLSession to a hidden `.part` file. Only HTTPS is used, redirects included; 127.0.0.1 is allowed for tests.
+- **Interruptions:** `core/haul.blood` tries again after 1 second, then more slowly, up to every 10 seconds, for as long as the network is gone. It asks only for the bytes that are missing. Pausing, or quitting Rakta, keeps the part. Cancelling removes it.
+- **Checking:** the download is checked, unpacked, checked again and only then renamed to its real name. Anything else is thrown away, and a pack that was there stays. A downloaded pack is also checked each time it is loaded (about 50 ms) and when Models opens.
+- **Space:** before each try, there must be room for the rest of the download, the unpacked pack and 50 MB more.
+- **Switching** waits for the dictation under way, as with any change of pack.
+- **Deleting:** a pack that is chosen, or still loaded for a dictation, cannot be deleted. Packs inside the app cannot either, because that would break its signature. A deleted pack can be brought back for six seconds.
+- **Adding a pack:** add it to `Pack` in `core/settings.blood` and `core/packs.blood`, and to `scripts/models.txt`. The menu and the page then list it.
+
+`scripts/test-packs.sh` runs downloads against a small local server that cuts connections, disappears, sends damaged files and refuses requests.
 
 ### History
 

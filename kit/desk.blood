@@ -3,7 +3,7 @@ namespace rakta.kit
 priv const COPIED_MS: i64 = 1500
 priv const UNDO_MS: i64 = 6000
 
-pub enum DeskMsg { Go { page: Page }, Home { act: HomeAct }, Lex { act: LexAct }, Uncopy { id: u64 }, Erase { id: u64, turn: u64 }, Opened, Closed }
+pub enum DeskMsg { Go { page: Page }, Home { act: HomeAct }, Lex { act: LexAct }, Uncopy { id: u64 }, Erase { id: u64, turn: u64 }, Pack { pack: rakta.core.Pack, act: PackAct }, Opened, Closed }
 
 @derive(Eq, Show)
 pub enum Change { Erase { id: u64 }, Fix { id: u64, heard: str, written: str }, Words, Respell { old: Vec<str>, heard: Vec<str>, written: str } }
@@ -17,6 +17,7 @@ pub struct Desk {
     pub opening: rakta.core.Opening
     pub journal: Journal
     pub lexicon: Lexicon
+    pub packs: PackPage
     priv diary: rakta.core.Diary
     priv copy: Option<str>
     priv changes: Vec<Change>
@@ -26,12 +27,13 @@ pub struct Desk {
 }
 
 pub fn Desk.new() -> Desk {
-    Desk { shown: false, page: .Home, opening: rakta.core.Opening.new(), journal: Journal {}, lexicon: Lexicon {}, diary: rakta.core.Diary.new(), copy: .None, changes: [], bin: [], turns: 0, saving: false }
+    Desk { shown: false, page: .Home, opening: rakta.core.Opening.new(), journal: Journal {}, lexicon: Lexicon {}, packs: PackPage.new(), diary: rakta.core.Diary.new(), copy: .None, changes: [], bin: [], turns: 0, saving: false }
 }
 
 pub fn Desk.open(mut desk: Desk, calm: bool) {
     desk.shown = true
     if desk.page == .Words { desk.changes.push(.Words) }
+    if desk.page == .Models { desk.packs.rack.look() }
     desk.opening.opened(calm)
 }
 
@@ -41,6 +43,7 @@ pub fn Desk.close(mut desk: Desk) {
     desk.saving = false
     for old in desk.bin { desk.changes.push(.Erase { id: old.id }) }
     desk.bin.clear()
+    desk.packs.close()
     desk.refresh()
 }
 
@@ -102,7 +105,9 @@ pub fn Desk.on<Msg>(mut desk: Desk, move msg: DeskMsg, mut cmds: ui.Cmds<Msg>, w
             desk.page = page
             desk.lexicon.removed = .None
             if page == .Words { desk.changes.push(.Words) }
+            if page == .Models { desk.packs.rack.look() }
         }
+        .Pack { pack, act } => desk.packs.act(pack, act, mut cmds, { pack, act => wrap(.Pack { pack, act }) })
         .Lex { act } => {
             let field: Option<str> = match act { .Add => .Some("written"), .Change { .. } => .Some("heard"), _ => .None }
             if desk.lexicon.act(move act) is .Some(change) { desk.changes.push(change.clone()) }
@@ -173,6 +178,7 @@ pub fn Desk.draw<Msg: std.Storable>(desk: Desk, mut v: ui.View<Msg>, lead: f32, 
             match desk.page {
                 .Home => draw_home(mut v, desk.journal, { move act => wrap(.Home { act: move act }) })
                 .Words => draw_lexicon(mut v, desk.lexicon, { move act => wrap(.Lex { act: move act }) })
+                .Models => draw_models(mut v, desk.packs, { pack, act => wrap(.Pack { pack, act }) })
                 page => other(mut v, page)
             }
         }

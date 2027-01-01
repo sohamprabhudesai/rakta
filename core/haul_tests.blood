@@ -1,0 +1,43 @@
+namespace rakta.core
+
+test "a whole download is checked, and a short one goes on" {
+    let haul = Haul.new(100, 0)
+    let _ = haul.reach(60)
+    assert haul.ended(.Done) == .Again { wait_ms: 1000 }
+    let _ = haul.reach(100)
+    assert haul.ended(.Done) == .Check
+}
+
+test "a lost network is tried for as long as it takes, more slowly each time" {
+    let haul = Haul.new(100, 0)
+    let _ = haul.reach(40)
+    for wait_ms in [1000u64, 2000, 4000, 8000, 10000, 10000, 10000, 10000] { assert haul.ended(.Lost) == .Again { wait_ms } }
+    assert haul.have == 40
+}
+
+test "progress makes the next try quick again" {
+    let haul = Haul.new(100, 0)
+    for _ in 0..5 { let _ = haul.ended(.Lost) }
+    assert haul.reach(41) && !haul.reach(41)
+    assert haul.ended(.Lost) == .Again { wait_ms: 1000 }
+}
+
+test "a download that starts over does not count as progress" {
+    let haul = Haul.new(100, 50)
+    let _ = haul.ended(.Lost)
+    assert haul.reach(10)
+    assert haul.ended(.Lost) == .Again { wait_ms: 2000 }
+}
+
+test "a refusal stops at once, and a busy server after a few tries" {
+    let haul = Haul.new(100, 0)
+    assert haul.ended(.Refused { status: 404 }) == .Stop { trouble: .Refused }
+    for _ in 0..5 { assert haul.ended(.Refused { status: 503 }) is .Again { .. } }
+    assert haul.ended(.Refused { status: 503 }) == .Stop { trouble: .Busy }
+}
+
+test "a disk that cannot be written stops the download" {
+    let haul = Haul.new(100, 0)
+    assert haul.ended(.Full) == .Full
+    assert haul.ended(.Unwritable) == .Stop { trouble: .NotSaved }
+}
