@@ -1,0 +1,38 @@
+Package {
+    name: "rakta.phone"
+    version: "0.0.0"
+    caps: [.Fs]
+    ffi: Ffi {
+        symbols: [
+            "JNI_OnLoad",
+            "blood_android_open",
+            "blood_android_close",
+            "blood_android_event",
+            "blood_android_snapshot",
+            "blood_android_register_view",
+            "rk_phone_register",
+            "rk_phone_hear",
+        ]
+        common: Link {
+            c_sources: [
+                "build/host/android/host/native_activity.c",
+                "build/host/android/host/vulkan_android.c",
+                "build/host/android/host/vulkan_text_android.c",
+                "build/host/android/host/text_android.c",
+                "build/host/android/host/text_atlas_android.c",
+                "rk_phone.c",
+            ]
+            include_dirs: ["build/host", "build/host/android"]
+            c_flags: ["-std=c23", "-DBLOOD_ANDROID_VIEW"]
+            libs: ["tinyasr", "android", "log", "m", "dl"]
+            lib_dirs: ["build"]
+        }
+    }
+    deps: [
+        Dep { name: "rakta.asr", caps: [], allow_ffi: true },
+        Dep { name: "rakta.clip", caps: [.Fs], allow_ffi: true },
+        Dep { name: "rakta.kit", caps: [], allow_ffi: true },
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] },
+        Dep { name: "ui.android", source: .Blood, allow_ffi: true },
+    ]
+}
