@@ -1,6 +1,22 @@
 # Android
 
-A trial for issue #8: one bundled clip, transcribed on a physical phone and shown in a `BloodView`. It has not run on a phone yet.
+A trial for issue #8: one bundled clip, transcribed on a physical phone and shown in a `BloodView`. It works on the one phone tried so far.
+
+## Results
+
+Galaxy S24 (SM-S921E), Android 17, English pack, 11 second clip, 1 January 2027. Every word was right in every completed run.
+
+| | Time |
+| --- | --- |
+| Loading the model | 183 to 358 ms |
+| Transcribing the whole clip, in the test program | 3.4 to 4.3 s |
+| Transcribing the whole clip, in the app | 3.1 s in the one run read |
+| Left to do after the last audio | 21 to 43 ms, across every choice of cores below |
+
+- The audio was pushed as fast as it was accepted, not at the speed of speech. While someone speaks, most of the work is done before they stop. Dictation at real speed has not been measured.
+- Using 1, 2, 3, 4 or 6 of the fast cores gave 2.9 to 4.7 s with no clear gain, so Rakta keeps to the fastest.
+- The app used about 125 MB of memory after transcribing. It reopened after the home screen and started again four times without a crash.
+- Not tried: rotation, TalkBack, a microphone, Hindi, `BloodView` inside a keyboard, and other phones.
 
 ## What you need
 
@@ -34,3 +50,7 @@ Kotlin unpacks the model and the clip into the app's private folder, because Tin
 - It reads only the `common` part of `ffi` in `package.blood`. `macos` and `linux` are ignored, so the Android packages name TinyASR themselves.
 - Native paths cannot leave a package. `scripts/build-android.sh` copies Blood's Android host and Java files from the commit in `package.lock` into `build/` folders, which git ignores.
 - `native/asr/rk_cores.c` counts the fast cores. On Android it also keeps the calling thread on them, as TinyASR's header advises.
+
+## If Gradle cannot be downloaded
+
+The Gradle wrapper tries only the first address of a server. If it times out, download the file named in `android/gradle/wrapper/gradle-wrapper.properties` with `curl` into the folder the wrapper made under `~/.gradle/wrapper/dists/`, then run the script again. The wrapper checks its SHA-256.

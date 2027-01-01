@@ -39,7 +39,7 @@ pub fn hear(folder: [u8], mut out: [u8]) -> u64 {
 @derive(Copy, Eq)
 pub enum Msg { Nothing }
 
-pub struct Page { pub status: str = "Listening to the clip", pub words: str = "", pub times: str = "", pub top: f32 = 0.0, pub bottom: f32 = 0.0 }
+pub struct Page { pub status: str = "Listening to the clip", pub words: str = "", pub times: Vec<str> = [], pub top: f32 = 0.0, pub bottom: f32 = 0.0 }
 
 pub fn Page.take(mut page: Page, data: [u8]) {
     if data.len() < TIMES { return }
@@ -48,7 +48,7 @@ pub fn Page.take(mut page: Page, data: [u8]) {
     let work = std.bytes.load_u32_le(data, 8)
     page.words = std.text.from_utf8_slice(data[TIMES..data.len()]) ?? ""
     page.status = if clip == 0 { "Problem" } else { "Heard" }
-    page.times = if clip == 0 { "" } else { "Clip $clip ms. Model loaded in $loading ms. Transcribed in $work ms." }
+    page.times = if clip == 0 { [] } else { ["Clip: $clip ms", "Loading the model: $loading ms", "Transcribing: $work ms"] }
 }
 
 impl ui.App<Msg> for Page {
@@ -59,7 +59,9 @@ impl ui.App<Msg> for Page {
             rakta.kit.write(mut v, "name", "Rakta", rakta.kit.TITLE_PT, .Semibold, rakta.kit.TEXT, 40.0)
             rakta.kit.write(mut v, "status", s.status, rakta.kit.LABEL_PT, .Medium, rakta.kit.RED_SOFT_TEXT, 22.0)
             paragraph(mut v, "words", s.words, rakta.kit.READING_PT, rakta.kit.TEXT)
-            paragraph(mut v, "times", s.times, rakta.kit.SMALL_PT, rakta.kit.MUTED)
+            for i in 0..s.times.len() {
+                rakta.kit.write(mut v, "time$i", s.times[i], rakta.kit.SMALL_PT, .Regular, rakta.kit.MUTED, 18.0)
+            }
         }
     }
 
