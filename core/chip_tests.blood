@@ -2,9 +2,9 @@ namespace rakta.core
 
 priv const SCREEN: Place = Place { x: 1440.0, y: 860.0 }
 
-priv fn chip_at(caret: Option<Place>) -> Area {
+priv fn chip_at(caret: Option<Place>, home: Option<Home> = .None) -> Area {
     let chip = Chip.new()
-    chip.show(3, 200.0, caret, SCREEN)
+    chip.show(3, 200.0, caret, home, SCREEN)
     chip.area
 }
 
@@ -21,7 +21,7 @@ test "the chip never covers the text being written" {
 test "the chip fades in and out, and Reduce Motion does it at once" {
     let chip = Chip.new()
     assert !chip.visible() && chip.area.w > 0.0 && chip.area.h > 0.0
-    chip.show(3, 200.0, .None, SCREEN)
+    chip.show(3, 200.0, .None, .None, SCREEN)
     assert chip.visible() && chip.moving()
     chip.step(0.08, false)
     assert chip.alpha > 0.4 && chip.alpha < 0.6
@@ -44,11 +44,58 @@ test "the line does not come back once Undo has gone" {
     let chip = Chip.new()
     motion.press(false)
     motion.release()
-    chip.show(3, 200.0, .None, room)
+    chip.show(3, 200.0, .None, .None, room)
     for i in 0..480 {
         if i == 240 { chip.hide() }
         if overlay_busy(motion, chip) { step_overlay(mut motion, mut chip, 1.0 / 60.0, 0.0, room) }
         if i > 30 { assert motion.alpha == 0.0 }
     }
     assert !overlay_busy(motion, chip)
+}
+
+test "the chip takes the place of a moved line and stays on the screen" {
+    assert chip_at(.None, .Some(Home { x: 0.25, y: 0.5 })) == Area { x: 260.0, y: 404.0, w: 200.0, h: 52.0 }
+    for x in [0.0f32, 0.4, 1.0] {
+        for y in [0.0f32, 0.1, 0.5, 1.0] {
+            let home = Home { x, y }
+            let at = rest_place(.Some(home), SCREEN)
+            for text in [at.y - 30.0, at.y, at.y + 30.0] {
+                let area = chip_at(.Some(Place { x: at.x, y: text }), .Some(home))
+                assert area.x >= 0.0 && area.y >= 0.0 && area.x + area.w <= SCREEN.x && area.y + area.h <= SCREEN.y
+                assert text < area.y - 40.0 || text > area.y + area.h + 40.0
+            }
+        }
+    }
+}
+
+test "only the resting line can be taken hold of" {
+    let motion = Motion.new(3)
+    let chip = Chip.new()
+    step_overlay(mut motion, mut chip, 1.0 / 60.0, 0.0, SCREEN)
+    let area = grip_area(motion, chip, SCREEN) ?? HIDDEN
+    assert area.x <= 700.0 && area.x + area.w >= 740.0 && area.w <= 56.0
+    assert area.y <= 828.0 && area.y + area.h >= 836.0 && area.h <= 16.0
+    chip.show(3, 200.0, .None, .None, SCREEN)
+    assert grip_area(motion, chip, SCREEN) is .None
+    chip.hide()
+    motion.press(false)
+    assert grip_area(motion, chip, SCREEN) is .None
+    motion.release()
+    for _i in 0..400 { step_overlay(mut motion, mut chip, 1.0 / 60.0, 0.0, SCREEN) }
+    assert motion.alpha == 0.0 && grip_area(motion, chip, SCREEN) is .None
+}
+
+test "the grip stays put during a drag and joins the line after it" {
+    let motion = Motion.new(3)
+    let chip = Chip.new()
+    step_overlay(mut motion, mut chip, 1.0 / 60.0, 0.0, SCREEN)
+    let before = grip_area(motion, chip, SCREEN)
+    motion.grab(SCREEN)
+    motion.drag(-200.0, -300.0, SCREEN)
+    step_overlay(mut motion, mut chip, 1.0 / 60.0, 0.0, SCREEN)
+    assert grip_area(motion, chip, SCREEN) == before
+    motion.drop()
+    let after = grip_area(motion, chip, SCREEN) ?? HIDDEN
+    let first = before ?? HIDDEN
+    assert std.f32.abs(after.x - first.x + 200.0) < 0.1 && std.f32.abs(after.y - first.y + 300.0) < 0.1
 }

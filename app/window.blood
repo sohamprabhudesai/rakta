@@ -144,6 +144,7 @@ priv fn look_at_clock(mut s: State) -> bool needs { std.sys.Clock } {
 priv fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
     match move msg {
         .Undo => s.undo = true
+        .Hold { hold } => s.motion.follow(hold, room_of(screen_of(s)))
         .Desk { act } => {
             let was_shown = s.desk.shown
             s.desk.on(move act, mut cmds, { move msg => Msg.Desk { act: move msg } })
