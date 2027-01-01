@@ -1,0 +1,6 @@
+namespace rakta.kit
+
+pub fn Desk.suit(mut desk: Desk, settings: rakta.core.Settings) {
+    desk.prefs.settings = settings
+    desk.journal.nothing_said = settings.nothing_said()
+}

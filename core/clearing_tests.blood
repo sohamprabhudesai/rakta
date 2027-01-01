@@ -1,0 +1,36 @@
+namespace rakta.core
+
+priv fn kept_entry(id: u64, fate: Fate) -> Entry { Entry { id, at_ms: id, text: "Words $id", app: App { id: "a", name: "A" }, fate } }
+
+test "only words still waiting to be inserted are on their way, and not for long" {
+    assert kept_entry(10000, .Waiting).on_its_way(11000)
+    assert !kept_entry(10000, .Waiting).on_its_way(16000)
+    for fate in [Fate.Inserted, .Unconfirmed, .NotInserted] { assert !kept_entry(10000, fate).on_its_way(10000) }
+}
+
+test "clearing takes out what was deleted and leaves what came after" {
+    let diary = Diary.new()
+    let _ = diary.look(0, 20000)
+    diary.fill([DiaryLine.new(kept_entry(id, .NotInserted), When { day: 0, minute: 0 }) for id in [1u64, 2, 3]])
+    diary.only_unsent(true)
+    diary.clear([1, 2])
+    assert diary.count() == 1 && diary.alone()
+    diary.clear([3])
+    assert diary.count() == 0 && !diary.alone()
+}
+
+test "what was deleted before the history was read does not come back with it" {
+    let diary = Diary.new()
+    diary.clear([1])
+    diary.fill([DiaryLine.new(kept_entry(id, .Inserted), When { day: 0, minute: 0 }) for id in [1u64, 2]])
+    assert diary.count() == 1
+    assert diary.text_of(1) is .None
+}
+
+test "the question says what will go and that it stays gone" {
+    assert clear_question(214, 2) == "Delete all 214 dictations kept on this Mac, including 2 that were not inserted? They cannot be brought back. Your corrected words stay."
+    assert clear_question(1, 0).starts_with("Delete the 1 dictation kept on this Mac?")
+    assert kept_line(0, 0) == "Nothing is kept on this Mac"
+    assert kept_line(1, 0) == "1 dictation on this Mac"
+    assert kept_line(3, 2) == "3 dictations on this Mac, and 2 that could not be read"
+}

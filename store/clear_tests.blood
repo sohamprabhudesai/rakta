@@ -1,0 +1,37 @@
+namespace rakta.store
+
+test "clearing removes every entry but nothing else" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("rakta-store")?
+        defer tmp.close() ?? ()
+        let store = Store.open(tmp.path())?
+        let _ = store.save("one", notes(), 1)?
+        put(saved_path(store, 2), "damaged")?
+        put(saved_path(store, 3), "{\"version\":9}")?
+        put(unfinished_path(store, 4), "half")?
+        put("${store.dir}/notes.txt", "not ours")?
+        let cleared = store.clear(100000)?
+        assert cleared.gone.len() == 4 && cleared.left == 0
+        assert file_count(store)? == 1
+        assert std.sys.Fs.exists("${store.dir}/notes.txt")?
+    }
+}
+
+test "clearing leaves words that are still on their way to an app" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("rakta-store")?
+        defer tmp.close() ?? ()
+        let store = Store.open(tmp.path())?
+        let stuck = store.save("never arrived", notes(), 1000)?
+        let settled = store.save("arrived just now", notes(), 99000)?
+        store.settle(mut settled, .Inserted { by: .Paste, confirmed: true, clipboard_kept: true }, true)?
+        let coming = store.save("on its way", notes(), 99500)?
+        put(unfinished_path(store, 99900), "being saved")?
+        let cleared = store.clear(100000)?
+        cleared.gone.sort()
+        assert cleared.gone == [stuck.id, settled.id]
+        assert std.sys.Fs.exists(unfinished_path(store, 99900))?
+        let found = store.load()?
+        assert found.entries.len() == 1 && found.entries[0].id == coming.id
+    }
+}

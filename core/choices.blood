@@ -1,0 +1,51 @@
+namespace rakta.core
+
+@derive(Copy, Eq, Show)
+pub enum Trigger { Fn, RightOption }
+
+@derive(Copy, Eq, Show)
+pub enum Choice {
+    Speech { pack: Pack }
+    Letters { script: Script }
+    Key { trigger: Trigger }
+    LiveWords { on: bool }
+    Sound { on: bool }
+    History { on: bool }
+}
+
+pub fn triggers() -> Vec<Trigger> { [Trigger.Fn, Trigger.RightOption] }
+
+pub fn Trigger.name(trigger: Trigger) -> str { match trigger { .Fn => "Fn", .RightOption => "Right Option" } }
+
+pub fn Trigger.stop_hint(trigger: Trigger) -> str { "Tap ${trigger.name()} to stop" }
+
+pub fn Script.letters(script: Script) -> str { match script { .Latin => "English letters", .Devanagari => "Devanagari" } }
+
+pub fn Settings.with(settings: Settings, choices: [Choice]) -> Settings {
+    let chosen = settings
+    for choice in choices {
+        match choice {
+            .Speech { pack } => chosen.pack = pack
+            .Letters { script } => chosen.script = script
+            .Key { trigger } => chosen.trigger = trigger
+            .LiveWords { on } => chosen.live_words = on
+            .Sound { on } => chosen.sound = on
+            .History { on } => chosen.history = on
+        }
+    }
+    chosen
+}
+
+pub fn Settings.ready_line(settings: Settings) -> str { "Ready for ${settings.pack.name()}. Hold ${settings.trigger.name()} and speak" }
+
+pub fn Settings.nothing_said(settings: Settings) -> str {
+    let how = "Hold ${settings.trigger.name()} in any app and speak."
+    if settings.history { "$how What you say is kept here." } else { "$how History is off, so what you say is not kept." }
+}
+
+priv fn trigger_id(trigger: Trigger) -> str { match trigger { .Fn => "fn", .RightOption => "right_option" } }
+
+priv fn trigger_of(id: str) -> Option<Trigger> {
+    for trigger in triggers() { if trigger_id(trigger) == id { return .Some(trigger) } }
+    .None
+}

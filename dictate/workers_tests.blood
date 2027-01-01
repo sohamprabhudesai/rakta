@@ -70,7 +70,7 @@ priv fn dictate(seen: Seen, settings: rakta.core.Settings, samples: [f32], root:
     let _ = jobs.send(.Insert { id: 2 })
     let _ = jobs.send(.Finish { id: 3, released: std.perf.now_ns() })
     jobs.close()
-    provide { Fake(seen) } { write_down(root, ["models"], settings, jobs, events, news) }
+    provide { Fake(seen) } { write_down(root, ["models"], settings, jobs, events, news, std.sync.Atomic.new(settings.history)) }
     let order = ""
     let live = ["", "", "", ""]
     let guesses: u64 = 0
@@ -115,6 +115,18 @@ test "speech reaches the app in front once, and a discarded one never does" {
         assert seen.right.load(.SeqCst)
         assert seen.loans.load(.SeqCst) == 0
         assert fates(tmp.path()) == "$SPOKEN unconfirmed "
+    }
+}
+
+test "with history off a dictation is inserted and then deleted" {
+    provide { std.sys.Host, rakta.asr.TinyAsr } {
+        let tmp = std.r#test.TempDir.with_prefix("rakta-workers")?
+        defer tmp.close() ?? ()
+        let _ = rakta.store.Store.open(tmp.path())?.save("from before", rakta.core.App { id: "a", name: "A" }, 1)?
+        let seen = fresh_seen(SPOKEN)
+        let _ = dictate(seen, rakta.core.Settings { history: false }, clip()?, tmp.path())
+        assert seen.pastes.load(.SeqCst) == 1 && seen.right.load(.SeqCst)
+        assert fates(tmp.path()) == "from before waiting "
     }
 }
 
@@ -225,7 +237,7 @@ test "a dictation uses the corrections on disk" {
         let _ = jobs.send(.Finish { id: 1, released: std.perf.now_ns() })
         let _ = jobs.send(.Save { id: 1 })
         jobs.close()
-        provide { Fake(fresh_seen("")) } { write_down(tmp.path(), ["models"], rakta.core.Settings {}, jobs, events, news) }
+        provide { Fake(fresh_seen("")) } { write_down(tmp.path(), ["models"], rakta.core.Settings {}, jobs, events, news, std.sync.Atomic.new(true)) }
         let live = ""
         while news.try_recv() is .Ok(item) {
             if item is .Words { fresh, changing, .. } { live.push("${rakta.asr.text_of(fresh)} ${rakta.asr.text_of(changing)} ") }

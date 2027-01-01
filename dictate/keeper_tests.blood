@@ -113,7 +113,9 @@ priv fn undo(mut keeper: Keeper, pasted: Pasted, root: str) -> bool needs { std.
 
 priv struct Kept { answers: str, diary: str, before_discard: str, after_discard: str, pastes: i64, saved_first: bool }
 
-priv fn keep(place: Place) -> Kept needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { std.sys.IoError } {
+priv fn keep(place: Place) -> Kept needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { std.sys.IoError } { keep_with(place, true)? }
+
+priv fn keep_with(place: Place, history: bool) -> Kept needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { std.sys.IoError } {
     let tmp = std.r#test.TempDir.with_prefix("rakta-keeper")?
     defer tmp.close() ?? ()
     let root = tmp.join("Rakta")?
@@ -121,6 +123,7 @@ priv fn keep(place: Place) -> Kept needs { std.sys.Fs, std.sys.Env, std.sys.Cloc
     let news: std.sync.Channel<News> = std.sync.Channel.unbounded()
     let pasted = Pasted.new()
     let keeper = Keeper.new(root)
+    keeper.keep_history(history)
     keeper.hear(1, "hello there", 0, 0)
     save(mut keeper, pasted, place, root, events, news)
     insert(mut keeper, pasted, place, root, events, news)
@@ -151,6 +154,24 @@ test "clearing a problem keeps the words that never arrived" {
         assert kept.before_discard == "hello there not inserted "
         assert kept.diary == "hello there Fate.Waiting hello there Fate.NotInserted "
         assert kept.after_discard == kept.before_discard
+    }
+}
+
+priv fn without_history(place: Place) -> Kept needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { std.sys.IoError } { keep_with(place, false)? }
+
+test "with history off words are still on disk before they are inserted, and deleted after" {
+    provide { std.sys.Host } {
+        let kept = without_history(.Editor)?
+        assert kept.saved_first
+        assert kept.pastes == 1
+        assert kept.before_discard == ""
+    }
+}
+
+test "with history off words that never arrived are kept" {
+    provide { std.sys.Host } {
+        let kept = without_history(.Nowhere)?
+        assert kept.after_discard == "hello there not inserted "
     }
 }
 

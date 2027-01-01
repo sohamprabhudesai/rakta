@@ -1,0 +1,25 @@
+namespace rakta.kit
+
+priv const REACH: f32 = 220.0
+
+pub struct Reach { priv last: ui.Id = ui.Id.none() }
+
+pub fn Reach.follow<Msg>(mut reach: Reach, w: ui.Scene<Msg>) -> Option<ui.Input> {
+    let now = w.focused()
+    if now == reach.last { return .None }
+    reach.last = now
+    if now.is_none() || !w.focus_visible() { return .None }
+    let scroll = ui.key("all").child("window").child("page")
+    let page = w.rect_of(scroll)?
+    let at = w.rect_of(now)?
+    let dy = to_reach(at, page, w.scroll_of(scroll))
+    if dy == 0.0 { .None } else { .Some(.Wheel { x: page.x + page.w / 2.0, y: page.y + page.h / 2.0, dy, precise: true }) }
+}
+
+priv fn to_reach(at: ui.Rect, page: ui.Rect, scrolled: f32) -> f32 {
+    if at.y + at.h <= page.y { return 0.0 - scrolled }
+    let room = std.num.min(REACH, std.num.max(0.0, (page.h - at.h) / 2.0))
+    let below = at.y + at.h + room - page.y - page.h
+    let above = at.y - room - page.y
+    if below > 0.0 { below } else if above < 0.0 { std.num.max(above, 0.0 - scrolled) } else { 0.0 }
+}

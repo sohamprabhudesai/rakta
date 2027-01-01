@@ -3,10 +3,10 @@ namespace rakta.kit
 priv const COPIED_MS: i64 = 1500
 priv const UNDO_MS: i64 = 6000
 
-pub enum DeskMsg { Go { page: Page }, Home { act: HomeAct }, Lex { act: LexAct }, Uncopy { id: u64 }, Erase { id: u64, turn: u64 }, Opened, Closed }
+pub enum DeskMsg { Go { page: Page }, Home { act: HomeAct }, Lex { act: LexAct }, Pref { act: PrefAct }, Uncopy { id: u64 }, Erase { id: u64, turn: u64 }, Opened, Closed }
 
 @derive(Eq, Show)
-pub enum Change { Erase { id: u64 }, Fix { id: u64, heard: str, written: str }, Words, Respell { old: Vec<str>, heard: Vec<str>, written: str } }
+pub enum Change { Erase { id: u64 }, Fix { id: u64, heard: str, written: str }, Clear, Words, Respell { old: Vec<str>, heard: Vec<str>, written: str } }
 
 @derive(Copy)
 priv struct Binned { id: u64, turn: u64 }
@@ -17,6 +17,8 @@ pub struct Desk {
     pub opening: rakta.core.Opening
     pub journal: Journal
     pub lexicon: Lexicon
+    pub prefs: Prefs
+    pub reach: Reach
     priv diary: rakta.core.Diary
     priv copy: Option<str>
     priv changes: Vec<Change>
@@ -26,7 +28,7 @@ pub struct Desk {
 }
 
 pub fn Desk.new() -> Desk {
-    Desk { shown: false, page: .Home, opening: rakta.core.Opening.new(), journal: Journal {}, lexicon: Lexicon {}, diary: rakta.core.Diary.new(), copy: .None, changes: [], bin: [], turns: 0, saving: false }
+    Desk { shown: false, page: .Home, opening: rakta.core.Opening.new(), journal: Journal {}, lexicon: Lexicon {}, prefs: Prefs {}, reach: Reach {}, diary: rakta.core.Diary.new(), copy: .None, changes: [], bin: [], turns: 0, saving: false }
 }
 
 pub fn Desk.open(mut desk: Desk, calm: bool) {
@@ -62,6 +64,15 @@ pub fn Desk.put(mut desk: Desk, move line: rakta.core.DiaryLine) {
 
 pub fn Desk.drop(mut desk: Desk, id: u64) {
     desk.diary.drop(id)
+    desk.refresh()
+}
+
+pub fn Desk.cleared(mut desk: Desk, gone: [u64], left: u64) {
+    desk.diary.clear(gone)
+    desk.bin.retain { old => !gone.any(|id| id == old.id) }
+    desk.stop_mending()
+    desk.journal.trouble = ""
+    desk.prefs.cleared(left)
     desk.refresh()
 }
 
@@ -101,12 +112,19 @@ pub fn Desk.on<Msg>(mut desk: Desk, move msg: DeskMsg, mut cmds: ui.Cmds<Msg>, w
         .Go { page } => {
             desk.page = page
             desk.lexicon.removed = .None
+            desk.prefs.leave()
             if page == .Words { desk.changes.push(.Words) }
         }
         .Lex { act } => {
             let field: Option<str> = match act { .Add => .Some("written"), .Change { .. } => .Some("heard"), _ => .None }
             if desk.lexicon.act(move act) is .Some(change) { desk.changes.push(change.clone()) }
             if field is .Some(name) { cmds.focus(on_page("lexicon").child("form").child("fields").child(name).child("field")) }
+        }
+        .Pref { act } => {
+            if act is .Clear { desk.changes.push(.Clear) }
+            if act is .Quit { cmds.quit() }
+            let field = desk.prefs.act(move act)
+            if field is .Some(key) { cmds.focus(on_page("prefs").child("history").child(key)) }
         }
         .Opened => cmds.focus(ui.key("all").child(OPENING_KEYS))
         .Closed => desk.close()
@@ -173,6 +191,7 @@ pub fn Desk.draw<Msg: std.Storable>(desk: Desk, mut v: ui.View<Msg>, lead: f32, 
             match desk.page {
                 .Home => draw_home(mut v, desk.journal, { move act => wrap(.Home { act: move act }) })
                 .Words => draw_lexicon(mut v, desk.lexicon, { move act => wrap(.Lex { act: move act }) })
+                .Settings => draw_prefs(mut v, desk.prefs, { move act => wrap(.Pref { act: move act }) })
                 page => other(mut v, page)
             }
         }
@@ -197,6 +216,9 @@ priv fn Desk.stop_mending(mut desk: Desk) {
 
 priv fn Desk.refresh(mut desk: Desk) {
     desk.journal.unsent = desk.diary.unsent()
+    desk.prefs.kept = desk.diary.count()
+    desk.prefs.unsent = desk.journal.unsent
+    desk.prefs.read = desk.diary.ready
     desk.journal.alone = desk.diary.alone()
     desk.journal.undo = if desk.bin.is_empty() { .None } else { .Some(desk.bin[desk.bin.len() - 1].id) }
     desk.journal.search = desk.diary.search.clone()

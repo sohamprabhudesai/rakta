@@ -1,0 +1,131 @@
+namespace rakta.keys
+
+priv const LEFT_CLICK: u32 = 1
+priv const RIGHT_CLICK: u32 = 3
+
+priv const LEFT_OPTION: i64 = 58
+priv const RIGHT_OPTION: i64 = 61
+
+priv const OPTION_FLAG: u64 = 0x80000
+priv const LEFT_SIDE: u64 = 0x20
+priv const RIGHT_DOWN: u64 = 0x80040
+
+priv fn opened_for_option() -> KeysHandle needs { KeysLib } fails { std.NotFound } {
+    let keys = opened()?
+    KeysLib.watch_right_option(keys, true)
+    keys
+}
+
+test "holding and releasing Right Option reports down and up" {
+    provide { KeysLib } {
+        let keys = opened_for_option()?
+        KeysLib.feed(keys, FLAGS_CHANGED, RIGHT_OPTION, RIGHT_DOWN, 100)
+        KeysLib.feed(keys, FLAGS_CHANGED, RIGHT_OPTION, 0, 900)
+        assert drained(keys) == "down@100 up@900"
+    }
+}
+
+test "a special character or a shortcut with Right Option is another key" {
+    provide { KeysLib } {
+        let keys = opened_for_option()?
+        KeysLib.feed(keys, FLAGS_CHANGED, RIGHT_OPTION, RIGHT_DOWN, 1)
+        KeysLib.feed(keys, KEY_DOWN, LETTER, RIGHT_DOWN, 2)
+        KeysLib.feed(keys, KEY_DOWN, LEFT_ARROW, RIGHT_DOWN | FN_FLAG, 3)
+        KeysLib.feed(keys, FLAGS_CHANGED, RIGHT_OPTION, 0, 4)
+        assert drained(keys) == "down@1 other@2 up@4"
+    }
+}
+
+test "a click with Right Option is another key, and with Fn it is not" {
+    provide { KeysLib } {
+        for click in [LEFT_CLICK, RIGHT_CLICK] {
+            let option = opened_for_option()?
+            KeysLib.feed(option, FLAGS_CHANGED, RIGHT_OPTION, RIGHT_DOWN, 1)
+            KeysLib.feed(option, click, 0, RIGHT_DOWN, 2)
+            assert drained(option) == "down@1 other@2"
+            let fn_key = opened()?
+            KeysLib.feed(fn_key, FLAGS_CHANGED, FN, FN_FLAG, 1)
+            KeysLib.feed(fn_key, click, 0, FN_FLAG, 2)
+            assert drained(fn_key) == "down@1"
+        }
+        let idle = opened_for_option()?
+        KeysLib.feed(idle, LEFT_CLICK, 0, 0, 1)
+        assert drained(idle) == ""
+    }
+}
+
+test "Left Option and Fn do not start dictation when Right Option is chosen" {
+    provide { KeysLib } {
+        let keys = opened_for_option()?
+        KeysLib.feed(keys, FLAGS_CHANGED, LEFT_OPTION, OPTION_FLAG | LEFT_SIDE, 1)
+        KeysLib.feed(keys, FLAGS_CHANGED, LEFT_OPTION, 0, 2)
+        KeysLib.feed(keys, FLAGS_CHANGED, FN, FN_FLAG, 3)
+        KeysLib.feed(keys, FLAGS_CHANGED, FN, 0, 4)
+        assert drained(keys) == ""
+    }
+}
+
+test "another modifier pressed with Right Option is another key, the other Option and Fn included" {
+    provide { KeysLib } {
+        for (code, flag) in [(SHIFT, SHIFT_FLAG), (LEFT_OPTION, LEFT_SIDE), (FN, FN_FLAG)] {
+            let keys = opened_for_option()?
+            KeysLib.feed(keys, FLAGS_CHANGED, RIGHT_OPTION, RIGHT_DOWN, 1)
+            KeysLib.feed(keys, FLAGS_CHANGED, code, RIGHT_DOWN | flag, 2)
+            assert drained(keys) == "down@1 other@2"
+        }
+    }
+}
+
+test "Right Option is still let go while Left Option is down" {
+    provide { KeysLib } {
+        let keys = opened_for_option()?
+        KeysLib.feed(keys, FLAGS_CHANGED, LEFT_OPTION, OPTION_FLAG | LEFT_SIDE, 1)
+        KeysLib.feed(keys, FLAGS_CHANGED, RIGHT_OPTION, RIGHT_DOWN | LEFT_SIDE, 2)
+        KeysLib.feed(keys, FLAGS_CHANGED, RIGHT_OPTION, OPTION_FLAG | LEFT_SIDE, 3)
+        assert drained(keys) == "down@2 up@3"
+    }
+}
+
+test "a keyboard that does not say which Option is down still works" {
+    provide { KeysLib } {
+        let keys = opened_for_option()?
+        KeysLib.feed(keys, FLAGS_CHANGED, RIGHT_OPTION, OPTION_FLAG, 1)
+        KeysLib.feed(keys, FLAGS_CHANGED, RIGHT_OPTION, 0, 2)
+        assert drained(keys) == "down@1 up@2"
+    }
+}
+
+test "Right Option does nothing while Fn is the key" {
+    provide { KeysLib } {
+        let keys = opened()?
+        KeysLib.feed(keys, FLAGS_CHANGED, RIGHT_OPTION, RIGHT_DOWN, 1)
+        KeysLib.feed(keys, KEY_DOWN, LETTER, RIGHT_DOWN, 2)
+        KeysLib.feed(keys, FLAGS_CHANGED, RIGHT_OPTION, 0, 3)
+        assert drained(keys) == ""
+    }
+}
+
+test "changing the key takes effect at once and never leaves the old one held" {
+    provide { KeysLib } {
+        let keys = opened()?
+        KeysLib.feed(keys, FLAGS_CHANGED, FN, FN_FLAG, 1)
+        KeysLib.watch_right_option(keys, true)
+        KeysLib.feed(keys, FLAGS_CHANGED, FN, 0, 900)
+        KeysLib.feed(keys, FLAGS_CHANGED, RIGHT_OPTION, RIGHT_DOWN, 1000)
+        KeysLib.feed(keys, FLAGS_CHANGED, RIGHT_OPTION, 0, 2000)
+        KeysLib.watch_right_option(keys, false)
+        KeysLib.feed(keys, FLAGS_CHANGED, RIGHT_OPTION, RIGHT_DOWN, 3000)
+        KeysLib.feed(keys, FLAGS_CHANGED, RIGHT_OPTION, 0, 3100)
+        KeysLib.feed(keys, FLAGS_CHANGED, FN, FN_FLAG, 4000)
+        assert drained(keys) == "down@1 up@900 down@1000 up@2000 down@4000"
+    }
+}
+
+test "Right Option let go during a gap is reported when events resume" {
+    provide { KeysLib } {
+        let keys = opened_for_option()?
+        KeysLib.feed(keys, FLAGS_CHANGED, RIGHT_OPTION, RIGHT_DOWN, 1)
+        KeysLib.resume(keys, false, 7)
+        assert drained(keys) == "down@1 up@7"
+    }
+}

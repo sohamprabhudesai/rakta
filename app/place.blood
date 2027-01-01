@@ -9,16 +9,14 @@ priv fn offer_places() needs { rakta.menu.MenuLib } {
     for act in PLACE_ACTS { rakta.menu.action(match act { .Move => "Move the line", .PutBack => "Put the line back" }) }
 }
 
-priv fn place_line(mut r: ui.app.Runner<Win, Msg>, mut s: State, root: str) needs { rakta.menu.MenuLib, std.sys.Fs, ui.WindowHost } {
-    if s.motion.stage == .Rest && rakta.menu.acted() is .Some(i) {
+priv fn place_line(mut r: ui.app.Runner<Win, Msg>, mut s: State) needs { ui.WindowHost } {
+    if s.motion.stage == .Rest && s.place_act is .Some(act) {
+        s.place_act = .None
         find_screen(mut r, mut s)
-        match PLACE_ACTS[i] {
+        match act {
             .Move => s.motion.ask_to_place()
             .PutBack => s.motion.put_back()
         }
     }
-    if !s.motion.take_placed() { return }
-    s.settings.home = s.motion.home()
-    let saved: Option<()> = try rakta.store.save_settings(root, s.settings)
-    if saved is .None { rakta.menu.alert("The line's place could not be saved", "Rakta uses it until it closes, then goes back to the one before.") }
+    if s.motion.take_placed() { s.settings.home = s.motion.home() }
 }

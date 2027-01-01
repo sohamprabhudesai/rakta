@@ -5,6 +5,7 @@
 
 static const CGFloat ICON_PT = 18;
 static bool open_asked;
+static bool login_offered;
 static int32_t picked[RK_MENU_GROUPS] = {-1, -1};
 static int32_t acted = -1;
 
@@ -49,6 +50,48 @@ static void alert(NSString *title, NSString *text) {
     [window makeKeyAndOrderFront:nil];
 }
 
+int32_t rk_menu_login(void) {
+    @autoreleasepool {
+        if (!login_offered) return RK_MENU_LOGIN_NONE;
+        switch (SMAppService.mainAppService.status) {
+            case SMAppServiceStatusEnabled:
+                return RK_MENU_LOGIN_ON;
+            case SMAppServiceStatusRequiresApproval:
+                return RK_MENU_LOGIN_BLOCKED;
+            default:
+                return RK_MENU_LOGIN_OFF;
+        }
+    }
+}
+
+void rk_menu_set_login(bool on) {
+    @autoreleasepool {
+        if (!login_offered) return;
+        SMAppService *service = SMAppService.mainAppService;
+        if (service.status == SMAppServiceStatusRequiresApproval) {
+            [SMAppService openSystemSettingsLoginItems];
+            return;
+        }
+        if (on == (service.status == SMAppServiceStatusEnabled)) return;
+        NSError *error = nil;
+        bool done = on ? [service registerAndReturnError:&error] : [service unregisterAndReturnError:&error];
+        if (service.status == SMAppServiceStatusRequiresApproval) {
+            [SMAppService openSystemSettingsLoginItems];
+        } else if (!done) {
+            alert(@"Open at Login could not be changed", error.localizedDescription);
+        }
+    }
+}
+
+void rk_menu_open_settings(uint32_t pane) {
+    @autoreleasepool {
+        if (pane == RK_MENU_NO_PANE) return;
+        NSString *name = pane == RK_MENU_MICROPHONE ? @"Privacy_Microphone" : @"Privacy_Accessibility";
+        NSString *link = [@"x-apple.systempreferences:com.apple.preference.security?" stringByAppendingString:name];
+        [NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:link]];
+    }
+}
+
 @interface RkMenu : NSObject <NSMenuDelegate>
 @property(nonatomic) NSStatusItem *item;
 @property(nonatomic) NSMenuItem *status;
@@ -63,16 +106,10 @@ static void alert(NSString *title, NSString *text) {
 @implementation RkMenu
 - (void)menuNeedsUpdate:(NSMenu *)menu {
     (void)menu;
-    switch (SMAppService.mainAppService.status) {
-        case SMAppServiceStatusEnabled:
-            self.login.state = NSControlStateValueOn;
-            break;
-        case SMAppServiceStatusRequiresApproval:
-            self.login.state = NSControlStateValueMixed;
-            break;
-        default:
-            self.login.state = NSControlStateValueOff;
-    }
+    int32_t login = rk_menu_login();
+    self.login.state = login == RK_MENU_LOGIN_ON       ? NSControlStateValueOn
+                       : login == RK_MENU_LOGIN_BLOCKED ? NSControlStateValueMixed
+                                                        : NSControlStateValueOff;
 }
 
 - (void)openWindow:(id)sender {
@@ -88,9 +125,7 @@ static void alert(NSString *title, NSString *text) {
 
 - (void)openSettings:(id)sender {
     (void)sender;
-    NSString *name = self.pane == RK_MENU_MICROPHONE ? @"Privacy_Microphone" : @"Privacy_Accessibility";
-    NSString *link = [@"x-apple.systempreferences:com.apple.preference.security?" stringByAppendingString:name];
-    [NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:link]];
+    rk_menu_open_settings(self.pane);
 }
 
 - (void)pick:(NSMenuItem *)sender {
@@ -104,19 +139,7 @@ static void alert(NSString *title, NSString *text) {
 
 - (void)toggleLogin:(id)sender {
     (void)sender;
-    SMAppService *service = SMAppService.mainAppService;
-    if (service.status == SMAppServiceStatusRequiresApproval) {
-        [SMAppService openSystemSettingsLoginItems];
-        return;
-    }
-    NSError *error = nil;
-    bool on = service.status == SMAppServiceStatusEnabled;
-    bool done = on ? [service unregisterAndReturnError:&error] : [service registerAndReturnError:&error];
-    if (service.status == SMAppServiceStatusRequiresApproval) {
-        [SMAppService openSystemSettingsLoginItems];
-    } else if (!done) {
-        alert(@"Open at Login could not be changed", error.localizedDescription);
-    }
+    rk_menu_set_login(rk_menu_login() != RK_MENU_LOGIN_ON);
 }
 @end
 
@@ -125,6 +148,7 @@ static RkMenu *shown;
 bool rk_menu_open(const uint8_t *icon, size_t icon_len, bool can_open_at_login) {
     @autoreleasepool {
         if (shown) return true;
+        login_offered = can_open_at_login;
         RkMenu *owner = [[RkMenu alloc] init];
         owner.item = [NSStatusBar.systemStatusBar statusItemWithLength:NSVariableStatusItemLength];
         NSStatusBarButton *button = owner.item.button;

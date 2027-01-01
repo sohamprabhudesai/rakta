@@ -105,7 +105,7 @@ priv fn hear(mic: rakta.mic.MicHandle, mut meter: rakta.mic.Meter, jobs: std.syn
     }
 }
 
-pub fn write_down(root: str, folders: [str], settings: rakta.core.Settings, jobs: std.sync.Channel<Job>, events: std.sync.Channel<Heard>, news: std.sync.Channel<News>) needs { rakta.asr.TinyAsr, rakta.core.Desktop, std.sys.Fs, std.sys.Clock } {
+pub fn write_down(root: str, folders: [str], settings: rakta.core.Settings, jobs: std.sync.Channel<Job>, events: std.sync.Channel<Heard>, news: std.sync.Channel<News>, history: std.sync.Atomic<bool>) needs { rakta.asr.TinyAsr, rakta.core.Desktop, std.sys.Fs, std.sys.Clock } {
     let keeper = Keeper.new(root)
     keeper.open() catch { std.sys.IoError { .. } => { let _ = news.send(.Failed { reason: "The history folder could not be opened. Words are inserted only once they can be saved." }) } }
     let pack = settings.pack
@@ -129,6 +129,7 @@ pub fn write_down(root: str, folders: [str], settings: rakta.core.Settings, jobs
     let _ = news.send(.Ready)
     let recording = no_recording()
     while true {
+        keeper.keep_history(history.load(.Acquire))
         keeper.look(news)
         match jobs.recv_timeout(if keeper.busy() { PASTE_POLL_NS } else { IDLE_NS }) {
             .Err(.Timeout) => keeper.save_again(events, news)
@@ -176,6 +177,7 @@ pub fn write_down(root: str, folders: [str], settings: rakta.core.Settings, jobs
             }
         }
     }
+    keeper.keep_history(history.load(.Acquire))
     keeper.close(news)
     asr.unload()
 }

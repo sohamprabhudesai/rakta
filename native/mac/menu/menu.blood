@@ -13,18 +13,27 @@ pub extern service MenuLib {
     fn acted() -> i32 = "rk_menu_acted"
     fn alert(title: [u8], text: [u8], wait: bool) -> () = "rk_menu_alert"
     fn dismiss() -> () = "rk_menu_dismiss"
+    fn login() -> i32 = "rk_menu_login"
+    fn set_login(on: bool) -> () = "rk_menu_set_login"
+    fn open_settings(pane: u32) -> () = "rk_menu_open_settings"
     fn close() -> () = "rk_menu_close"
 }
 
 @derive(Copy, Eq)
 pub enum Pane { None, Microphone, Accessibility }
 
+@derive(Copy, Eq)
+pub enum Login { Unavailable, Off, On, Blocked }
+
 pub fn open(icon: str, can_open_at_login: bool) -> bool needs { MenuLib } { MenuLib.open(std.bytes.of_str(icon), can_open_at_login) }
 
 pub fn show(line: str, problem: bool, pane: Pane) needs { MenuLib } {
-    let number: u32 = match pane { .None => 0, .Microphone => 1, .Accessibility => 2 }
-    MenuLib.show(std.bytes.of_str(line), problem, number)
+    MenuLib.show(std.bytes.of_str(line), problem, pane.number())
 }
+
+priv fn Pane.number(pane: Pane) -> u32 { match pane { .None => 0, .Microphone => 1, .Accessibility => 2 } }
+
+pub fn open_settings(pane: Pane) needs { MenuLib } { MenuLib.open_settings(pane.number()) }
 
 pub fn alert(title: str, text: str) needs { MenuLib } { MenuLib.alert(std.bytes.of_str(title), std.bytes.of_str(text), false) }
 
@@ -36,6 +45,8 @@ pub fn offer(group: u32, title: str, names: [str]) needs { MenuLib } {
 }
 
 pub fn action(name: str) needs { MenuLib } { MenuLib.action(std.bytes.of_str(name)) }
+
+pub fn login() -> Login needs { MenuLib } { match MenuLib.login() { 1 => .Off, 2 => .On, 3 => .Blocked, _ => .Unavailable } }
 
 pub fn chosen(group: u32) -> Option<u64> needs { MenuLib } {
     let choice = MenuLib.chosen(group)

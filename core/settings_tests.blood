@@ -16,7 +16,7 @@ test "without a choice the English pack is used" {
 }
 
 test "the settings file names the pack's file" {
-    assert Settings { pack: .Hindi }.encode() == "{\"version\":1,\"pack\":\"hi-mr-ur\",\"script\":\"latin\"}"
+    assert Settings { pack: .Hindi }.encode() == "{\"version\":1,\"pack\":\"hi-mr-ur\",\"script\":\"latin\",\"trigger\":\"fn\",\"live_words\":true,\"sound\":false,\"history\":true}"
     assert Pack.Hindi.file() == "hi-mr-ur.tzf"
     assert Pack.English.file() == "en-ru-uk.tzf"
 }

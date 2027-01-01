@@ -199,22 +199,6 @@ test "removing one entry keeps the rest, and removing it twice is fine" {
     }
 }
 
-test "clearing removes every entry but nothing else" {
-    provide { std.sys.Host } {
-        let tmp = std.r#test.TempDir.with_prefix("rakta-store")?
-        defer tmp.close() ?? ()
-        let store = Store.open(tmp.path())?
-        let _ = store.save("one", notes(), 1)?
-        put(saved_path(store, 2), "damaged")?
-        put(saved_path(store, 3), "{\"version\":9}")?
-        put(unfinished_path(store, 4), "half")?
-        put("${store.dir}/notes.txt", "not ours")?
-        store.clear()?
-        assert file_count(store)? == 1
-        assert std.sys.Fs.exists("${store.dir}/notes.txt")?
-    }
-}
-
 test "the usual folder is in the user's Application Support" {
     assert usual_root("/Users/someone") == "/Users/someone/Library/Application Support/Rakta"
 }

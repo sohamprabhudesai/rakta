@@ -14,7 +14,9 @@ int32_t rk_keys_start(RkKeys *keys);
 
 int32_t rk_keys_next(RkKeys *keys, uint32_t timeout_ms, uint64_t *at_ns);
 
+void rk_keys_watch_right_option(RkKeys *keys, bool on);
+
 void rk_keys_close(RkKeys *keys);
 
 void rk_keys_feed(RkKeys *keys, uint32_t type, int64_t code, uint64_t flags, uint64_t at_ns);
-void rk_keys_resume(RkKeys *keys, bool fn_held, uint64_t at_ns);
+void rk_keys_resume(RkKeys *keys, bool held, uint64_t at_ns);

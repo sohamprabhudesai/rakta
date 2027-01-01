@@ -3,7 +3,6 @@ namespace rakta.kit
 pub const WORDS_PT: f32 = 16.0
 
 priv const WAITING: str = "Listening"
-pub const HINT: str = "Tap Fn to stop"
 pub const HINT_PT: f32 = 14.0
 priv const LOCK: f32 = 18.0
 priv const LOCK_GAP: f32 = 6.0
@@ -48,7 +47,8 @@ priv fn put_words<Msg>(mut v: ui.View<Msg>, motion: rakta.core.Motion, live: rak
 
 priv fn put_hint<Msg>(mut v: ui.View<Msg>, motion: rakta.core.Motion) {
     let font = ui.Font.sized(HINT_PT, ui.FACE_MEDIUM)
-    let width = hint_width(v.measure_text(HINT, font))
+    let hint = motion.trigger.stop_hint()
+    let width = hint_width(v.measure_text(hint, font))
     let x = motion.words_end - width
     let alpha = motion.within(x, motion.words.y, width) * motion.words_alpha / motion.panel_alpha
     if alpha <= 0.0 { return }
@@ -57,7 +57,7 @@ priv fn put_hint<Msg>(mut v: ui.View<Msg>, motion: rakta.core.Motion) {
         let ink = v.style(ui.Style { color: .Some(muted), font, opacity: alpha })
         v.row("lock", ui.Box { w: .Fixed(width), h: .Fixed(rakta.core.ROW_HEIGHT), align: .Center, gap: LOCK_GAP, style: ink }) { mut v =>
             v.system_symbol("icon", "lock", LOCK, HINT_PT, ui.FACE_MEDIUM, .Color { color: muted })
-            v.text("text", HINT, v.style(ui.Style { color: .Some(muted), font }))
+            v.text("text", hint, v.style(ui.Style { color: .Some(muted), font }))
         }
     }
 }
