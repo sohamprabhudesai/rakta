@@ -29,7 +29,7 @@ class TrialActivity : Activity() {
             setPadding(dp(22), dp(22), dp(22), dp(22))
         }
         page.addView(words("Bubble trial", 32f, R.color.text))
-        page.addView(words("Hold the bubble in any app, then let go. It adds the words “Rakta bubble test”. It measures how loud the sound is and keeps none of it.", 16f, R.color.muted))
+        page.addView(words("Hold the bubble in any app, then let go. Or tap it, speak, and tap again. It adds the words “Rakta bubble test”. It measures how loud the sound is and keeps none of it.", 16f, R.color.muted))
         hear = button("1. Allow microphone") { requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 1) }
         page.addView(hear)
         page.addView(words("Rakta uses Android’s Accessibility permission to see when you tap a text field and to put words at your cursor. It checks the few letters beside the cursor to see that they arrived. It cannot read the rest of your screen, and it stays out of password fields.", 16f, R.color.text))

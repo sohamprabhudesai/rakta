@@ -128,6 +128,7 @@ class BubbleService : AccessibilityService() {
         var fromY = 0
         var fromTime = 0L
         var moving = false
+        var ending = false
         bubble.setOnTouchListener { _, touch ->
             when (touch.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
@@ -135,11 +136,12 @@ class BubbleService : AccessibilityService() {
                     fromY = place.y
                     fromTime = touch.eventTime
                     moving = false
-                    start()
+                    ending = microphone != null
+                    if (!ending) start()
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val far = touch.rawY - startY
-                    if (!moving && abs(far) > dp(12) && touch.eventTime - fromTime < DRAG_MS) {
+                    if (!moving && !ending && abs(far) > dp(12) && touch.eventTime - fromTime < DRAG_MS) {
                         moving = true
                         stop(insert = false)
                     }
@@ -148,7 +150,10 @@ class BubbleService : AccessibilityService() {
                         windows.updateViewLayout(bubble, place)
                     }
                 }
-                MotionEvent.ACTION_UP -> if (!moving) stop(insert = true)
+                MotionEvent.ACTION_UP -> {
+                    val tapped = touch.eventTime - fromTime < TAP_MS
+                    if (!moving && (ending || !tapped)) stop(insert = true)
+                }
                 MotionEvent.ACTION_CANCEL -> stop(insert = false)
             }
             true
@@ -299,6 +304,7 @@ class BubbleService : AccessibilityService() {
         private const val CHANNEL = "listening"
         private const val NOTICE = 1
         private const val DRAG_MS = 300L
+        private const val TAP_MS = 350L
         private const val SETTLE_MS = 200L
         private const val UNDO_MS = 4000L
     }
