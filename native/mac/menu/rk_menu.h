@@ -21,6 +21,10 @@ void rk_menu_step_back(void);
 
 int32_t rk_menu_chosen(uint32_t group);
 
+void rk_menu_action(const uint8_t *name, size_t len);
+
+int32_t rk_menu_acted(void);
+
 void rk_menu_alert(const uint8_t *title, size_t title_len, const uint8_t *text, size_t text_len, bool wait);
 
 void rk_menu_dismiss(void);

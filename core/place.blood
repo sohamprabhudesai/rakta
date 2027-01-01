@@ -1,0 +1,33 @@
+namespace rakta.core
+
+priv const REST_FROM_BOTTOM: f32 = 28.0
+priv const OPEN_FROM_BOTTOM: f32 = 84.0
+priv const OPEN_FROM_TOP: f32 = 22.0
+priv const REST_REACH: Place = Place { x: 29.0, y: 8.0 }
+priv const CLEAR_OF_TEXT: f32 = 48.0
+
+@derive(Copy, Eq, Show, std.Json)
+pub struct Home { pub x: f32, pub y: f32 }
+
+pub fn rest_place(home: Option<Home>, room: Place) -> Place {
+    let .Some(at) = home else { return Place { x: room.x / 2.0, y: room.y - REST_FROM_BOTTOM } }
+    Place { x: held(at.x * room.x, REST_REACH.x, room.x - REST_REACH.x), y: held(at.y * room.y, REST_REACH.y, room.y - REST_REACH.y) }
+}
+
+pub fn home_at(at: Place, room: Place) -> Home { Home { x: at.x / room.x, y: at.y / room.y } }
+
+pub fn open_place(home: Option<Home>, room: Place) -> Place {
+    let rest = rest_place(home, room)
+    let half = std.num.min(LINE_ROOM, room.x) / 2.0
+    Place { x: held(rest.x, half, room.x - half), y: open_height(rest.y - OPEN_FROM_BOTTOM + REST_FROM_BOTTOM, room) }
+}
+
+priv fn open_height(y: f32, room: Place) -> f32 { held(y, OPEN_FROM_TOP, room.y - OPEN_FROM_BOTTOM) }
+
+priv fn clear_of(top: f32, height: f32, text: f32, highest: f32) -> f32 {
+    if text < top - CLEAR_OF_TEXT || text > top + height + CLEAR_OF_TEXT { return top }
+    let above = text - CLEAR_OF_TEXT - height
+    if above >= highest { above } else { text + CLEAR_OF_TEXT }
+}
+
+priv fn held(value: f32, low: f32, high: f32) -> f32 { std.num.max(low, std.num.min(value, high)) }

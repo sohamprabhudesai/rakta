@@ -9,6 +9,8 @@ pub extern service MenuLib {
     fn chosen(group: u32) -> i32 = "rk_menu_chosen"
     fn opened() -> bool = "rk_menu_opened"
     fn step_back() -> () = "rk_menu_step_back"
+    fn action(name: [u8]) -> () = "rk_menu_action"
+    fn acted() -> i32 = "rk_menu_acted"
     fn alert(title: [u8], text: [u8], wait: bool) -> () = "rk_menu_alert"
     fn dismiss() -> () = "rk_menu_dismiss"
     fn close() -> () = "rk_menu_close"
@@ -33,7 +35,14 @@ pub fn offer(group: u32, title: str, names: [str]) needs { MenuLib } {
     for name in names { MenuLib.choice(group, std.bytes.of_str(name)) }
 }
 
+pub fn action(name: str) needs { MenuLib } { MenuLib.action(std.bytes.of_str(name)) }
+
 pub fn chosen(group: u32) -> Option<u64> needs { MenuLib } {
     let choice = MenuLib.chosen(group)
     if choice < 0 { .None } else { .Some(choice.to_u64()) }
+}
+
+pub fn acted() -> Option<u64> needs { MenuLib } {
+    let action = MenuLib.acted()
+    if action < 0 { .None } else { .Some(action.to_u64()) }
 }
