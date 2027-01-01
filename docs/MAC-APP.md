@@ -24,6 +24,8 @@ Rakta has no signing certificate for now. That is the current choice, and it mea
 2. Run the commands the script prints. They clear Rakta's old permissions, replace the app and open it.
 3. Allow Microphone and Accessibility when macOS asks.
 
+4. If Rakta opened at login before, look at "Open at login" in Settings. macOS may not recognise the new build. The switch shows what macOS says, so turn it on again if it is off. If the row says it was turned off in System Settings, turn Rakta on there, under Login Items.
+
 ### Why the old permissions are cleared
 
 Without a certificate, a signature describes one exact build. macOS remembers which signature you allowed, and a new build does not match it. The old Accessibility entry can still look turned on in System Settings, but it does not apply to the new build, and turning it off and on may not help.

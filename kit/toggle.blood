@@ -11,6 +11,7 @@ priv const PICK_MARK: f32 = 14.0
 priv const PICK_PITCH: f32 = 23.0
 
 pub fn toggle<Msg>(mut v: ui.View<Msg>, key: str, label: str, on: bool, move msg: Msg) {
+    let id = v.scope_id().child(key)
     let frame = v.style(ui.Style { bg: .Some(ui.Color.clear()), hover_bg: .Some(ui.Color.clear()), pressed_bg: .Some(ui.Color.clear()), radius: SLOT_HEIGHT / 2.0 })
     v.row(key, ui.Box { w: .Fixed { pt: SLOT_WIDTH }, h: .Fixed { pt: CONTROL_HEIGHT }, align: .Center, style: frame }) { mut v =>
         v.on_click(move msg)
@@ -22,6 +23,7 @@ pub fn toggle<Msg>(mut v: ui.View<Msg>, key: str, label: str, on: bool, move msg
             border: .Some(ui.Color.mix_srgb(paint(MUTED), paint(RED_BORDER), way))
             border_w: LINE_WIDTH
             radius: SLOT_HEIGHT / 2.0
+            focus_for: id
         })
         let left = LINE_WIDTH + THUMB_EDGE + way * (SLOT_WIDTH - THUMB - (LINE_WIDTH + THUMB_EDGE) * 2.0)
         v.row("slot", ui.Box { w: .Fixed { pt: SLOT_WIDTH }, h: .Fixed { pt: SLOT_HEIGHT }, align: .Center, pad: ui.Insets { left }, style: slot }) { mut v =>
@@ -45,6 +47,7 @@ priv fn pick_button<Msg>(mut v: ui.View<Msg>, key: str, name: str, label: str, h
         border: .Some(paint(if here { SELECTED_LINE } else { LINE }))
         border_w: LINE_WIDTH
         radius: CONTROL_RADIUS
+        focus_for: v.scope_id().child(key)
     }
     let side = PICK_SIDE + LINE_WIDTH
     v.row(key, ui.Box { w: .Hug, h: .Fixed { pt: CONTROL_HEIGHT }, gap: PICK_GAP, align: .Center, pad: ui.Insets { left: side, right: side }, style: v.style(style) }) { mut v =>

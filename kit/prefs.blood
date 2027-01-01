@@ -37,6 +37,7 @@ pub struct Prefs {
 @derive(Copy, Eq, Show)
 pub enum Wish { Choose { choice: rakta.core.Choice }, OpenAtLogin { on: bool }, MoveLine, PutLineBack, SystemSettings }
 
+@derive(Copy)
 pub enum PrefAct { Ask { wish: Wish }, AskClear, CancelClear, Clear, Quit }
 
 pub fn Prefs.take_wishes(mut prefs: Prefs) -> Vec<Wish> { std.mem.replace(mut prefs.wishes, []) }

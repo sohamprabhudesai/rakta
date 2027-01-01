@@ -79,6 +79,8 @@ Home is already there underneath. Any click or key ends the opening at once and 
 - **Fix a word** turns the words of the entry into buttons. Choose a word, or neighbouring words, type the right one and press Enter or Save. Escape leaves everything as it was.
 - **Words that never reached an app** say "not inserted". When there are any, a button under the heading shows only those.
 - **Words** lists what Rakta writes and what it hears. Choose a row to change it. A removed word can be brought back until you leave the page. Snippets join the page when they work.
+- **Settings** has a row for each choice: what it is, one plain line about it, and the control at the right. A choice between names is a row of buttons with a tick on the chosen one. What cannot be done now is not offered. Delete history asks its question in its own row, with Cancel already in focus.
+- **The keyboard** reaches every control on Settings. Tab scrolls the page along, and a white ring marks the control in focus.
 
 ## See the main window
 
@@ -88,6 +90,6 @@ Home is already there underneath. Any click or key ends the opening at once and 
 blood build rakta.window.main -o build/window && build/window
 ```
 
-`RAKTA_SHOW=bin`, `choose`, `fix` or `unsent` opens it with that part showing. With `RAKTA_PAGE=words`, use `add`, `change` or `remove`.
+`RAKTA_SHOW=bin`, `choose`, `fix` or `unsent` opens it with that part showing. With `RAKTA_PAGE=words`, use `add`, `change` or `remove`. With `RAKTA_PAGE=settings`, use `choices`, `problem` or `clear`.
 
-Set `RAKTA_MADE_UP=10000` for a long made-up history, `RAKTA_PICTURE=home.png` to save a picture instead of opening a window, and `RAKTA_PAGE=words` to start on another page. `RAKTA_OPENING_MS=650` with `RAKTA_PICTURE` saves that moment of the opening.
+Set `RAKTA_MADE_UP=10000` for a long made-up history, `RAKTA_PICTURE=home.png` to save a picture instead of opening a window, and `RAKTA_PAGE=words` to start on another page. `RAKTA_WIDTH` and `RAKTA_HEIGHT` set the size of the window, and `RAKTA_TABS=8` presses Tab eight times. `RAKTA_OPENING_MS=650` with `RAKTA_PICTURE` saves that moment of the opening.

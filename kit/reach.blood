@@ -2,6 +2,7 @@ namespace rakta.kit
 
 priv const REACH: f32 = 220.0
 
+@derive(Copy)
 pub struct Reach { priv last: ui.Id = ui.Id.none() }
 
 pub fn Reach.follow<Msg>(mut reach: Reach, w: ui.Scene<Msg>) -> Option<ui.Input> {
