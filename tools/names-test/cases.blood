@@ -33,6 +33,8 @@ pub fn lines_in(file: str) -> Vec<Line> fails { BadLine } {
 
 pub fn is_hindi(line: Line) -> bool { line.set == "hinglish" }
 
+pub fn pack_of(line: Line) -> rakta.core.Pack { if is_hindi(line) { .Hindi } else { .English } }
+
 pub fn cases_of(lines: [Line]) -> Vec<Case> {
     let cases: Vec<Case> = []
     for i in 0..lines.len() {
@@ -48,8 +50,10 @@ pub fn clip_of(folder: str, voice: str, text: str) -> str {
     "$folder/$voice-$mark.wav"
 }
 
+priv fn borrows(set: str) -> bool { set == "unrelated" || set == "several" }
+
 pub fn names_for(lines: [Line], set: str) -> Vec<str> {
-    let wanted: str = if set == "unrelated" { "design" } else { set.clone() }
+    let wanted: str = if borrows(set) { "design" } else { set.clone() }
     let names: Vec<str> = []
     for line in lines { if line.set == wanted && line.kind == .Name && !names.contains(line.name) { names.push(line.name.clone()) } }
     names
@@ -57,7 +61,7 @@ pub fn names_for(lines: [Line], set: str) -> Vec<str> {
 
 pub fn taught_by(lines: [Line], case: Case, name: str) -> u64 {
     let line = lines[case.line].clone()
-    let said = [i for i in 0..lines.len() if lines[i].name == name && lines[i].kind == .Name && (lines[i].set == line.set || line.set == "unrelated" && lines[i].set == "design")]
+    let said = [i for i in 0..lines.len() if lines[i].name == name && lines[i].kind == .Name && (lines[i].set == line.set || borrows(line.set) && lines[i].set == "design")]
     let same = [i for i in 0..lines.len() if lines[i].name == line.name && lines[i].set == line.set && lines[i].kind == line.kind]
     let place: u64 = 0
     for i in 0..same.len() { if same[i] == case.line { place = i } }
@@ -92,7 +96,7 @@ pub fn heard_instead(said: [str], name: [str], heard: [str]) -> Option<str> {
     .Some(std.text.join(heard[found.1..found.1 + found.2].to_vec(), " "))
 }
 
-priv fn distance(a: [str], b: [str]) -> u64 {
+pub fn distance(a: [str], b: [str]) -> u64 {
     let row: Vec<u64> = [i for i in 0..b.len() + 1]
     for i in 0..a.len() {
         let next: Vec<u64> = [i + 1]

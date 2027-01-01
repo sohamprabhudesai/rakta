@@ -1,0 +1,46 @@
+namespace rakta.dictate
+
+priv layer Strict: rakta.core.Speller { fn knows(word: str) -> bool { !std.text.lower(word).starts_with("americ") } }
+
+priv fn heard_as(text: str) -> Vec<rakta.asr.Word> { [rakta.asr.Word { text: text.clone(), start: 2.0, end: 2.7, join: false }] }
+
+priv fn listening_for(name: str) -> rakta.core.Writer {
+    let words = rakta.core.Words {}
+    let _ = words.correct("made up", name, false)
+    let writer = rakta.core.Writer.new(rakta.core.Settings {})
+    writer.learn(words)
+    writer
+}
+
+test "the next place is tried only if it fits in the time left" {
+    assert fits(0, 300, 300) && !fits(1, 300, 300) && fits(150, 150, 300) && !fits(151, 150, 300)
+    assert expected_ms(16000) > expected_ms(8000)
+}
+
+test "a place is heard with a little before and after it, inside the recording" {
+    let samples: Vec<f32> = [i.to_f32() for i in 0..32000]
+    let part = around(samples, 1.0, 1.5)
+    assert part.len() == 17600 && part[0] == 11200.0
+    assert around(samples, 0.1, 0.5)[0] == 0.0
+    assert around(samples, 1.0, 1.9).len() == 20800
+    assert around(samples, 1.0, 2.5).is_empty() && around(samples, 1.0, 1.0).is_empty() && around([], 0.0, 0.5).is_empty()
+}
+
+test "a word becomes the name only if the name is heard, and stays when it cannot be" {
+    provide { std.sys.Host, rakta.asr.TinyAsr, Strict } {
+        let asr = rakta.asr.Asr.load("models/en-ru-uk.tzf", "models/silero_vad.onnx")?
+        defer asr.unload()
+        let clip = clip()?
+        let writer = listening_for("Americans")
+        let words = heard_as("americanz")
+        assert review(mut asr, writer, .English, words, clip, 60000) == rakta.core.Final { text: "Americans", changes: [rakta.core.Swap { heard: "americanz", written: "Americans", at: 0 }] }
+        assert asr.strength == 0.0
+        let as_heard = rakta.core.Final { text: "americanz" }
+        assert review(mut asr, writer, .English, words, clip, 0) == as_heard
+        assert review(mut asr, writer, .English, words, clip[0..16000], 60000) == as_heard
+        assert !hears(mut asr, writer, .English, "Americans", clip[27200..48000], std.perf.now_ns(), 1)
+        assert hears(mut asr, writer, .English, "Americans", clip[27200..48000], std.perf.now_ns(), 60000)
+        assert review(mut asr, writer, .Hindi, words, clip, 60000) == as_heard
+        assert review(mut asr, listening_for("Americado"), .English, heard_as("americada"), clip, 60000).text == "americada"
+    }
+}

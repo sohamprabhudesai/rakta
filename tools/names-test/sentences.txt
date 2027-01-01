@@ -275,3 +275,8 @@ unrelated||plain|Our flight leaves at half past six.
 unrelated||plain|Could you lower the volume a bit?
 unrelated||plain|The library closes early on Saturdays.
 unrelated||plain|They painted the kitchen bright yellow.
+several||plain|Claude deployed it on Vercel and Postgres, and Supabase keeps the rest.
+several||plain|Shweta and Ankur asked Nikhil about Redis, Prisma and Tailwind.
+several||plain|Move the JSON from Supabase to Postgres, then tell Shweta and Meera.
+several||plain|Neeto uses Redis and Postgres, Kula uses Supabase, and Vercel runs both.
+several||plain|Shweta sent Vercel, Supabase and Postgres invoices to Nikhil and Ankur.

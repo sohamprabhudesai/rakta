@@ -1,0 +1,26 @@
+namespace rakta.core
+
+priv const NEAR: f64 = 0.7
+
+priv fn alike(a: [u32], b: [u32]) -> f64 {
+    let (short, long) = if a.len() < b.len() { (a.len(), b.len()) } else { (b.len(), a.len()) }
+    if short == 0 || nearness(long - short, long) < NEAR { return 0.0 }
+    let row: Vec<u64> = [i for i in 0..b.len() + 1]
+    for i in 0..a.len() {
+        let next: Vec<u64> = [i + 1]
+        for j in 0..b.len() { next.push(std.num.min(row[j] + if a[i] == b[j] { 0 } else { 1 }, std.num.min(row[j + 1], next[j]) + 1)) }
+        row = next
+    }
+    nearness(row[b.len()], long)
+}
+
+priv fn nearness(distance: u64, longer: u64) -> f64 { 1.0 - distance.to_f64() / longer.to_f64() }
+
+priv fn letters_in(text: str) -> Vec<u32> {
+    let found: Vec<u32> = []
+    for char in std.text.lower(text).chars() {
+        let c: u32 = char
+        if in_word(c) && !is_digit(c) && c != APOSTROPHE && c != CURLED { found.push(c) }
+    }
+    found
+}

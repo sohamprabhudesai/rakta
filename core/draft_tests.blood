@@ -1,0 +1,152 @@
+namespace rakta.core
+
+priv layer Shelf: Speller { fn knows(word: str) -> bool { " is the a we on and in cloud clouds vessel needs meet team very sell me ".contains(" ${std.text.lower(word)} ") } }
+
+priv fn said_at(words: str) -> Vec<Part> {
+    let all = words.split(" ")
+    [Part { text: all[i].clone(), start: i.to_f64(), end: i.to_f64() + 0.5, join: false } for i in 0..all.len()]
+}
+
+priv fn writer_with(pairs: [(str, str)], settings: Settings) -> Writer {
+    let words = Words {}
+    for (heard, written) in pairs { let _ = words.correct(heard, written, false) }
+    writer_of(words, settings)
+}
+
+priv fn writer_of(words: Words, settings: Settings) -> Writer {
+    let writer = Writer.new(settings)
+    writer.learn(words)
+    writer
+}
+
+priv fn doubted(writer: Writer, text: str) -> Vec<str> needs { Speller } { ["${doubt.heard}>${doubt.written}" for doubt in writer.draft(said_at(text)).doubts] }
+
+priv fn agreed(writer: Writer, text: str) -> Final needs { Speller } {
+    let draft = writer.draft(said_at(text))
+    for i in 0..draft.doubts.len() { draft.accept(i) }
+    draft.finish()
+}
+
+test "a known mishearing is written right only when it is not a word" {
+    provide { Shelf } {
+        let writer = writer_with([("versal", "Vercel"), ("cloud", "Claude")], Settings {})
+        let done = writer.draft(said_at("we meet on versal, in the cloud. Versal's")).finish()
+        assert done.text == "we meet on Vercel, in the cloud. Vercel's"
+        assert done.changes == [Swap { heard: "versal", written: "Vercel", at: 11 }, Swap { heard: "Versal", written: "Vercel", at: 33 }]
+    }
+}
+
+test "a word that is nearly a name is doubted, and nothing else is" {
+    provide { Shelf } {
+        let writer = writer_with([("versal", "Vercel"), ("cloud", "Claude")], Settings {})
+        let draft = writer.draft(said_at("the versale is on clauds and zebra"))
+        assert draft.finish().text == "the versale is on clauds and zebra"
+        assert [doubt.heard.clone() for doubt in draft.doubts] == ["versale", "clauds"]
+        assert draft.doubts[0].from == 1.0 && draft.doubts[0].to == 1.5
+        draft.accept(0)
+        assert draft.finish() == Final { text: "the Vercel is on clauds and zebra", changes: [Swap { heard: "versale", written: "Vercel", at: 4 }] }
+        assert doubted(writer, "the clouds on Vercel and Claude").is_empty()
+        assert agreed(writer, "versale's team").text == "Vercel's team"
+    }
+}
+
+test "two words can be one name, unless both are words" {
+    provide { Shelf } {
+        let writer = writer_with([("cooper netties", "Kubernetes"), ("very sell", "Vercel")], Settings {})
+        assert doubted(writer, "we meet cuber netties team") == ["cuber netties>Kubernetes"]
+        assert agreed(writer, "on cuber netties and the cloud").text == "on Kubernetes and the cloud"
+        assert doubted(writer, "very sell me").is_empty()
+        assert writer.draft(said_at("very sell me")).finish().text == "very sell me"
+        assert doubted(writer, "cuber, netties").is_empty()
+    }
+}
+
+test "a word beside a near one is never swallowed" {
+    provide { Shelf } {
+        let writer = writer_with([("versal", "Vercel")], Settings {})
+        assert agreed(writer, "versale a is").text == "Vercel a is"
+        let words = Words {}
+        assert words.correct("versal", "Vercel", false)
+        words.change_back("versal", "Vercel")
+        assert doubted(writer_of(words, Settings {}), "versal a is").is_empty()
+    }
+}
+
+test "the nearer name is listened for, and a tie is left alone" {
+    provide { Shelf } {
+        let writer = writer_with([("mirra", "Meera"), ("mirza", "Mirza")], Settings {})
+        assert doubted(writer, "meerra") == ["meerra>Meera"]
+        let tied = writer_with([("abcdx", "Abcdy"), ("abcdz", "Abcdw")], Settings {})
+        assert doubted(tied, "abcdq").is_empty()
+    }
+}
+
+test "changing a word back stops that pair and no other" {
+    provide { Shelf } {
+        let words = Words {}
+        assert words.correct("versal", "Vercel", false)
+        words.change_back("versale", "Vercel")
+        let writer = writer_of(words, Settings {})
+        assert doubted(writer, "versale").is_empty()
+        assert doubted(writer, "versalle") == ["versalle>Vercel"]
+        assert writer.draft(said_at("versal")).finish().text == "Vercel"
+        words.change_back("versal", "Vercel")
+        let again = writer_of(words, Settings {})
+        assert agreed(again, "versal").text == "versal"
+        assert again.favoured() == ["Vercel"]
+        assert words.correct("versal", "Vercel", false)
+        assert agreed(writer_of(words, Settings {}), "versal").text == "Vercel"
+    }
+}
+
+test "a name that is off is neither written nor listened for" {
+    provide { Shelf } {
+        let words = Words {}
+        assert words.correct("versal", "Vercel", false)
+        words.stop("Vercel")
+        assert agreed(writer_of(words, Settings {}), "versal versale").text == "versal versale"
+    }
+}
+
+test "Always change comes first, is remembered as a change, and is left alone after" {
+    provide { Shelf } {
+        let words = Words {}
+        assert words.correct("cloud", "Claud", true) && words.correct("klod", "Claude", false)
+        let done = agreed(writer_of(words, Settings {}), "the cloud")
+        assert done == Final { text: "the Claud", changes: [Swap { heard: "cloud", written: "Claud", at: 4 }] }
+    }
+}
+
+test "part of a name that is already right is left alone" {
+    provide { Shelf } {
+        let writer = writer_with([("tail wind css", "Tailwind CSS")], Settings {})
+        assert agreed(writer, "on Tailwind CSS").text == "on Tailwind CSS"
+    }
+}
+
+test "Hindi words are compared in English letters, whichever letters are written" {
+    provide { Shelf } {
+        for script in [Script.Latin, Script.Devanagari] {
+            let writer = writer_with([("palvi", "Pallavi")], Settings { pack: .Hindi, script })
+            let doubts = writer.draft(said_at("कल पल्वे है")).doubts
+            assert doubts.len() == 1 && doubts[0].written == "Pallavi" && doubts[0].from == 1.0
+            assert doubted(writer, "कल है मेरा").is_empty()
+        }
+        let meera = writer_with([("mira", "Meera"), ("rocta", "Rakta"), ("nito", "Neeto")], Settings { pack: .Hindi })
+        for word in ["मेरा", "रास्ता", "रात", "मेरी", "मीठा"] { assert doubted(meera, word).is_empty() }
+    }
+}
+
+test "pieces of one word count as one place in the audio" {
+    provide { Shelf } {
+        let writer = writer_with([("versal", "Vercel")], Settings {})
+        let parts = [Part { text: "the", start: 0.0, end: 0.2, join: false }, Part { text: "ver", start: 0.3, end: 0.5, join: false }, Part { text: "sale.", start: 0.5, end: 0.9, join: true }]
+        let doubts = writer.draft(parts).doubts
+        assert doubts.len() == 1 && doubts[0].heard == "versale" && doubts[0].from == 0.3 && doubts[0].to == 0.9
+    }
+}
+
+test "a name is heard only as a whole word" {
+    assert says_any("we use Vercel.", ["Vercel"]) && says_any("vercel's", ["Vercel"]) && says_any("नीटो है", ["Neeto", "नीटो"])
+    assert !says_any("Vercelling", ["Vercel"]) && !says_any("", ["Vercel"])
+}

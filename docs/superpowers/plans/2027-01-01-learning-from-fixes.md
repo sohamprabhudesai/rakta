@@ -72,10 +72,10 @@
 - `Entry.change_back(at) -> Option<Entry>`
 
 **Tasks**
-- [ ] Nearness and places. Tests: 0.7 counts, below does not; pairs of neighbours; the nearer name wins and a tie is left alone; a real word is never a doubt; a blocked pair is never a doubt; B is never a doubt.
-- [ ] Listening again, with the time limit. Tests: stays as heard when the library fails, when audio is incomplete, and when time is up.
-- [ ] Changes in history, and Change back. Tests: the next dictation and a restart do not swap again; other mishearings of the name still do; an Always change pair is turned off; review focus 1 and 2.
-- [ ] Measure. If the Hinglish test fails, steps 3 and 4 are off for the Hindi pack in the code. If any other number misses, the pull request says it is not ready.
+- [x] Nearness and places. Tests: 0.7 counts, below does not; pairs of neighbours; the nearer name wins and a tie is left alone; a real word is never a doubt; a blocked pair is never a doubt; B is never a doubt.
+- [x] Listening again, with the time limit. Tests: stays as heard when the library fails, when audio is incomplete, and when time is up.
+- [x] Changes in history, and Change back. Tests: the next dictation and a restart do not swap again; other mishearings of the name still do; an Always change pair is turned off; review focus 1 and 2.
+- [x] Measure. If the Hinglish test fails, steps 3 and 4 are off for the Hindi pack in the code. If any other number misses, the pull request says it is not ready.
 
 ## Part 4: suggestions and fixed twice (`feat/suggestions`)
 

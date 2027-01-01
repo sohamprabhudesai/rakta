@@ -1,6 +1,8 @@
 namespace rakta.core
 
-priv fn teach(mut words: Words, text: str, heard: str, written: str) -> Lesson needs { Speller } { words.learn(Fix.of(text, heard, written, false)) }
+priv fn said(text: str) -> Entry { Entry { id: 1, at_ms: 1, text: text.clone(), app: App { id: "a", name: "A" }, fate: .Inserted } }
+
+priv fn teach(mut words: Words, text: str, heard: str, written: str) -> Lesson needs { Speller } { words.learn(Fix.of(said(text), heard, written, false)) }
 
 test "names and unusual words are learned, and ordinary words are not" {
     provide { Clerk } {
@@ -33,9 +35,9 @@ test "another mishearing of a favoured name is learned, and fixes are counted" {
 test "Always change learns anything, and a later fix leaves it on" {
     provide { Clerk } {
         let words = Words {}
-        assert words.learn(Fix.of("okay there", "okay", "ok", true)) == .Learned
+        assert words.learn(Fix.of(said("okay there"), "okay", "ok", true)) == .Learned
         assert Corrector.new(words).fix("okay") == "ok"
-        assert words.learn(Fix.of("okay there", "okay", "ok", false)) == .Nothing
+        assert words.learn(Fix.of(said("okay there"), "okay", "ok", false)) == .Nothing
         assert words.corrections[0].always
     }
 }

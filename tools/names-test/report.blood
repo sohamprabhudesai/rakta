@@ -3,41 +3,69 @@ namespace rakta.namestest
 pub struct Report { pub summary: str, pub details: str }
 
 @derive(Copy)
-priv struct Count { right: u64 = 0, names: u64 = 0, wrong: u64 = 0, others: u64 = 0, changed: u64 = 0 }
+priv struct Count { right: u64 = 0, names: u64 = 0, wrong: u64 = 0, others: u64 = 0, changed: u64 = 0, worse: u64 = 0 }
 
-pub fn report(lines: [Line], cases: [Case], plain: [Heard], saved: [Option<Heard>]) -> Report {
-    let summary = "SYNTHETIC: the Mac's own voices. Real speech will be harder.\n\n| Sentences | Names saved | Name right | A name that was not said | Changed |\n| --- | --- | --- | --- | --- |\n"
-    let details = "\n| Set | Saved | Trouble | Said | Heard |\n| --- | --- | --- | --- | --- |\n"
+pub fn report(lines: [Line], cases: [Case], plain: [Option<Heard>], favoured: [Option<Heard>], full: [Option<Heard>], timed: [Option<Heard>]) -> Report {
+    let summary = "SYNTHETIC: the Mac's own voices. Real speech will be harder.\n\n| Sentences | Steps | Name right | A name that was not said | Changed by steps 3 and 4 | Made worse by steps 3 and 4 |\n| --- | --- | --- | --- | --- | --- |\n"
+    let details = "\n| Set | Steps | What | Said | Heard |\n| --- | --- | --- | --- | --- |\n"
     let letters = rakta.core.Letters.new()
-    for set in ["design", "new", "hinglish", "unrelated"] {
-        for (way, heard) in [("no", [Option<Heard>.Some(h.clone()) for h in plain]), ("yes", saved.to_vec())] {
+    for set in ["design", "new", "hinglish", "unrelated", "several"] {
+        for (way, heard) in [("none", plain.to_vec()), ("1", favoured.to_vec()), ("1, 3, 4", full.to_vec())] {
             let count = Count {}
             for i in 0..cases.len() {
                 let line = lines[cases[i].line].clone()
                 if line.set != set { continue }
                 let .Some(mine) = heard[i].clone() else { continue }
                 let words = rakta.clips.words_of(mine.text)
-                let trouble = ""
+                let said = rakta.clips.words_of(if is_hindi(line) { letters.write(line.text) } else { line.text.clone() })
+                let trouble: Vec<str> = []
                 if line.kind == .Name {
                     count.names += 1
-                    if says(words, rakta.clips.words_of(line.name)) { count.right += 1 } else { trouble = "missed" }
+                    if says(words, rakta.clips.words_of(line.name)) { count.right += 1 } else { trouble.push("missed") }
                 } else {
                     count.others += 1
+                    if names_for(lines, set).any(|name| says(words, rakta.clips.words_of(name)) && !says(said, rakta.clips.words_of(name))) {
+                        count.wrong += 1
+                        trouble.push("a name that was not said")
+                    }
                 }
-                let said = rakta.clips.words_of(if is_hindi(line) { letters.write(line.text) } else { line.text.clone() })
-                let stray = names_for(lines, set).any(|name| says(words, rakta.clips.words_of(name)) && !says(said, rakta.clips.words_of(name)))
-                if stray && line.kind != .Name {
-                    count.wrong += 1
-                    trouble = "a name that was not said"
+                if way == "1, 3, 4" && favoured[i] is .Some(before) && before.text != mine.text {
+                    count.changed += 1
+                    trouble.push("changed from: ${before.text}")
+                    if distance(said, words) > distance(said, rakta.clips.words_of(before.text)) {
+                        count.worse += 1
+                        trouble.push("WORSE")
+                    }
                 }
-                if line.kind == .Plain && mine.text != plain[i].text { count.changed += 1 }
-                if !trouble.is_empty() { details.push("| $set | $way | $trouble | ${cases[i].voice}: ${line.text} | ${mine.text} |\n") }
+                if !trouble.is_empty() { details.push("| $set | $way | ${std.text.join(trouble, "; ")} | ${cases[i].voice}: ${line.text} | ${mine.text} |\n") }
             }
-            if count.names + count.others == 0 { continue }
-            summary.push("| $set | $way | ${part(count.right, count.names)} | ${part(count.wrong, count.others)} | ${if set == "design" || set == "new" { "-" } else { part(count.changed, count.others) }} |\n")
+            let all = count.names + count.others
+            if all == 0 { continue }
+            let last = way == "1, 3, 4"
+            summary.push("| $set | $way | ${part(count.right, count.names)} | ${part(count.wrong, count.others)} | ${if last { part(count.changed, all) } else { "-" }} | ${if last { part(count.worse, all) } else { "-" }} |\n")
         }
     }
+    summary.push(timing(full, timed))
     Report { summary, details }
+}
+
+priv fn timing(full: [Option<Heard>], timed: [Option<Heard>]) -> str {
+    let quiet: Vec<u64> = []
+    let busy: Vec<u64> = []
+    let left: u64 = 0
+    for i in 0..timed.len() {
+        let .Some(one) = timed[i].clone() else { continue }
+        if one.doubts == 0 { quiet.push(one.ms) } else { busy.push(one.ms) }
+        if full[i] is .Some(all) && all.text != one.text { left += 1 }
+    }
+    "\nTime added after release, as the app runs it, with the time limit:\n\n| Sentences | How many | Middle | Longest |\n| --- | --- | --- | --- |\n| Nothing like a name | ${spread(quiet)} |\n| Listened again | ${spread(busy)} |\n\nThe time limit changed the words of $left of them.\n"
+}
+
+priv fn spread(times: [u64]) -> str {
+    if times.is_empty() { return "0 | - | -" }
+    let sorted = times.to_vec()
+    sorted.sort_by(|a, b| a.cmp(b))
+    "${sorted.len()} | ${sorted[sorted.len() / 2]} ms | ${sorted[sorted.len() - 1]} ms"
 }
 
 priv fn part(some: u64, all: u64) -> str { if all == 0 { "-" } else { "$some of $all" } }

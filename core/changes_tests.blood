@@ -1,0 +1,50 @@
+namespace rakta.core
+
+@derive(std.Json)
+priv struct OldPage { version: u64, at_ms: u64, text: str, app_id: str, app_name: str, fate: str }
+
+priv fn swapped() -> Entry {
+    let changes: Vec<Swap> = [Swap { heard: "versal", written: "Vercel", at: 0 }, Swap { heard: "nita", written: "Neeto", at: 21 }, Swap { heard: "Versal", written: "Vercel", at: 27 }]
+    Entry { id: 1, at_ms: 5, text: "Vercel on Vercel and Neeto Vercel.", app: App { id: "a", name: "A" }, fate: .Inserted, changes }
+}
+
+priv fn places_hold(entry: Entry) -> bool { still_there(entry.text, entry.changes) == entry.changes }
+
+test "changes are kept with the entry, and an older Rakta still shows the words" {
+    let entry = swapped()
+    assert places_hold(entry)
+    assert Entry.decode(1, entry.encode())? == entry
+    assert std.json.decode<OldPage>(entry.encode())?.text == entry.text
+}
+
+test "an entry from before changes were kept still opens" {
+    let old = Entry.decode(1, "{\"version\":1,\"at_ms\":5,\"text\":\"hello\",\"app_id\":\"\",\"app_name\":\"\",\"fate\":\"inserted\"}")?
+    assert old.text == "hello" && old.changes.is_empty()
+}
+
+test "a change that no longer fits the words is dropped, and the words are kept" {
+    let entry = Entry { text: "नमस्ते Vercel", changes: [Swap { heard: "a", written: "b", at: 900 }, Swap { heard: "a", written: "म", at: 1 }, Swap { heard: "a", written: "", at: 0 }, Swap { heard: "versal", written: "Vercel", at: 19 }], ..swapped() }
+    let read = Entry.decode(1, entry.encode())?
+    assert read.text == entry.text && read.changes == [Swap { heard: "versal", written: "Vercel", at: 19 }]
+}
+
+test "changing back restores what Rakta changed, not what was heard right" {
+    let back = swapped().change_back(0) ?? swapped()
+    assert back.text == "versal on Vercel and Neeto Versal."
+    assert back.changes == [Swap { heard: "nita", written: "Neeto", at: 21 }]
+    assert places_hold(back)
+    assert swapped().change_back(10) is .None
+}
+
+test "fixing another word moves the places, and fixing a changed word forgets it" {
+    let longer = swapped().fix("on", "beside") ?? swapped()
+    assert longer.text == "Vercel beside Vercel and Neeto Vercel." && longer.changes.len() == 3 && places_hold(longer)
+    let shorter = swapped().fix("Vercel and", "x") ?? swapped()
+    assert shorter.text == "Vercel on x Neeto Vercel." && shorter.changes.len() == 3 && places_hold(shorter)
+    let other = swapped().fix("neeto", "Nita") ?? swapped()
+    assert other.changes.len() == 2 && places_hold(other)
+}
+
+test "typing the heard word back counts as changing it back" {
+    assert swapped().undoes("vercel", "versal") && !swapped().undoes("Vercel", "vessel") && !swapped().undoes("versal", "Vercel")
+}

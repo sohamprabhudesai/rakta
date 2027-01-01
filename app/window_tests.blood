@@ -31,6 +31,10 @@ test "the window's changes reach the history and the corrected words" {
         assert shelved(root, .Change { change: .Fix { id: entry.id, heard: "blocars", written: "blockers", always: false } }) == "fixed The basic blockers. true"
         assert rakta.store.load_words(root)?.corrections.len() == 1
         assert shelved(root, .Change { change: .Fix { id: entry.id, heard: "blocars", written: "blockers", always: false } }) == "not fixed"
+        let swapped = store.save_changed("On Vercel", [rakta.core.Swap { heard: "versal", written: "Vercel", at: 3 }], rakta.core.App { id: "a", name: "A" }, 3000)?
+        assert shelved(root, .Change { change: .Back { id: swapped.id, at: 3 } }) == "fixed On versal true"
+        assert shelved(root, .Change { change: .Back { id: swapped.id, at: 3 } }) == "not fixed"
+        store.remove(swapped.id)?
         assert shelved(root, .Change { change: .Erase { id: entry.id } }) == "erased 1000"
         assert shelved(root, .Read) == "read 1 0"
         std.sys.write_text("$root/words.json", "{\"version\":3}")?

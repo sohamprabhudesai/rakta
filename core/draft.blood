@@ -1,0 +1,135 @@
+namespace rakta.core
+
+priv struct Name { written: str, letters: Vec<u32>, heard: Vec<Vec<u32>> }
+
+@derive(Copy)
+priv struct Unit { start: u64, end: u64, from: f64, to: f64 }
+
+priv struct Guess { start: u64, end: u64, words: u64, name: Option<str>, near: f64 }
+
+priv struct Names { list: Vec<Name> = [], written: Vec<str> = [], said: Corrector, known: Corrector, words: Words }
+
+priv fn names_of(words: Words, pack: Pack, letters: Option<Letters>) -> Names {
+    let written = [name.clone() for name in words.favoured() if pack == .Hindi || alphabet_of(name) == .Latin]
+    let list = [
+        Name { written: name.clone(), letters: letters_in(latin(letters, name)), heard: [letters_in(latin(letters, c.heard)) for c in words.corrections if !c.always && !c.off && key_of(c.written) == key_of(name)] }
+        for name in written
+    ]
+    let known = [
+        Correction { heard: c.heard.clone(), written: c.written.clone(), always: true }
+        for c in words.corrections
+        if !c.always && !c.off && written.contains(c.written) && key_of(c.heard) != key_of(c.written) && !words.said(c.heard, c.written).never_swap
+    ]
+    Names {
+        list
+        said: Corrector.new(Words { corrections: [Correction { heard: name.clone(), written: name.clone(), always: true } for name in written] })
+        known: Corrector.new(Words { corrections: known })
+        words: Words { corrections: [c.clone() for c in words.corrections], settled: [pair.clone() for pair in words.settled] }
+        written
+    }
+}
+
+pub fn Writer.draft(writer: Writer, parts: [Part]) -> Draft needs { Speller } {
+    let text = in_letters(writer, line_of("", parts).text)
+    let tokens = tokens_of(text)
+    let marks = [Mark { told: writer.names.words.always_changes(text[span.start..span.end], span.written), span: span.clone() } for span in spans_in(writer.corrector, text, tokens, 0)]
+    if writer.names.list.is_empty() { return Draft { text, marks, doubts: [] } }
+    let taken = [(mark.span.start, mark.span.end) for mark in marks]
+    for span in spans_in(writer.names.said, text, tokens, 0) { taken.push((span.start, span.end)) }
+    for span in spans_in(writer.names.known, text, tokens, 0) {
+        if is_taken(taken, span.start, span.end) || writer.known.real(text[span.start..span.end], writer.names.written) { continue }
+        taken.push((span.start, span.end))
+        marks.push(Mark { told: true, span: span.clone() })
+    }
+    let doubts = writer.doubts(text, tokens, taken, writer.units(text, parts))
+    Draft { text, marks, doubts }
+}
+
+pub fn Writer.ways(writer: Writer, name: str) -> Vec<str> {
+    let ways = [name.clone()]
+    if writer.letters is .Some(letters) { for sound in letters.sounds(name) { ways.push(sound.clone()) } }
+    ways
+}
+
+pub fn says_any(text: str, ways: [str]) -> bool {
+    let corrector = Corrector.new(Words { corrections: [Correction { heard: way.clone(), written: way.clone(), always: true } for way in ways] })
+    !spans_in(corrector, text, tokens_of(text), 0).is_empty()
+}
+
+priv fn Writer.doubts(writer: Writer, text: str, tokens: [Token], taken: [(u64, u64)], units: [Unit]) -> Vec<Doubt> needs { Speller } {
+    let guesses: Vec<Guess> = []
+    for i in 0..tokens.len() {
+        for words in [1u64, 2] {
+            if i + words > tokens.len() || words == 2 && gap(text, tokens[i].end, tokens[i + 1].start) != " " { continue }
+            if is_taken(taken, tokens[i].start, tokens[i + words - 1].end) { continue }
+            if writer.nearest(text, tokens[i..i + words]) is .Some(guess) { guesses.push(guess.clone()) }
+        }
+    }
+    guesses.sort_by(|a, b| if a.near == b.near { a.words.cmp(b.words) } else if a.near > b.near { .Less } else { .Greater })
+    let used: Vec<(u64, u64)> = []
+    let places: Vec<Doubt> = []
+    for guess in guesses {
+        let heard = text[guess.start..guess.end].clone()
+        if is_taken(used, guess.start, guess.end) || writer.known.real(heard, writer.names.written) { continue }
+        used.push((guess.start, guess.end))
+        let .Some(written) = guess.name else { continue }
+        let inside = [unit for unit in units if unit.start < guess.end && unit.end > guess.start]
+        if inside.is_empty() { continue }
+        places.push(Doubt { heard, written: written.clone(), start: guess.start, end: guess.end, from: inside[0].from, to: inside[inside.len() - 1].to })
+    }
+    places.sort_by(|a, b| a.start.cmp(b.start))
+    places
+}
+
+priv fn Writer.nearest(writer: Writer, text: str, tokens: [Token]) -> Option<Guess> {
+    let said = text[tokens[0].start..end_of(tokens)].clone()
+    let whole = letters_in(latin(writer.letters, said))
+    let best = Guess { start: tokens[0].start, end: end_of(tokens), words: tokens.len(), name: .None, near: 0.0 }
+    for name in writer.names.list {
+        let near = name.near(whole)
+        if near < NEAR || near < best.near || writer.names.words.said(said, name.written).never_swap { continue }
+        if tokens.len() > 1 && tokens.any(|one| name.near(letters_in(latin(writer.letters, owner(one.word)))) >= near || writer.names.words.said(one.word, name.written).never_swap) { continue }
+        best.name = if near == best.near { .None } else { .Some(name.written.clone()) }
+        best.near = near
+    }
+    if best.near == 0.0 { .None } else { .Some(best) }
+}
+
+priv fn Name.near(name: Name, said: [u32]) -> f64 {
+    let near = alike(said, name.letters)
+    for heard in name.heard { near = std.num.max(near, alike(said, heard)) }
+    near
+}
+
+priv fn Writer.units(writer: Writer, text: str, parts: [Part]) -> Vec<Unit> {
+    let units: Vec<Unit> = []
+    let out = ""
+    let starts = true
+    let i: u64 = 0
+    while i < parts.len() {
+        let said = parts[i].text.clone()
+        let last = i
+        while last + 1 < parts.len() && parts[last + 1].join {
+            last += 1
+            said.push(parts[last].text)
+        }
+        if !out.is_empty() { out.push(" ") }
+        let start = out.len()
+        out.push(if writer.settings.converts() && writer.letters is .Some(letters) { letters.write_next(said, mut starts) } else { said })
+        units.push(Unit { start, end: out.len(), from: parts[i].start, to: parts[last].end })
+        i = last + 1
+    }
+    if out == text { units } else { [] }
+}
+
+priv fn is_taken(taken: [(u64, u64)], start: u64, end: u64) -> bool { taken.any(|one| one.0 < end && one.1 > start) }
+
+priv fn end_of(tokens: [Token]) -> u64 {
+    let last = tokens[tokens.len() - 1].clone()
+    if owner(last.word) == last.word { return last.end }
+    last.start + owner(last.word).len()
+}
+
+priv fn latin(letters: Option<Letters>, text: str) -> str {
+    if letters is .Some(known) && alphabet_of(text) == .Devanagari { known.write(text) } else { text.clone() }
+}

@@ -63,12 +63,14 @@ pub fn Asr.push(mut asr: Asr, samples: [f32]) needs { TinyAsr } fails { Failure 
 
 pub fn Asr.update(mut asr: Asr) -> Option<Update> { asr.heard.update() }
 
-pub fn Asr.finish(mut asr: Asr) -> str needs { TinyAsr } fails { Failure } {
-    let .Some(session) = asr.session else { return "" }
+pub fn Asr.finish(mut asr: Asr) -> str needs { TinyAsr } fails { Failure } { text_of(asr.finish_words()?) }
+
+pub fn Asr.finish_words(mut asr: Asr) -> Vec<Word> needs { TinyAsr } fails { Failure } {
+    let .Some(session) = asr.session else { return [] }
     if TinyAsr.finish(session) is .Some(events) { asr.take(events)? }
-    let text = text_of(asr.heard.settled)
+    let words = std.mem.take(mut asr.heard.settled)
     asr.stop()
-    text
+    words
 }
 
 pub fn Asr.stop(mut asr: Asr) needs { TinyAsr } {

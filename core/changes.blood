@@ -1,0 +1,71 @@
+namespace rakta.core
+
+@derive(Eq, Show, std.Json)
+pub struct Swap { pub heard: str, pub written: str, pub at: u64 }
+
+@derive(Eq, Show)
+pub struct Final { pub text: str, pub changes: Vec<Swap> = [] }
+
+@derive(Show)
+pub struct Doubt { pub heard: str, pub written: str, pub from: f64, pub to: f64, priv start: u64, priv end: u64 }
+
+priv struct Mark { span: Span, told: bool }
+
+pub struct Draft { pub doubts: Vec<Doubt>, priv text: str, priv marks: Vec<Mark> }
+
+pub fn Draft.accept(mut draft: Draft, i: u64) {
+    let place = draft.doubts[i].clone()
+    draft.marks.push(Mark { span: span_of(draft.text, place.start, place.end, place.written), told: true })
+}
+
+pub fn Draft.finish(draft: Draft) -> Final {
+    let marks = [mark.clone() for mark in draft.marks]
+    marks.sort_by(|a, b| a.span.start.cmp(b.span.start))
+    let out = ""
+    let changes: Vec<Swap> = []
+    let at: u64 = 0
+    for mark in marks {
+        let heard = draft.text[mark.span.start..mark.span.end].clone()
+        out.push(draft.text[at..mark.span.start])
+        if mark.told && heard != mark.span.written { changes.push(Swap { heard, written: mark.span.written.clone(), at: out.len() }) }
+        out.push(mark.span.written)
+        at = mark.span.end
+    }
+    out.push(draft.text[at..draft.text.len()])
+    Final { text: out, changes }
+}
+
+pub fn Entry.change_back(entry: Entry, at: u64) -> Option<Entry> {
+    let .Some(swap) = entry.swap_at(at) else { return .None }
+    let spans = [Span { start: one.at, end: one.at + one.written.len(), written: one.heard.clone() } for one in entry.changes if same_pair(one, swap.heard, swap.written)]
+    .Some(with_spans(entry, spans))
+}
+
+pub fn Entry.swap_at(entry: Entry, at: u64) -> Option<Swap> {
+    for swap in entry.changes { if swap.at == at { return .Some(swap.clone()) } }
+    .None
+}
+
+pub fn Entry.undoes(entry: Entry, heard: str, written: str) -> bool { entry.changes.any(|swap| same_pair(swap, written, heard)) }
+
+priv fn with_spans(entry: Entry, spans: [Span]) -> Entry {
+    Entry { text: replaced(entry.text, 0, entry.text.len(), spans), changes: shifted(entry.changes, spans), app: entry.app.clone(), ..entry }
+}
+
+priv fn same_pair(swap: Swap, heard: str, written: str) -> bool { key_of(swap.heard) == key_of(heard) && key_of(swap.written) == key_of(written) }
+
+priv fn shifted(changes: [Swap], spans: [Span]) -> Vec<Swap> {
+    let kept: Vec<Swap> = []
+    for swap in changes {
+        let end = swap.at + swap.written.len()
+        if spans.any(|span| span.start < end && span.end > swap.at) { continue }
+        let at = swap.at
+        for span in spans { if span.end <= swap.at { at = at + span.written.len() - (span.end - span.start) } }
+        kept.push(Swap { heard: swap.heard.clone(), written: swap.written.clone(), at })
+    }
+    kept
+}
+
+priv fn still_there(text: str, changes: [Swap]) -> Vec<Swap> {
+    [swap.clone() for swap in changes if swap.at < text.len() && text.is_char_boundary(swap.at) && !swap.written.is_empty() && text[swap.at..text.len()].starts_with(swap.written)]
+}

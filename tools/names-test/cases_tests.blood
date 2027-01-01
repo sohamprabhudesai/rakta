@@ -5,7 +5,7 @@ priv fn words(text: str) -> Vec<str> { rakta.clips.words_of(text) }
 test "the sentences are the ones the design asks for" {
     provide { std.sys.Host } {
         let lines = lines_in(std.sys.Fs.read_text(SENTENCES)?)?
-        for (set, names, count) in [("design", 15u64, 60u64), ("new", 10, 60), ("hinglish", 20, 140), ("unrelated", 15, 17)] {
+        for (set, names, count) in [("design", 15u64, 60u64), ("new", 10, 60), ("hinglish", 20, 140), ("unrelated", 15, 17), ("several", 15, 5)] {
             assert names_for(lines, set).len() == names
             assert [i for i in 0..lines.len() if lines[i].set == set].len() == count
         }

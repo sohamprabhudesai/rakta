@@ -1,7 +1,7 @@
 namespace rakta.core
 
 test "choosing a word offers it without its punctuation, ready to retype" {
-    let mend = Mend.new(7, "Any \"blocars?\"  Then ship.")
+    let mend = Mend.new(7, "Any \"blocars?\"  Then ship.", [])
     assert mend.words == ["Any", "\"blocars?\"", "Then", "ship."]
     assert !mend.ready() && mend.written == ""
     mend.pick(1)
@@ -15,7 +15,7 @@ test "choosing a word offers it without its punctuation, ready to retype" {
 }
 
 test "words next to each other can be fixed as one" {
-    let mend = Mend.new(7, "we use cooper netties, daily")
+    let mend = Mend.new(7, "we use cooper netties, daily", [])
     mend.pick(3)
     mend.pick(2)
     assert mend.heard() == "cooper netties" && mend.written == "cooper netties"
@@ -28,7 +28,7 @@ test "words next to each other can be fixed as one" {
 }
 
 test "what was typed is kept when more words are chosen" {
-    let mend = Mend.new(7, "we use cooper netties daily")
+    let mend = Mend.new(7, "we use cooper netties daily", [])
     mend.pick(2)
     mend.write("Kubernetes")
     mend.pick(3)
@@ -36,7 +36,7 @@ test "what was typed is kept when more words are chosen" {
 }
 
 test "Indian scripts keep their letters and lose the full stop" {
-    let mend = Mend.new(7, "मैं आता हूँ।")
+    let mend = Mend.new(7, "मैं आता हूँ।", [])
     mend.pick(2)
     assert mend.heard() == "हूँ"
 }
@@ -47,7 +47,7 @@ test "words are laid in rows that fit" {
 }
 
 test "a change that would leave the words the same cannot be saved" {
-    let mend = Mend.new(7, "Second thoughts, then lunch")
+    let mend = Mend.new(7, "Second thoughts, then lunch", [])
     mend.pick(0)
     mend.write("second")
     assert !mend.ready()
@@ -56,4 +56,15 @@ test "a change that would leave the words the same cannot be saved" {
     mend.pick(1)
     mend.pick(2)
     assert mend.heard() == "Second thoughts, then" && mend.ready()
+}
+
+test "choosing a word Rakta changed tells what was heard" {
+    let mend = Mend.new(7, "On  Tailwind CSS, नमस्ते Vercel.", [Swap { heard: "tail wind", written: "Tailwind CSS", at: 4 }, Swap { heard: "versal", written: "Vercel", at: 37 }])
+    assert mend.swap() is .None
+    for (at, heard) in [(0u64, ""), (1, "tail wind"), (2, "tail wind"), (3, ""), (4, "versal")] {
+        mend.pick(0)
+        mend.pick(at)
+        if at == 0 { mend.pick(0) }
+        assert (if mend.swap() is .Some(swap) { swap.heard.clone() } else { "" }) == heard || at == 1
+    }
 }

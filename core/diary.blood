@@ -14,6 +14,7 @@ pub struct DiaryLine {
     pub place: str
     pub binned: bool
     pub settled: bool
+    priv changes: Vec<Swap>
     priv at_ms: u64
     priv day: i64
     priv words: u64
@@ -46,6 +47,7 @@ pub fn DiaryLine.new(entry: Entry, at: When) -> DiaryLine {
         place: if entry.app.name.is_empty() { time } else { "${entry.app.name}, $time" }
         binned: false
         settled: true
+        changes: entry.changes.clone()
         at_ms: entry.at_ms
         day: at.day
         words: words_in(entry.text)
@@ -112,6 +114,11 @@ pub fn Diary.only_unsent(mut diary: Diary, alone: bool) {
 pub fn Diary.text_of(diary: Diary, id: u64) -> Option<str> {
     for line in diary.lines { if line.id == id { return .Some(line.text.clone()) } }
     .None
+}
+
+pub fn Diary.changes_of(diary: Diary, id: u64) -> Vec<Swap> {
+    for line in diary.lines { if line.id == id { return line.changes.clone() } }
+    []
 }
 
 pub fn Diary.look_for(mut diary: Diary, move words: str) {

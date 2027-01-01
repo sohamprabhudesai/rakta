@@ -1,12 +1,14 @@
 namespace rakta.core
 
 @derive(Eq, Show)
-pub struct Fix { pub heard: str, pub written: str, pub always: bool, pub capital: bool }
+pub struct Fix { pub heard: str, pub written: str, pub always: bool, pub capital: bool, pub undoes: bool = false }
 
 @derive(Copy, Eq, Show)
 pub enum Lesson { Nothing, Learned, Back, Stop }
 
-pub fn Fix.of(text: str, heard: str, written: str, always: bool) -> Fix { Fix { heard: heard.clone(), written: written.clone(), always, capital: gives_capital(text, heard, written) } }
+pub fn Fix.of(entry: Entry, heard: str, written: str, always: bool) -> Fix {
+    Fix { heard: heard.clone(), written: written.clone(), always, capital: gives_capital(entry.text, heard, written), undoes: entry.undoes(heard, written) }
+}
 
 pub fn Words.learn(mut words: Words, fix: Fix) -> Lesson needs { Speller } {
     if correction_of(fix.heard, fix.written, fix.always) is .None { return .Nothing }
@@ -15,7 +17,7 @@ pub fn Words.learn(mut words: Words, fix: Fix) -> Lesson needs { Speller } {
         return .Learned
     }
     let same = key_of(fix.heard) == key_of(fix.written)
-    if !same && words.always_changes(fix.written, fix.heard) {
+    if !same && (fix.undoes || words.always_changes(fix.written, fix.heard)) {
         words.change_back(fix.written, fix.heard)
         return .Back
     }
@@ -30,7 +32,5 @@ pub fn Words.learn(mut words: Words, fix: Fix) -> Lesson needs { Speller } {
 
 priv fn gives_capital(text: str, heard: str, written: str) -> bool {
     if std.text.lower(written) == written { return false }
-    let words = Words {}
-    if !words.correct(heard, written, true) { return false }
-    spans_in(Corrector.new(words), text, tokens_of(text), 0).any(|span| !starts_sentence(text, span.start))
+    places_to_fix(text, heard, written).any(|span| !starts_sentence(text, span.start))
 }

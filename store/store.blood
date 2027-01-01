@@ -23,8 +23,10 @@ pub fn Store.open(root: str) -> Store needs { std.sys.Fs } fails { std.sys.IoErr
     store
 }
 
-pub fn Store.save(store: Store, text: str, app: rakta.core.App, at_ms: u64) -> rakta.core.Entry needs { std.sys.Fs } fails { std.sys.IoError } {
-    let entry = rakta.core.Entry { id: at_ms, at_ms, text: text.clone(), app: app.clone(), fate: .Waiting }
+pub fn Store.save(store: Store, text: str, app: rakta.core.App, at_ms: u64) -> rakta.core.Entry needs { std.sys.Fs } fails { std.sys.IoError } { store.save_changed(text, [], app, at_ms)? }
+
+pub fn Store.save_changed(store: Store, text: str, changes: [rakta.core.Swap], app: rakta.core.App, at_ms: u64) -> rakta.core.Entry needs { std.sys.Fs } fails { std.sys.IoError } {
+    let entry = rakta.core.Entry { id: at_ms, at_ms, text: text.clone(), app: app.clone(), fate: .Waiting, changes: changes.to_vec() }
     let folders_made = false
     while true {
         try {
