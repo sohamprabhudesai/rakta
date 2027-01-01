@@ -1,4 +1,4 @@
-namespace rakta.speechtest
+namespace rakta.clips
 
 test "capitals and punctuation do not count" {
     assert words_of("Hello, World! It's 9 a.m. - twenty-five...") == ["hello", "world", "its", "9", "am", "twenty", "five"]

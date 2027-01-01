@@ -1,0 +1,11 @@
+Package {
+    name: "rakta.namestest"
+    version: "0.0.0"
+    entry: "rakta.namestest.main"
+    caps: [.Env, .Fs, .Stdio]
+    deps: [
+        Dep { name: "rakta.asr", caps: [], allow_ffi: true },
+        Dep { name: "rakta.core", caps: [] },
+        Dep { name: "rakta.clips", caps: [] },
+    ]
+}

@@ -1,8 +1,8 @@
 namespace rakta.speechtest
 
-priv fn said(text: str) -> Vec<Slot> { [Slot { written: [[word.clone()]], accepted: [] } for word in words_of(text)] }
+priv fn said(text: str) -> Vec<Slot> { [Slot { written: [[word.clone()]], accepted: [] } for word in rakta.clips.words_of(text)] }
 
-priv fn wrong(read: str, heard: str) -> u64 { errors(said(read), words_of(heard), .Any) }
+priv fn wrong(read: str, heard: str) -> u64 { errors(said(read), rakta.clips.words_of(heard), .Any) }
 
 test "each wrong, missing or extra word is one error" {
     assert wrong("the cat sat down", "the cat sat down") == 0
@@ -23,13 +23,13 @@ test "an amount is right in words or digits, and counts as the words read aloud"
     let sentence = sentences_in("x english quiet\nPay four_hundred_and_fifty_rupees/₹450/450_rupees now")?[0]
     assert spoken_words(sentence.slots) == 7
     for heard in ["pay four hundred and fifty rupees now", "Pay ₹450 now.", "pay 450 rupees now"] {
-        assert errors(sentence.slots, words_of(heard), .Any) == 0
+        assert errors(sentence.slots, rakta.clips.words_of(heard), .Any) == 0
     }
-    assert errors(sentence.slots, words_of("pay 415 rupees now"), .Any) == 1
-    assert errors(sentence.slots, words_of("pay now"), .Any) == 2
+    assert errors(sentence.slots, rakta.clips.words_of("pay 415 rupees now"), .Any) == 1
+    assert errors(sentence.slots, rakta.clips.words_of("pay now"), .Any) == 2
 }
 
-priv fn count(sentence: Sentence, heard: str, letters: Letters) -> u64 { errors(sentence.slots, words_of(heard), letters) }
+priv fn count(sentence: Sentence, heard: str, letters: Letters) -> u64 { errors(sentence.slots, rakta.clips.words_of(heard), letters) }
 
 test "either script is right, unless the letters must be as written" {
     let sentence = sentences_in("x mixed quiet\nकल की meeting है\nkal ki meeting hai\nकल की मीटिंग है")?[0]

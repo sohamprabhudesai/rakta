@@ -24,8 +24,8 @@ test "there are 100 sentences, split evenly between quiet and noisy" {
 test "every sentence scores 0 errors against its own text in each script" {
     provide { std.sys.Host } {
         for s in sentences_in(std.sys.Fs.read_text(SENTENCES)?)? {
-            assert errors(s.slots, words_of(s.text), .AsWritten) == 0
-            if s.language != .English { assert errors(s.slots, words_of(s.latin), .Any) == 0 }
+            assert errors(s.slots, rakta.clips.words_of(s.text), .AsWritten) == 0
+            if s.language != .English { assert errors(s.slots, rakta.clips.words_of(s.latin), .Any) == 0 }
         }
     }
 }
@@ -37,8 +37,8 @@ test "the first choice is shown, with its punctuation" {
 
 test "Indian names in English sentences are right in Devanagari too" {
     let s = sentences_in("x english quiet\nCall Kavya today.\nKavya=काव्या")?[0]
-    assert errors(s.slots, words_of("Call काव्या today"), .Any) == 0
-    assert errors(s.slots, words_of("Call काव्या today"), .AsWritten) == 1
+    assert errors(s.slots, rakta.clips.words_of("Call काव्या today"), .Any) == 0
+    assert errors(s.slots, rakta.clips.words_of("Call काव्या today"), .AsWritten) == 1
 }
 
 test "mistakes in the file are refused" {
