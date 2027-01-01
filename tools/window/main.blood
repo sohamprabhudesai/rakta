@@ -1,111 +1,138 @@
 namespace rakta.window
 
 priv const FONTS: str = "kit/fonts"
+priv const TODAY: i64 = 20818
+priv const NOW_MS: u64 = 1798700000000
 
-priv enum Msg { Go { page: rakta.kit.Page }, Home { act: rakta.kit.HomeAct }, Remove { list: List, name: str }, Nothing }
-
-@derive(Copy, Eq)
-priv enum List { Words, Snippets }
-
-@derive(Eq)
-priv struct Pair { name: str, about: str }
+priv enum Msg { Desk { act: rakta.kit.DeskMsg } }
 
 priv struct State {
-    page: rakta.kit.Page = .Home
-    journal: rakta.kit.Journal
-    words: Vec<Pair>
-    snippets: Vec<Pair>
+    desk: rakta.kit.Desk
+    words: rakta.core.Words
     lead: f32
 }
 
-priv fn sample(lead: f32) -> State {
-    State {
-        lead
-        journal: rakta.kit.Journal { title: "Today", note: "1,284 words", search: "", chosen: .Some(1), entries: entries("") }
-        words: [Pair { name: name.clone(), about: about.clone() } for (name, about) in [
-            ("Priya", "when it hears pria, preeya"), ("Bhubaneswar", "when it hears bhuvaneshwar"),
-            ("OAuth", "when it hears oh auth"), ("Kubernetes", "when it hears cooper netties"),
-        ]]
-        snippets: [Pair { name: name.clone(), about: about.clone() } for (name, about) in [
-            ("my calendar", "Pick any time that suits you: [your booking link]"), ("sign off", "Thanks, and speak soon."),
-            ("standup", "Yesterday, today, and anything blocking me"),
-        ]]
-    }
+priv fn sample(lead: f32, many: u64) -> State {
+    let desk = rakta.kit.Desk.new()
+    let _ = desk.look(TODAY, NOW_MS)
+    desk.fill(if many == 0 { samples() } else { made_up(many) })
+    desk.choose(NOW_MS)
+    let words = rakta.core.Words {}
+    for (heard, written) in [("cooper netties", "Kubernetes"), ("oh auth", "OAuth"), ("bhuvaneshwar", "Bhubaneswar"), ("pria", "Priya"), ("preeya", "Priya")] { let _ = words.correct(heard, written) }
+    desk.words_are(words.spellings())
+    State { desk, lead, words }
 }
 
-priv fn entries(search: str) -> Vec<rakta.kit.JournalEntry> {
-    let wanted = std.text.lower(search.trim())
-    [rakta.kit.JournalEntry.new(id, place, text) for (id, place, text) in [
-        (1u64, "Slack, 4:12 pm", "Priya, meeting Monday ko shift kar do, I want one more day with the prototype."),
-        (2, "Notes, 2:40 pm", "Three things for the launch page: a shorter headline, a real demo, and fewer words."),
-        (3, "Messages, 9:05 am", "मैं दस मिनट में पहुँच रहा हूँ, आप लोग शुरू कर दो।"),
-        (4, "VS Code, 8:52 am", "Add a retry when the download fails, and keep the part we already have."),
-        (5, "Messages, 8:40 am", "ମୁଁ ଦଶ ମିନିଟରେ ପହଞ୍ଚୁଛି, ଆପଣମାନେ ଆରମ୍ଭ କରନ୍ତୁ।"),
-        (6, "Notes, 8:31 am", "আমি দশ মিনিটের মধ্যে আসছি, তোমরা শুরু করে দাও।"),
-    ] if std.text.lower(text).contains(wanted)]
+priv fn samples() -> Vec<rakta.core.DiaryLine> {
+    let id = NOW_MS + 1
+    let lines: Vec<rakta.core.DiaryLine> = []
+    for (day, minute, app, text, fate) in [
+        (TODAY, 972u64, "Slack", "Priya, meeting Monday ko shift kar do, I want one more day with the prototype.", rakta.core.Fate.Inserted),
+        (TODAY, 880, "Notes", "Three things for the launch page: a shorter headline, a real demo, and fewer words.", .Inserted),
+        (TODAY, 545, "Messages", "मैं दस मिनट में पहुँच रहा हूँ, आप लोग शुरू कर दो।", .Inserted),
+        (TODAY - 1, 532, "VS Code", "Add a retry when the download fails, and keep the part we already have.", .NotInserted),
+        (TODAY - 1, 520, "Messages", "ମୁଁ ଦଶ ମିନିଟରେ ପହଞ୍ଚୁଛି, ଆପଣମାନେ ଆରମ୍ଭ କରନ୍ତୁ।", .Inserted),
+        (TODAY - 4, 511, "Notes", "আমি দশ মিনিটের মধ্যে আসছি, তোমরা শুরু করে দাও।", .Inserted),
+    ] {
+        id -= 1
+        lines.push(line(id, day, minute, app, text, fate))
+    }
+    lines
+}
+
+priv fn line(id: u64, day: i64, minute: u64, app: str, text: str, fate: rakta.core.Fate) -> rakta.core.DiaryLine {
+    rakta.core.DiaryLine.new(rakta.core.Entry { id, at_ms: id, text: text.clone(), app: rakta.core.App { id: "sample", name: app.clone() }, fate }, rakta.core.When { day, minute })
+}
+
+priv fn made_up(count: u64) -> Vec<rakta.core.DiaryLine> {
+    let words = ["the", "launch", "page", "needs", "a", "shorter", "headline", "before", "Monday", "and", "Priya", "wants", "one", "more", "day", "with", "prototype", "कल", "मीटिंग", "है"]
+    [
+        line(NOW_MS - i, TODAY - (i / 60).to_i64(), 1200 - i % 60 * 9, "Notes", "Number $i ${words[i % 20]} ${words[i * 7 % 20]} ${words[i * 3 % 20]} ${words[i / 20 % 20]} ${words[i * 11 % 20]} ${words[(i + 5) % 20]}", .Inserted)
+        for i in 0..count
+    ]
 }
 
 priv fn draw(s: State, mut v: ui.View<Msg>) {
-    rakta.kit.draw_window(mut v, s.page, s.lead, { page => .Go { page } }) { mut v =>
-        match s.page {
-            .Home => rakta.kit.draw_home(mut v, s.journal, { move act => .Home { act: move act } })
-            .Words => draw_words(mut v, s)
+    s.desk.draw(mut v, s.lead, { move msg => Msg.Desk { act: move msg } }) { mut v, page =>
+        match page {
+            .Home | .Words => {}
             .Models => rakta.kit.page_head(mut v, "Models", "This page is not built yet.") { mut _v => }
             .Settings => rakta.kit.page_head(mut v, "Settings", "This page is not built yet.") { mut _v => }
         }
     }
 }
 
-priv fn draw_words(mut v: ui.View<Msg>, s: State) {
-    rakta.kit.page_head(mut v, "Dictionary", "Names and terms, spelled your way.") { mut v => rakta.kit.main_button(mut v, "add", "Add word", .Nothing) }
-    v.col("words", ui.Box {}) { mut v => rows(mut v, s.words, .Words) }
-    rakta.kit.block_head(mut v, "Snippets", "Say a short cue, get the full text.") { mut v => rakta.kit.plain_button(mut v, "add", "Add snippet", .Nothing) }
-    v.col("snippets", ui.Box {}) { mut v =>
-        rows(mut v, s.snippets, .Snippets)
-        rakta.kit.rule(mut v)
-    }
-}
-
-priv fn rows(mut v: ui.View<Msg>, pairs: [Pair], list: List) {
-    for i in 0..pairs.len() { rakta.kit.list_row(mut v, i, pairs[i].name, pairs[i].about, .Remove { list, name: pairs[i].name.clone() }) }
-}
-
-priv fn on(mut s: State, move msg: Msg) {
+priv fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
     match move msg {
-        .Go { page } => s.page = page
-        .Remove { list, name } => match list {
-            .Words => s.words.retain { pair => pair.name != name }
-            .Snippets => s.snippets.retain { pair => pair.name != name }
-        }
-        .Home { act } => match move act {
-            .Search { text } => {
-                s.journal.entries = entries(text)
-                s.journal.search = move text
-            }
-            .Choose { id } => s.journal.chosen = .Some(id)
-            .Delete { id } => s.journal.entries.retain { entry => entry.id != id }
-            .Copy { .. } | .Fix { .. } => {}
-        }
-        .Nothing => {}
+        .Desk { act } => s.desk.on(move act, mut cmds, { move msg => Msg.Desk { act: move msg } })
     }
+}
+
+priv fn make(mut s: State, change: rakta.kit.Change) {
+    match change {
+        .Erase { id } => s.desk.drop(id)
+        .Fix { id, heard, written } => {
+            let text = s.desk.text_of(id) ?? ""
+            s.desk.fixed(line(id, TODAY, 972, "Slack", text.replace(heard, written), .Inserted), true)
+            let _ = s.words.correct(heard, written)
+        }
+        .Words => s.desk.words_are(s.words.spellings())
+        .Respell { old, heard, written } => {
+            s.words.respell(old, heard, written)
+            s.desk.words_are(s.words.spellings())
+        }
+    }
+}
+
+priv fn show(mut s: State, name: str) {
+    let cmds = ui.Cmds.new<Msg>()
+    if name == "add" { on(mut s, .Desk { act: .Lex { act: .Add } }, mut cmds) }
+    if name == "change" { on(mut s, .Desk { act: .Lex { act: .Change { at: 1 } } }, mut cmds) }
+    if name == "remove" { on(mut s, .Desk { act: .Lex { act: .Remove { at: 1 } } }, mut cmds) }
+    let acts: Vec<rakta.kit.HomeAct> = if name == "bin" {
+        [.Delete { id: NOW_MS - 1 }]
+    } else if name == "choose" {
+        [.Fix { id: NOW_MS }]
+    } else if name == "fix" {
+        [.Fix { id: NOW_MS }, .Pick { at: 14 }, .Write { text: "mock-up" }]
+    } else if name != "unsent" {
+        []
+    } else {
+        [.Unsent]
+    }
+    for act in acts { on(mut s, .Desk { act: .Home { act: act.clone() } }, mut cmds) }
 }
 
 priv fn page_named(name: str) -> rakta.kit.Page {
     if name == "words" { .Words } else if name == "models" { .Models } else if name == "settings" { .Settings } else { .Home }
 }
 
-pub fn main() -> u8 { provide { std.sys.Host, ui.WindowHost } { start() catch { std.sys.IoError { .. } => 1 } } }
+pub fn main() -> u8 { provide { std.sys.Host, ui.WindowHost, rakta.screen.ScreenLib } { start() catch { std.sys.IoError { .. } => 1 } } }
 
-priv fn start() -> u8 needs { std.sys.Env, std.sys.Stdio, ui.WindowHost } fails { std.sys.IoError } {
+priv fn start() -> u8 needs { std.sys.Env, std.sys.Stdio, ui.WindowHost, rakta.screen.ScreenLib } fails { std.sys.IoError } {
     let picture = std.sys.Env.var("RAKTA_PICTURE")
-    let s = sample(if picture is .Some(_) { 0.0 } else { rakta.kit.TRAFFIC_LIGHTS })
-    if std.sys.Env.var("RAKTA_PAGE") is .Some(name) { s.page = page_named(name) }
+    let many = if std.sys.Env.var("RAKTA_MADE_UP") is .Some(text) { std.num.parse_u64(text) catch { std.Malformed { .. } | std.Overflow { .. } => 0 } } else { 0 }
+    let s = sample(if picture is .Some(_) { 0.0 } else { rakta.kit.TRAFFIC_LIGHTS }, many)
+    if std.sys.Env.var("RAKTA_PAGE") is .Some(name) { s.desk.page = page_named(name) }
+    if std.sys.Env.var("RAKTA_SHOW") is .Some(name) { show(mut s, name) }
     let r = if picture is .Some(_) { ui.app.Runner.open_headless<ui.app.Main, Msg>() } else { ui.app.Runner.open<ui.app.Main, Msg>() }
     defer r.close()
     let fonts = ui.app.FontSet.new()
     for face in rakta.kit.typefaces() { fonts.add(face.face, "$FONTS/${face.file}") }
     r.set_fonts(move fonts)
+    let calm = rakta.screen.ScreenLib.reduce_motion()
+    let held: Option<f32> = if std.sys.Env.var("RAKTA_OPENING_MS") is .Some(text) { .Some((std.num.parse_u64(text) catch { std.Malformed { .. } | std.Overflow { .. } => 0 }).to_f32() / 1000.0) } else { .None }
+    if picture is .None {
+        s.desk.opening.opened(calm)
+    } else if held is .Some(seconds) {
+        s.desk.opening.opened(false)
+        for _i in 0..(seconds * 100.0).to_u64() { s.desk.opening.step(0.01) }
+    }
+    let timing = std.sys.Env.var("RAKTA_TIMING") is .Some(_)
+    let gaps: Vec<f32> = []
+    let last = std.perf.now_ns()
     let frames: u64 = 0
+    let motion = if calm { ui.MotionPref.Reduced } else { ui.MotionPref.Full }
     let kind = ui.app.WindowKind.Standard {
         initial_size: ui.Size.new(rakta.kit.WINDOW_WIDTH, rakta.kit.WINDOW_HEIGHT)
         min: .Some(ui.Size.new(rakta.kit.WINDOW_MIN_WIDTH, rakta.kit.WINDOW_MIN_HEIGHT))
@@ -113,13 +140,18 @@ priv fn start() -> u8 needs { std.sys.Env, std.sys.Stdio, ui.WindowHost } fails 
     }
     while r.next(
         mut s,
-        { _s, mut sh =>
-            sh.window_with(ui.app.MAIN, "Rakta", ui.app.WindowSpec { kind })
-            if picture is .Some(_) { sh.frame() }
+        { s, mut sh =>
+            sh.window_with(ui.app.MAIN, "Rakta", ui.app.WindowSpec { kind, motion })
+            if picture is .Some(_) || s.desk.opening.playing() { sh.frame() }
         },
         { _w, s, mut v => draw(s, mut v) },
-        { mut s, move msg, mut _cmds => on(mut s, move msg) },
+        on,
     ) {
+        for change in s.desk.take_changes() {
+            make(mut s, change)
+            r.invalidate(ui.app.MAIN)
+        }
+        if s.desk.take_copy() is .Some(text) { let _ = r.with_window(ui.app.MAIN) { mut w => let _ = w.clipboard_write(text) } }
         if r.has_open_error(ui.app.MAIN) { return 2 }
         frames += 1
         if picture is .Some(path) && frames == 20 {
@@ -128,6 +160,19 @@ priv fn start() -> u8 needs { std.sys.Env, std.sys.Stdio, ui.WindowHost } fails 
             std.sys.Stdio.write_out(if saved { "Saved $path\n" } else { "Could not save the picture.\n" })?
             return if saved { 0 } else { 1 }
         }
+        if frames == 1 && s.desk.opening.playing() { let _ = r.send(mut s, ui.app.MAIN, .Desk { act: .Opened }, on) }
+        let now = std.perf.now_ns()
+        if picture is .None && s.desk.opening.playing() {
+            let seconds = (now - last).to_f32() / 1000000000.0
+            if timing { gaps.push(seconds * 1000.0) }
+            s.desk.opening.step(seconds)
+            s.desk.opening.mouse(rakta.screen.ScreenLib.mouse_down())
+            r.invalidate(ui.app.MAIN)
+            if !s.desk.opening.playing() {
+                if timing { std.sys.Stdio.write_out("${gaps.len()} frames: $gaps\n")? }
+            }
+        }
+        last = now
     }
     0
 }

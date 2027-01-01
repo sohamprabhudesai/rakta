@@ -1,0 +1,62 @@
+namespace rakta.core
+
+priv fn listed(words: Words) -> str { std.text.join(["${c.heard}>${c.written}" for c in words.corrections], ", ") }
+
+priv fn learned(pairs: [(str, str)]) -> Words {
+    let words = Words {}
+    for (heard, written) in pairs { assert words.correct(heard, written) }
+    words
+}
+
+priv fn read_words_file(text: str) -> std.Result<str, BadEntry> { try { listed(Words.decode(text)?) } }
+
+test "the last correction for a word wins and keeps its place" {
+    let words = learned([("blocars", "blokers"), ("nita", "Neeto"), (" Blocars, ", " blockers ")])
+    assert listed(words) == "Blocars>blockers, nita>Neeto"
+}
+
+test "correcting what a correction wrote changes that correction too" {
+    let words = learned([("blocars", "blokers"), ("blokers", "blockers")])
+    assert listed(words) == "blocars>blockers, blokers>blockers"
+}
+
+test "correcting a word back leaves no loop" {
+    assert listed(learned([("nita", "neeto"), ("neeto", "nita")])) == "neeto>nita"
+}
+
+test "correcting a word to itself removes its correction" {
+    assert listed(learned([("nita", "Neeto"), ("nita", "nita")])) == ""
+}
+
+test "a correction needs a word and something to write" {
+    let words = learned([("nita", "Neeto")])
+    for (heard, written) in [("", "x"), (" ?! ", "x"), ("nita", ""), ("nita", " \n")] { assert !words.correct(heard, written) }
+    assert listed(words) == "nita>Neeto"
+}
+
+test "a correction is removed whatever its capitals and punctuation" {
+    let words = learned([("oh auth", "OAuth"), ("nita", "Neeto")])
+    words.forget("Oh  Auth.")
+    assert listed(words) == "nita>Neeto"
+    words.forget("unknown")
+    words.forget("")
+    assert listed(words) == "nita>Neeto"
+}
+
+test "words read back as they were written" {
+    let words = learned([("blocars", "blockers"), ("say \"hi\"", "say \\ hi\n"), ("मीटिंग", "meeting")])
+    assert Words.decode(words.encode())?.corrections == words.corrections
+    assert learned([("nita", "Neeto")]).encode() == "{\"version\":1,\"corrections\":[{\"heard\":\"nita\",\"written\":\"Neeto\"}]}"
+}
+
+test "damaged words and words from a newer Rakta are told apart" {
+    for text in ["", "{", "{}", "[]", "{\"version\":1}", "{\"version\":0,\"corrections\":[]}", "{\"version\":1,\"corrections\":[{\"heard\":\"nita\"}]}", "{\"version\":1,\"corrections\":[{\"heard\":\"?\",\"written\":\"x\"}]}", "{\"version\":1,\"corrections\":[{\"heard\":\"nita\",\"written\":\" \"}]}"] {
+        assert read_words_file(text) == .Err(.Damaged)
+    }
+    assert read_words_file("{\"version\":2,\"corrections\":7}") == .Err(.Newer)
+}
+
+test "the last of two corrections for a word in the file wins" {
+    let text = "{\"version\":1,\"corrections\":[{\"heard\":\"nita\",\"written\":\"Nita\"},{\"heard\":\"NITA\",\"written\":\"Neeto\"}]}"
+    assert read_words_file(text) == .Ok("NITA>Neeto")
+}

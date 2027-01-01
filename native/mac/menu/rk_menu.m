@@ -4,6 +4,7 @@
 #import <ServiceManagement/ServiceManagement.h>
 
 static const CGFloat ICON_PT = 18;
+static bool open_asked;
 static int32_t picked[RK_MENU_GROUPS] = {-1, -1};
 static int32_t acted = -1;
 
@@ -74,6 +75,17 @@ static void alert(NSString *title, NSString *text) {
     }
 }
 
+- (void)openWindow:(id)sender {
+    (void)sender;
+    open_asked = true;
+}
+
+- (void)reopen:(NSAppleEventDescriptor *)event reply:(NSAppleEventDescriptor *)reply {
+    (void)event;
+    (void)reply;
+    open_asked = true;
+}
+
 - (void)openSettings:(id)sender {
     (void)sender;
     NSString *name = self.pane == RK_MENU_MICROPHONE ? @"Privacy_Microphone" : @"Privacy_Accessibility";
@@ -137,6 +149,8 @@ bool rk_menu_open(const uint8_t *icon, size_t icon_len, bool can_open_at_login) 
         owner.settings.target = owner;
         owner.settings.hidden = YES;
         [menu addItem:NSMenuItem.separatorItem];
+        NSMenuItem *open = [menu addItemWithTitle:@"Open Rakta" action:@selector(openWindow:) keyEquivalent:@""];
+        open.target = owner;
         owner.groups = [NSMutableArray array];
         owner.actions = [NSMutableArray array];
         owner.tail = NSMenuItem.separatorItem;
@@ -149,6 +163,10 @@ bool rk_menu_open(const uint8_t *icon, size_t icon_len, bool can_open_at_login) 
         quit.target = NSApp;
         owner.item.menu = menu;
         shown = owner;
+        [NSAppleEventManager.sharedAppleEventManager setEventHandler:owner
+                                                         andSelector:@selector(reopen:reply:)
+                                                       forEventClass:kCoreEventClass
+                                                          andEventID:kAEReopenApplication];
         return true;
     }
 }
@@ -194,6 +212,18 @@ void rk_menu_tick(uint32_t group, uint32_t choice, bool on) {
         if (!shown || group >= shown.groups.count) return;
         NSMenuItem *item = [shown.groups[group] itemAtIndex:choice];
         item.state = on ? NSControlStateValueOn : NSControlStateValueOff;
+    }
+}
+
+bool rk_menu_opened(void) {
+    bool asked = open_asked;
+    open_asked = false;
+    return asked;
+}
+
+void rk_menu_step_back(void) {
+    @autoreleasepool {
+        [NSApp hide:nil];
     }
 }
 

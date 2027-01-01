@@ -1,0 +1,171 @@
+namespace rakta.core
+
+priv const DRAW_S: f32 = 1.1
+priv const HOLD_S: f32 = 0.1
+priv const LOGO_OUT_S: f32 = 0.14
+priv const HOME_IN_S: f32 = 0.16
+priv const ACROSS: f32 = 540.0
+priv const DOWN: f32 = 290.0
+priv const WORD_X: f32 = 120.0
+priv const WORD_Y: f32 = 35.0
+priv const PAST_EDGE: f32 = 14.0
+priv const LOGO_CELLS: u64 = 150
+priv const LOGO_CELL: f32 = 5.4
+priv const LOGO_FLOW: f32 = 0.035
+priv const TIP_ROOM: f32 = 18.0
+
+@derive(Copy, Eq, Show)
+priv enum OpeningPart { Waiting, Playing, Over }
+
+pub struct Opening {
+    priv part: OpeningPart
+    priv age: f32
+    priv folds: Vec<Vec<Spot>>
+    priv touched: std.sync.Atomic<u32>
+    priv held: bool
+}
+
+pub struct Strand { pub gap: Vec<Spot>, pub spots: Vec<Spot>, pub discs: Vec<Disc> }
+
+pub fn Opening.new() -> Opening { Opening { part: .Waiting, age: 0.0, folds: [], touched: std.sync.Atomic.new(0), held: true } }
+
+pub fn Opening.opened(mut opening: Opening, calm: bool) {
+    if opening.part != .Waiting { return }
+    opening.part = if calm { .Over } else { .Playing }
+    if !calm { opening.folds = logo_folds() }
+}
+
+pub fn Opening.step(mut opening: Opening, seconds: f32) {
+    if opening.part != .Playing { return }
+    if opening.touched.load(.Relaxed) != 0 {
+        opening.skip()
+        return
+    }
+    opening.age += std.num.min(seconds, LONGEST_STEP_S)
+    if opening.age >= DRAW_S + HOLD_S + LOGO_OUT_S + HOME_IN_S { opening.skip() }
+}
+
+pub fn Opening.touch(opening: Opening) { opening.touched.store(1, .Relaxed) }
+
+pub fn Opening.mouse(mut opening: Opening, down: bool) {
+    if down && !opening.held { opening.skip() }
+    opening.held = down
+}
+
+pub fn Opening.skip(mut opening: Opening) {
+    opening.part = .Over
+    opening.folds = []
+}
+
+pub fn Opening.playing(opening: Opening) -> bool { opening.part == .Playing }
+
+pub fn Opening.drawn(opening: Opening) -> f32 {
+    let t = std.num.clamp(opening.age / DRAW_S, 0.0, 1.0)
+    if t < 0.5 { 2.0 * t * t } else { 1.0 - (2.0 - 2.0 * t) * (2.0 - 2.0 * t) / 2.0 }
+}
+
+pub fn Opening.alpha(opening: Opening) -> f32 {
+    if !opening.playing() { return 0.0 }
+    1.0 - std.num.clamp((opening.age - DRAW_S - HOLD_S - LOGO_OUT_S) / HOME_IN_S, 0.0, 1.0)
+}
+
+pub fn Opening.ink(opening: Opening) -> f32 {
+    if !opening.playing() { return 0.0 }
+    1.0 - std.num.clamp((opening.age - DRAW_S - HOLD_S) / LOGO_OUT_S, 0.0, 1.0)
+}
+
+pub fn Opening.strands(opening: Opening, room: Place) -> Vec<Strand> {
+    let strands: Vec<Strand> = []
+    if !opening.playing() { return strands }
+    let scale = std.num.min(room.x / ACROSS, room.y / DOWN)
+    let folds = fitted(opening.folds, room, scale)
+    let total: u64 = 0
+    let length: f32 = 0.0
+    for fold in folds {
+        total += fold.len()
+        length += run_of(fold)
+    }
+    let left = opening.drawn() * total.to_f32()
+    let before: f32 = 0.0
+    for fold in folds {
+        let whole = run_of(fold)
+        let reach = std.num.clamp(left / fold.len().to_f32(), 0.0, 1.0) * whole
+        if reach <= 0.0 { break }
+        let spots = up_to(fold, reach)
+        let trimmed = std.num.min(spots.len(), fold.len() - LOGO_TRIM)
+        let gap = if trimmed > LOGO_TRIM + 1 { [spots[i] for i in LOGO_TRIM..trimmed] } else { [] }
+        let discs = cells_in(fold, before, reach, length, opening.age, scale, spots.len(), reach < whole)
+        strands.push(Strand { gap: move gap, spots: move spots, discs: move discs })
+        before += whole
+        left -= fold.len().to_f32()
+    }
+    strands
+}
+
+pub fn Strand.gap_width(_strand: Strand, room: Place) -> f32 { LOGO_GAP * std.num.min(room.x / ACROSS, room.y / DOWN) }
+
+priv fn fitted(folds: [Vec<Spot>], room: Place, scale: f32) -> Vec<Vec<Spot>> {
+    let placed = [[Spot { x: room.x / 2.0 + (p.x - WORD_X) * scale, y: room.y / 2.0 + (p.y - WORD_Y) * scale, width: p.width * scale } for p in fold] for fold in folds]
+    let first = placed[0][0].x
+    let turn = placed[0][LOGO_STEPS].x
+    let start = std.num.min(first, -PAST_EDGE * scale)
+    for i in 0..LOGO_STEPS { placed[0][i].x = turn + (placed[0][i].x - turn) * (start - turn) / (first - turn) }
+    let end = placed[4].len() - 1
+    let bend = placed[4][end - LOGO_STEPS].x
+    let last = placed[4][end].x
+    let stop = std.num.max(last, room.x + PAST_EDGE * scale)
+    for i in end - LOGO_STEPS..end + 1 { placed[4][i].x = bend + (placed[4][i].x - bend) * (stop - bend) / (last - bend) }
+    placed
+}
+
+priv fn run_of(spots: [Spot]) -> f32 {
+    let run: f32 = 0.0
+    for i in 1..spots.len() { run += apart(spots[i - 1], spots[i]) }
+    run
+}
+
+priv fn apart(a: Spot, b: Spot) -> f32 { std.f32.hypot(b.x - a.x, b.y - a.y) }
+
+priv fn up_to(fold: [Spot], reach: f32) -> Vec<Spot> {
+    let spots: Vec<Spot> = [fold[0]]
+    let run: f32 = 0.0
+    for i in 1..fold.len() {
+        let step = apart(fold[i - 1], fold[i])
+        if run + step > reach + 0.01 {
+            let t = std.num.clamp((reach - run) / step, 0.01, 1.0)
+            let a = fold[i - 1]
+            let b = fold[i]
+            spots.push(Spot { x: mix(a.x, b.x, t), y: mix(a.y, b.y, t), width: mix(a.width, b.width, t) })
+            return spots
+        }
+        run += step
+        spots.push(fold[i])
+    }
+    spots
+}
+
+priv fn cells_in(fold: [Spot], before: f32, reach: f32, length: f32, age: f32, scale: f32, shown: u64, growing: bool) -> Vec<Disc> {
+    let discs: Vec<Disc> = []
+    let every = length / LOGO_CELLS.to_f32()
+    let shift = age * LOGO_FLOW * length
+    let last = fold.len() - 1
+    let at: u64 = 0
+    let run: f32 = 0.0
+    let number = std.f32.ceil((before - shift) / every)
+    loop {
+        let along = number * every + shift - before
+        if along >= reach { return discs }
+        while at < last && run < along {
+            at += 1
+            run += apart(fold[at - 1], fold[at])
+        }
+        if at >= shown { return discs }
+        let k = number + (if number < 0.0 { LOGO_CELLS.to_f32() } else { 0.0 })
+        let grown = if growing { std.num.clamp((reach - along) / (TIP_ROOM * scale) - 0.4, 0.0, 1.0) } else { 1.0 }
+        if grown > 0.3 {
+            let size = LOGO_CELL * scale * (0.85 + 0.15 * std.f32.sin(k * 7.0)) * grown
+            discs.push(place(fold, at.to_f32() / last.to_f32(), size, std.f32.sin(k * 2.4) * 0.95, 0.6 + 0.4 * std.f32.sin(k * 1.7 + age * 1.2), std.f32.sin(k * 3.3) * 0.9, 1.0))
+        }
+        number += 1.0
+    }
+}

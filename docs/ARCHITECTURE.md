@@ -39,6 +39,7 @@ rakta/
 | Rules | Runs the dictation states and tells the others what to do |
 | Ear | Starts and reads the microphone, measures the level, finds the text cursor |
 | Scribe | Runs TinyASR, saves the text, inserts it and records what happened |
+| Reader | Reads the history from disk the first time the window opens |
 
 They talk through channels. While you speak, Scribe sends Main the words that settled and the ones that may still change, numbered by dictation so late words never show in the next one. Words are never printed or logged. The text is saved and goes in as soon as it is ready, without waiting for a frame: Rules is a thread of its own for this reason. Scribe keeps the audio until it has the words, so if TinyASR fails during a recording, the whole recording is recognised once more. Task 1.2 moves TinyASR to its own process.
 
@@ -54,6 +55,9 @@ Ear builds the microphone engine before it is needed, because building it takes 
 - **One copy.** Rakta holds a lock on `running.lock` in its folder while it runs. A second copy says so and closes.
 - **Problems** show in the menu bar: a `!` beside the icon, the reason at the top of the menu, and a shortcut to System Settings when a permission is missing. If Rakta cannot start, an alert says why.
 - **Speech pack and letters** are chosen in the menu. A change is saved at once. The threads stop and start again with it as soon as no dictation is in progress, so nothing said is lost. If the pack is missing, Rakta stays open so another can be chosen.
+- **The window** opens from the menu or when the app is opened again (`app/window.blood`). `core/diary.blood` holds what Home shows. Scribe sends Main each entry as it is saved and again when its fate is known, so Home never reads the disk twice. Home shows 40 entries at a time and offers more. `tools/history-speed` measures reading and searching 10,000 made-up entries.
+- **Changes made in the window** go to the thread that reads history (`mind_shelf`), one at a time, so the disk never holds up Main. A deleted entry stays in memory and on disk for six seconds so it can be brought back. It is erased then, or when the window closes or Rakta quits. If Rakta is stopped by force first, the entry is still there next time. Fix and Delete are not offered while an entry is still on its way to an app, because Scribe is about to write it again.
+- **Dictating into Rakta itself** uses paste. macOS answers questions about an app's own window on the thread that asks, and only Main may touch the window, so Scribe and Ear do not ask.
 - **The line's place** is changed by dragging it, or from the menu. A small window over the resting line takes the mouse and stays still during a drag. The window that draws the line ignores the mouse. `core/place.blood` holds the placement rules.
 - **Open at Login** is off until it is chosen in the menu. macOS keeps the setting.
 
@@ -185,3 +189,31 @@ In `~/Library/Application Support/Rakta/`: `settings.json`, `words.json` (dictio
 - **Password fields:** nothing is saved while a password field has focus. If a password field refuses the words, their entry is deleted.
 - **History off:** an entry is deleted once its words are inserted. Words that never arrived stay until they are dealt with.
 - **Access:** folders are created `0700` and files `0600`.
+
+### Corrected words
+
+`words.json` holds what Rakta wrote and what it should have written. `core/words.blood` decides the format, `core/corrector.blood` applies it, and `store/words.blood` reads and writes the file. Android and import and export use the same format:
+
+```json
+{"version": 1, "corrections": [{"heard": "blocars", "written": "blockers"}]}
+```
+
+Snippets will be a second list beside `corrections`. Adding them raises the version, so that a Rakta that does not know them never drops them.
+
+- **Order:** Hindi is converted to English letters first, then words are corrected. History, insertion, Undo and the live words all get the corrected text.
+- **Matching:** whole words only, whatever the capitals. "Nita's" follows "nita", but "basic" does not follow "bas". The words of a longer correction may have spaces or hyphens between them, not other punctuation. The longest correction wins.
+- **Capitals:** a correction is written as the user typed it. At the start of a sentence, a correction with no capitals of its own gets one if the word had one.
+- **No chains:** what a correction wrote is never corrected again. If the user corrects such a word, the older correction is changed too.
+- **Live words:** a settled word that may be the start of a longer correction stays dimmed until the next words decide it.
+- **The Words page** (`kit/lexicon.blood`) lists corrections by what is written, newest first. Adding, changing and removing a word is one save each (`respell_words`), made by the same thread as changes to history.
+- **Picking up changes:** Scribe reads the file at the start of each dictation, so a new correction applies to the next one.
+- **Damaged or newer files** are handled as `settings.json` is: a message is shown once, the next change replaces a damaged file, and a newer file is never overwritten. Until the file can be read, Rakta uses the corrections it last read, or none.
+- **Damaged files are kept:** before one is replaced, it is renamed to `words-damaged-1.json`, or the next free number, so no earlier copy is overwritten.
+- **Fixing an old dictation** changes the word everywhere in that entry, and nothing else in it.
+
+| For the screens | Does |
+| --- | --- |
+| `load_words(root)` | Lists the corrections |
+| `correct_word(root, heard, written)` | Adds or changes one. False if there is no word to correct or nothing to write |
+| `forget_word(root, heard)` | Removes one |
+| `Store.fix_word(id, heard, written)` | Fixes a word in a history entry and remembers it. Returns the changed entry |

@@ -31,20 +31,26 @@ static id focused_in(AXUIElementRef of) {
     return field;
 }
 
-AXUIElementRef rk_insert_focused(void) {
+AXUIElementRef rk_focused_when(pid_t front) {
+    if (front == getpid()) return NULL;
     @autoreleasepool {
         AXUIElementRef system = AXUIElementCreateSystemWide();
         id field = focused_in(system);
         CFRelease(system);
-        NSRunningApplication *front = field ? nil : NSWorkspace.sharedWorkspace.frontmostApplication;
-        if (front) {
-            AXUIElementRef app = AXUIElementCreateApplication(front.processIdentifier);
+        if (!field && front > 0) {
+            AXUIElementRef app = AXUIElementCreateApplication(front);
             field = focused_in(app);
             CFRelease(app);
         }
         if (!field) return NULL;
         AXUIElementSetMessagingTimeout((__bridge AXUIElementRef)field, ANSWER_SECONDS);
         return (AXUIElementRef)CFBridgingRetain(field);
+    }
+}
+
+AXUIElementRef rk_insert_focused(void) {
+    @autoreleasepool {
+        return rk_focused_when(NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier);
     }
 }
 

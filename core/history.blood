@@ -50,6 +50,18 @@ pub fn Entry.decode(id: u64, text: str) -> Entry fails { BadEntry } {
 
 pub fn Entry.unsent(entry: Entry) -> bool { entry.fate is .Waiting | .NotInserted }
 
+pub fn Entry.fix(entry: Entry, heard: str, written: str) -> Option<Entry> {
+    let .Some(text) = fixed_text(entry.text, heard, written) else { return .None }
+    .Some(Entry { text, app: entry.app.clone(), ..entry })
+}
+
+priv fn fixed_text(text: str, heard: str, written: str) -> Option<str> {
+    let words = Words {}
+    if !words.correct(heard, written) { return .None }
+    let fixed = Corrector.new(words).fix(text)
+    if fixed == text { .None } else { .Some(fixed) }
+}
+
 pub fn saved_name(id: u64) -> str { "${padded(id)}.json" }
 
 pub fn unfinished_name(id: u64) -> str { "${padded(id)}.tmp" }
@@ -80,14 +92,22 @@ pub fn after_insert(outcome: Outcome, keep_history: bool) -> Next {
 }
 
 pub fn search(entries: [Entry], words: str) -> Vec<u64> {
-    let wanted = std.text.lower(words.trim())
-    let plain = is_ascii(wanted)
-    [i for i in 0..entries.len() if holds(entries[i].text, wanted, plain)]
+    let wanted = Wanted.new(words)
+    [i for i in 0..entries.len() if wanted.is_in(entries[i].text)]
 }
 
-priv fn holds(text: str, wanted: str, plain: bool) -> bool {
-    if plain { return (try std.text.find_fold_from(text, wanted, 0)).is_ok() }
-    std.text.lower(text).contains(wanted)
+pub struct Wanted { priv words: str, priv plain: bool }
+
+pub fn Wanted.new(words: str) -> Wanted {
+    let lowered = std.text.lower(words.trim())
+    let plain = is_ascii(lowered)
+    Wanted { words: lowered, plain }
+}
+
+pub fn Wanted.is_in(wanted: Wanted, text: str) -> bool {
+    if wanted.words.is_empty() { return true }
+    if wanted.plain { return (try std.text.find_fold_from(text, wanted.words, 0)).is_ok() }
+    std.text.lower(text).contains(wanted.words)
 }
 
 priv fn is_ascii(text: str) -> bool {

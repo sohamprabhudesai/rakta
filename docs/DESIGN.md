@@ -67,6 +67,19 @@ The lettering is drawn from scratch, so it needs a trademark check but no font l
 - Errors say what is wrong and offer one action.
 - Words: "Insert", "Undo", "Copy text", "Add word". Sentence case, no jargon.
 
+## Opening
+
+The first time the main window opens after Rakta starts, the logo draws itself across the window, then gives way to Home. It takes 1.5 seconds: 1.1 to draw, 0.1 to rest, 0.14 for the logo to fade and 0.16 for Home to appear. The drawing eases in and out like the one in `design/source/Logo.html`, with the vessel and cells of `design/source/Artery.html`.
+
+Home is already there underneath. Any click or key ends the opening at once and still does its job in Home. Opening the window again, or Reduce Motion, goes straight to Home.
+
+## Changing what was said
+
+- **Delete** replaces the entry with "Deleted" and Undo for six seconds. ⌘Z does the same as Undo. There is no question to answer first.
+- **Fix a word** turns the words of the entry into buttons. Choose a word, or neighbouring words, type the right one and press Enter or Save. Escape leaves everything as it was.
+- **Words that never reached an app** say "not inserted". When there are any, a button under the heading shows only those.
+- **Words** lists what Rakta writes and what it hears. Choose a row to change it. A removed word can be brought back until you leave the page. Snippets join the page when they work.
+
 ## See the main window
 
 `tools/window` shows the main window with made-up dictations. It does not listen to Fn or read your history.
@@ -75,4 +88,6 @@ The lettering is drawn from scratch, so it needs a trademark check but no font l
 blood build rakta.window.main -o build/window && build/window
 ```
 
-Set `RAKTA_PICTURE=home.png` to save a picture instead of opening a window, and `RAKTA_PAGE=words` to start on another page.
+`RAKTA_SHOW=bin`, `choose`, `fix` or `unsent` opens it with that part showing. With `RAKTA_PAGE=words`, use `add`, `change` or `remove`.
+
+Set `RAKTA_MADE_UP=10000` for a long made-up history, `RAKTA_PICTURE=home.png` to save a picture instead of opening a window, and `RAKTA_PAGE=words` to start on another page. `RAKTA_OPENING_MS=650` with `RAKTA_PICTURE` saves that moment of the opening.

@@ -17,21 +17,21 @@ priv fn program_path() -> str needs { std.sys.Env } {
     std.text.from_utf8_slice(path.view_of()) ?? ""
 }
 
-priv fn allowed(mut r: ui.app.Runner<Win, Msg>, mut s: State) -> bool needs { rakta.keys.KeysLib, rakta.menu.MenuLib, rakta.mic.MicLib, std.sys.Stdio, ui.WindowHost } fails { std.sys.IoError } {
+priv fn allowed(mut r: ui.app.Runner<Win, Msg>, mut s: State, asks: std.sync.Channel<Errand>, answers: std.sync.Channel<Shelved>) -> bool needs { rakta.keys.KeysLib, rakta.menu.MenuLib, rakta.mic.MicLib, rakta.screen.ScreenLib, std.sys.Clock, std.sys.Stdio, ui.WindowHost } fails { std.sys.IoError } {
     if rakta.mic.MicLib.permission() == 0 {
         tell(mut s, "Waiting for the Microphone permission", false, .None)?
         rakta.mic.MicLib.ask()
-        while rakta.mic.MicLib.permission() == 0 { if !turn(mut r, mut s) { return false } }
+        while rakta.mic.MicLib.permission() == 0 { if !turn(mut r, mut s, asks, answers) { return false } }
     }
     if rakta.mic.MicLib.permission() != 1 {
         tell(mut s, "Rakta needs the Microphone permission", true, .Microphone)?
         rakta.menu.alert("Rakta cannot hear you", "Turn on Rakta in System Settings > Privacy & Security > Microphone. Its menu bar icon has a shortcut.")
-        while rakta.mic.MicLib.permission() != 1 { if !turn(mut r, mut s) { return false } }
+        while rakta.mic.MicLib.permission() != 1 { if !turn(mut r, mut s, asks, answers) { return false } }
         rakta.menu.MenuLib.dismiss()
     }
     if !rakta.keys.KeysLib.allowed(true) {
         tell(mut s, "Rakta needs the Accessibility permission", true, .Accessibility)?
-        while !rakta.keys.KeysLib.allowed(false) { if !turn(mut r, mut s) { return false } }
+        while !rakta.keys.KeysLib.allowed(false) { if !turn(mut r, mut s, asks, answers) { return false } }
     }
     true
 }

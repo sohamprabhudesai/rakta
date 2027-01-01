@@ -1,0 +1,175 @@
+namespace rakta.core
+
+priv const FRAME: f32 = 1.0 / 60.0
+
+priv fn started() -> Opening {
+    let opening = Opening.new()
+    opening.opened(false)
+    opening
+}
+
+priv fn seconds_until(mut opening: Opening, done: |Opening| -> bool) -> f32 {
+    let frames: u64 = 0
+    while !done(opening) && frames < 1000 {
+        opening.step(FRAME)
+        frames += 1
+    }
+    frames.to_f32() * FRAME
+}
+
+test "the opening lasts about a second and a half" {
+    let opening = started()
+    assert opening.playing()
+    let seconds = seconds_until(mut opening) { o => !o.playing() }
+    assert seconds > 1.4 && seconds < 1.6
+}
+
+test "the logo is whole before it gives way" {
+    let opening = started()
+    let drawn = seconds_until(mut opening) { o => o.drawn() >= 1.0 }
+    assert drawn > 1.0 && drawn < 1.2
+    assert opening.alpha() == 1.0
+    let fading = seconds_until(mut opening) { o => o.alpha() < 1.0 }
+    assert fading > 0.05
+    assert opening.drawn() == 1.0
+}
+
+test "the artery starts and ends slowly" {
+    let opening = started()
+    assert opening.drawn() == 0.0
+    let shares: Vec<f32> = []
+    while opening.drawn() < 1.0 {
+        opening.step(FRAME)
+        shares.push(opening.drawn())
+    }
+    let middle = shares.len() / 2
+    let first = shares[1] - shares[0]
+    let quick = shares[middle] - shares[middle - 1]
+    let last = shares[shares.len() - 1] - shares[shares.len() - 2]
+    assert first < quick / 4.0
+    assert last < quick / 4.0
+    for i in 1..shares.len() { assert shares[i] > shares[i - 1] }
+}
+
+test "a click or a key ends the opening at once" {
+    for wait in [0u64, 1, 30, 70, 85] {
+        let opening = started()
+        for _i in 0..wait { opening.step(FRAME) }
+        opening.skip()
+        assert !opening.playing()
+        assert opening.alpha() == 0.0
+    }
+}
+
+test "only the first window plays the opening" {
+    let opening = started()
+    while opening.playing() { opening.step(FRAME) }
+    opening.opened(false)
+    assert !opening.playing()
+    let skipped = started()
+    skipped.skip()
+    skipped.opened(false)
+    assert !skipped.playing()
+}
+
+test "Reduce Motion goes straight to Home" {
+    let opening = Opening.new()
+    opening.opened(true)
+    assert !opening.playing() && opening.alpha() == 0.0
+    opening.opened(false)
+    assert !opening.playing()
+}
+
+test "nothing shows until the window opens" {
+    let opening = Opening.new()
+    opening.step(1.0)
+    assert !opening.playing() && opening.alpha() == 0.0
+    opening.opened(false)
+    assert opening.playing() && opening.drawn() == 0.0
+}
+
+test "a slow first frame does not eat the opening" {
+    let opening = started()
+    opening.step(3.0)
+    assert opening.playing() && opening.drawn() < 0.01
+}
+
+test "the folds are drawn in order" {
+    let room = Place { x: 1080.0, y: 700.0 }
+    let opening = started()
+    let most: u64 = 0
+    while opening.drawn() < 1.0 {
+        opening.step(FRAME)
+        let strands = opening.strands(room)
+        assert strands.len() >= most && strands.len() <= 5
+        most = strands.len()
+        for strand in strands {
+            assert strand.spots.len() >= 2
+            for disc in strand.discs { assert disc.at < strand.spots.len() }
+        }
+    }
+    assert most == 5
+    let whole = opening.strands(room)
+    assert [strand.spots.len() for strand in whole] == [235, 131, 183, 313, 287]
+    let cells: u64 = 0
+    for strand in whole { cells += strand.discs.len() }
+    assert cells > 130 && cells <= 150
+}
+
+test "the artery crosses the window with the word in the middle" {
+    for (x, y) in [(1080.0f32, 700.0f32), (720.0, 480.0), (720.0, 1400.0), (1512.0, 900.0), (3440.0, 900.0)] {
+        let opening = started()
+        while opening.drawn() < 1.0 { opening.step(FRAME) }
+        let strands = opening.strands(Place { x, y })
+        let first = strands[0].spots[0]
+        let last = strands[4].spots[286]
+        assert first.x + first.width / 2.0 < 0.0
+        assert last.x - last.width / 2.0 > x
+        let top = y
+        let bottom: f32 = 0.0
+        for strand in strands {
+            for spot in strand.spots {
+                top = std.num.min(top, spot.y - spot.width / 2.0)
+                bottom = std.num.max(bottom, spot.y + spot.width / 2.0)
+            }
+        }
+        assert top > 40.0 && bottom < y - 40.0
+        assert std.f32.abs((top + bottom) / 2.0 - y / 2.0) < y * 0.03
+    }
+}
+
+test "the logo is gone before Home shows" {
+    let opening = started()
+    while opening.drawn() < 1.0 { opening.step(FRAME) }
+    assert opening.ink() == 1.0
+    let faded = false
+    while opening.playing() {
+        if opening.alpha() < 1.0 { assert opening.ink() == 0.0 }
+        if opening.ink() > 0.0 && opening.ink() < 1.0 { faded = true }
+        opening.step(FRAME)
+    }
+    assert faded && opening.ink() == 0.0
+}
+
+test "a key press noticed while drawing ends the opening on the next step" {
+    let opening = started()
+    opening.step(FRAME)
+    opening.touch()
+    opening.step(FRAME)
+    assert !opening.playing()
+}
+
+test "a new mouse press ends the opening, one already held does not" {
+    let opening = started()
+    opening.mouse(true)
+    opening.mouse(true)
+    assert opening.playing()
+    opening.mouse(false)
+    assert opening.playing()
+    opening.mouse(true)
+    assert !opening.playing()
+    let first = started()
+    first.mouse(false)
+    first.mouse(true)
+    assert !first.playing()
+}

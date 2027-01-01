@@ -1,0 +1,88 @@
+namespace rakta.core
+
+@derive(Eq, Show)
+pub struct Part { pub text: str, pub start: f64, pub end: f64, pub join: bool }
+
+pub struct Shown { pub fresh: Vec<Part>, pub changing: Vec<Part> }
+
+priv struct Flow { before: str = "", held: Vec<Part> = [] }
+
+priv struct Row { text: str, starts: Vec<u64>, ends: Vec<u64> }
+
+priv fn show_fixed(corrector: Corrector, mut flow: Flow, fresh: [Part], changing: [Part]) -> Shown {
+    if is_idle(corrector) { return Shown { fresh: [p.clone() for p in fresh], changing: [p.clone() for p in changing] } }
+    let parts = std.mem.take(mut flow.held)
+    for p in fresh { parts.push(p.clone()) }
+    let settled = parts.len()
+    for p in changing { parts.push(p.clone()) }
+    let row = line_of(flow.before, parts)
+    let tokens = tokens_of(row.text)
+    let spans = spans_in(corrector, row.text, tokens, flow.before.len())
+    let sure = sure_parts(corrector, row, spans, flow.before.len(), settled)
+    let shown = Shown { fresh: rebuilt(row, parts, spans, 0, sure), changing: rebuilt(row, parts, spans, sure, parts.len()) }
+    if sure > 0 { flow.before = ending(row.text, tokens, row.ends[sure - 1]) }
+    flow.held = [parts[i].clone() for i in sure..settled]
+    shown
+}
+
+priv fn line_of(before: str, parts: [Part]) -> Row {
+    let row = Row { text: before.clone(), starts: [], ends: [] }
+    for p in parts {
+        if !row.text.is_empty() && !p.join { row.text.push(" ") }
+        row.starts.push(row.text.len())
+        row.text.push(p.text)
+        row.ends.push(row.text.len())
+    }
+    row
+}
+
+priv fn sure_parts(corrector: Corrector, row: Row, spans: [Span], from: u64, settled: u64) -> u64 {
+    if settled == 0 { return 0 }
+    let heard = row.text[0..row.ends[settled - 1]].clone()
+    let sure = settled
+    if opening_at(corrector, heard, tokens_of(heard), from) is .Some(at) { sure = part_at(row, at) }
+    let i = spans.len()
+    while i > 0 {
+        i -= 1
+        if sure < row.starts.len() && spans[i].start < row.starts[sure] && spans[i].end > row.starts[sure] { sure = part_at(row, spans[i].start) }
+    }
+    sure
+}
+
+priv fn part_at(row: Row, at: u64) -> u64 {
+    let i: u64 = 0
+    while i < row.ends.len() && row.ends[i] <= at { i += 1 }
+    i
+}
+
+priv fn rebuilt(row: Row, parts: [Part], spans: [Span], first: u64, end: u64) -> Vec<Part> {
+    let out: Vec<Part> = []
+    let i = first
+    let k: u64 = 0
+    while i < end {
+        while k < spans.len() && spans[k].end <= row.starts[i] { k += 1 }
+        let from = k
+        let last = i
+        while k < spans.len() && spans[k].start < row.ends[last] {
+            while row.ends[last] < spans[k].end { last += 1 }
+            k += 1
+        }
+        if k == from {
+            out.push(parts[i].clone())
+        } else {
+            let join = parts[i].join
+            for word in replaced(row.text, row.starts[i], row.ends[last], spans[from..k]).split(" ") {
+                out.push(Part { text: word.clone(), start: parts[i].start, end: parts[last].end, join })
+                join = false
+            }
+        }
+        i = last + 1
+    }
+    out
+}
+
+priv fn ending(text: str, tokens: [Token], end: u64) -> str {
+    let start: u64 = 0
+    for t in tokens { if t.start < end { start = t.start } }
+    text[start..end].clone()
+}

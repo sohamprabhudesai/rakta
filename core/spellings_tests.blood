@@ -1,0 +1,57 @@
+namespace rakta.core
+
+priv fn spelt(pairs: [(str, str)]) -> Vec<str> {
+    let words = Words { corrections: [Correction { heard: heard.clone(), written: written.clone() } for (heard, written) in pairs] }
+    ["${s.written}: ${s.heard_text()}" for s in words.spellings()]
+}
+
+test "corrections to the same word are listed together, newest first" {
+    assert spelt([("pria", "Priya"), ("oh auth", "OAuth"), ("preeya", "Priya")]) == ["Priya: pria, preeya", "OAuth: oh auth"]
+    assert spelt([]).is_empty()
+}
+
+test "a new word needs what Rakta hears and what to write" {
+    let form = WordForm.new()
+    assert !form.ready()
+    form.written = "Priya"
+    assert !form.ready()
+    form.heard = " , ?"
+    assert !form.ready()
+    form.heard = "pria, preeya,"
+    assert form.ready() && form.all_heard() == ["pria", "preeya"]
+    form.written = "  "
+    assert !form.ready()
+}
+
+test "a word that is already right is not worth saving" {
+    let form = WordForm.new()
+    form.written = "Priya"
+    form.heard = "Priya"
+    assert !form.ready()
+    form.heard = "priya"
+    assert form.ready()
+    form.heard = "Priya, pria"
+    assert form.ready() && form.all_heard() == ["pria"]
+}
+
+test "a word that is being changed starts as it was" {
+    let form = WordForm.of(Spelling { written: "Priya", heard: ["pria", "preeya"] })
+    assert form.written == "Priya" && form.heard == "pria, preeya" && !form.ready()
+    form.heard = "pria"
+    assert form.ready() && form.old == ["pria", "preeya"]
+}
+
+test "a correction with a comma in it stays whole" {
+    let form = WordForm.of(Spelling { written: "Kubernetes", heard: ["cooper, netties", "kuber"] })
+    form.heard = "cooper, netties, kuber, cube"
+    assert form.all_heard() == ["cooper, netties", "kuber", "cube"]
+}
+
+test "changing a word replaces its corrections and leaves the others" {
+    let words = Words {}
+    for (heard, written) in [("pria", "Priya"), ("nita", "Neeto"), ("preeya", "Priya")] { let _ = words.correct(heard, written) }
+    words.respell(["pria", "preeya"], ["priyah"], "Priya")
+    assert ["${c.heard}>${c.written}" for c in words.corrections] == ["nita>Neeto", "priyah>Priya"]
+    words.respell(["priyah"], [], "")
+    assert ["${c.heard}>${c.written}" for c in words.corrections] == ["nita>Neeto"]
+}

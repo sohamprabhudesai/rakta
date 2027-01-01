@@ -1,0 +1,125 @@
+namespace rakta.core
+
+pub struct Corrector { priv spellings: Map<str, str>, priv longest: Map<str, u64> }
+
+priv struct Span { start: u64, end: u64, written: str }
+
+pub fn Corrector.new(words: Words) -> Corrector {
+    let corrector = Corrector { spellings: Map.new(), longest: Map.new() }
+    for c in words.corrections {
+        let tokens = tokens_of(c.heard)
+        if tokens.is_empty() { continue }
+        let first = tokens[0].word.clone()
+        corrector.spellings.insert(phrase(c.heard, tokens), c.written.clone())
+        let most = std.num.max(corrector.reach(first), tokens.len())
+        corrector.longest.insert(first, most)
+    }
+    corrector
+}
+
+pub fn Corrector.fix(corrector: Corrector, text: str) -> str {
+    if is_idle(corrector) { return text.clone() }
+    replaced(text, 0, text.len(), spans_in(corrector, text, tokens_of(text), 0))
+}
+
+priv fn is_idle(corrector: Corrector) -> bool { corrector.spellings.len() == 0 }
+
+priv fn opening_at(corrector: Corrector, text: str, tokens: [Token], from: u64) -> Option<u64> {
+    for i in 0..tokens.len() {
+        if tokens[i].start < from { continue }
+        let said = phrase(text, tokens[i..tokens.len()])
+        said.push(gap(text, tokens[tokens.len() - 1].end, text.len()))
+        if corrector.spellings.contains(unended(said)) { return .Some(tokens[i].start) }
+        for spelling in corrector.spellings.keys_view() { if spelling.starts_with(said) { return .Some(tokens[i].start) } }
+    }
+    .None
+}
+
+priv fn Corrector.reach(corrector: Corrector, first: str) -> u64 { corrector.longest.lookup(first) ?? 0 }
+
+priv fn spans_in(corrector: Corrector, text: str, tokens: [Token], from: u64) -> Vec<Span> {
+    let spans: Vec<Span> = []
+    let i: u64 = 0
+    while i < tokens.len() {
+        let step: u64 = 1
+        if tokens[i].start >= from {
+            if corrector.match_at(text, tokens, i) is .Some((span, taken)) {
+                spans.push(span.clone())
+                step = taken
+            }
+        }
+        i += step
+    }
+    spans
+}
+
+priv fn Corrector.match_at(corrector: Corrector, text: str, tokens: [Token], at: u64) -> Option<(Span, u64)> {
+    let first = tokens[at].word.clone()
+    let most = std.num.max(corrector.reach(first), corrector.reach(owner(first)))
+    let found: Option<(Span, u64)> = .None
+    let before = ""
+    for n in 0..std.num.min(most, tokens.len() - at) {
+        let token = tokens[at + n].clone()
+        if n > 0 { before.push(gap(text, tokens[at + n - 1].end, token.start)) }
+        let whole = "$before${token.word}"
+        if corrector.spellings.lookup(whole) is .Some(written) {
+            found = .Some((span_of(text, tokens[at].start, token.end, written), n + 1))
+        } else if owner(token.word) != token.word {
+            if corrector.spellings.lookup("$before${owner(token.word)}") is .Some(written) {
+                let end = token.end - (if text.byte(token.end - 2) == 39 { 2 } else { 4 })
+                found = .Some((span_of(text, tokens[at].start, end, written), n + 1))
+            }
+        }
+        before = whole
+    }
+    found
+}
+
+priv fn unended(said: str) -> str {
+    if said.ends_with("'s") { return said[0..said.len() - 2].clone() }
+    if said.ends_with("'") { return said[0..said.len() - 1].clone() }
+    if said.len() > 1 && is_digit(said.byte(said.len() - 2).to_u32()) && (said.ends_with(".") || said.ends_with(",") || said.ends_with(":")) { return said[0..said.len() - 1].clone() }
+    said.clone()
+}
+
+priv fn owner(word: str) -> str { if word.len() > 2 && word.ends_with("'s") { word[0..word.len() - 2].clone() } else { word.clone() } }
+
+priv fn span_of(text: str, start: u64, end: u64, written: str) -> Span {
+    let first = std.text.from_scalar(scalar_at(text, start))
+    let next = scalar_at(written, 0)
+    let raised = std.text.lower(first) != first && std.text.lower(written) == written && starts_sentence(text, start)
+    Span { start, end, written: if raised { "${std.text.upper(std.text.from_scalar(next))}${written[width_of(next)..written.len()]}" } else { written.clone() } }
+}
+
+priv fn starts_sentence(text: str, at: u64) -> bool {
+    let end = at
+    while end > 0 {
+        let start = std.text.floor_char_boundary(text, end - 1)
+        let c = scalar_at(text, start)
+        if c == 10 || c == 13 || c == 33 || c == 46 || c == 63 || c == 0x2026 || c == 0x964 || c == 0x965 { return true }
+        if !opens_quietly(c) { return false }
+        end = start
+    }
+    true
+}
+
+priv fn opens_quietly(c: u32) -> bool {
+    for char in " \t\"'([{“”‘’\u{a0}".chars() {
+        let known: u32 = char
+        if known == c { return true }
+    }
+    false
+}
+
+priv fn replaced(text: str, start: u64, end: u64, spans: [Span]) -> str {
+    let out = ""
+    let at = start
+    for span in spans {
+        if span.start < start || span.end > end { continue }
+        out.push(text[at..span.start])
+        out.push(span.written)
+        at = span.end
+    }
+    out.push(text[at..end])
+    out
+}

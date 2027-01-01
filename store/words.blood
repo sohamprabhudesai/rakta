@@ -1,0 +1,61 @@
+namespace rakta.store
+
+pub fn load_words(root: str) -> rakta.core.Words needs { std.sys.Fs } fails { std.sys.IoError, rakta.core.BadEntry } {
+    let text = try { std.sys.Fs.read_text(words_path(root))? } catch {
+        std.sys.IoError { kind, path } => {
+            if kind == .NotFound { return rakta.core.Words {} }
+            fail std.sys.IoError { kind, path }
+        }
+        std.Malformed { .. } => fail rakta.core.BadEntry.Damaged
+    }
+    rakta.core.Words.decode(text)?
+}
+
+pub fn correct_word(root: str, heard: str, written: str) -> bool needs { std.sys.Fs } fails { std.sys.IoError, rakta.core.BadEntry } {
+    let (words, damaged) = words_to_change(root)?
+    if !words.correct(heard, written) { return false }
+    if damaged { keep_damaged(root)? }
+    save_words(root, words)?
+    true
+}
+
+pub fn forget_word(root: str, heard: str) needs { std.sys.Fs } fails { std.sys.IoError, rakta.core.BadEntry } {
+    let (words, damaged) = words_to_change(root)?
+    words.forget(heard)
+    if damaged { keep_damaged(root)? }
+    save_words(root, words)?
+}
+
+pub fn Store.fix_word(store: Store, id: u64, heard: str, written: str) -> Option<rakta.core.Entry> needs { std.sys.Fs } fails { std.sys.IoError, rakta.core.BadEntry } {
+    let fixed = store.fix_entry(id, heard, written)?
+    let _ = correct_word(store.root, heard, written)?
+    fixed
+}
+
+priv fn words_to_change(root: str) -> (rakta.core.Words, bool) needs { std.sys.Fs } fails { std.sys.IoError, rakta.core.BadEntry } {
+    try { (load_words(root)?, false) } catch {
+        rakta.core.BadEntry.Damaged => (rakta.core.Words {}, true)
+        _ => ?
+    }
+}
+
+priv fn keep_damaged(root: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let n: u64 = 1
+    while std.sys.Fs.exists("$root/words-damaged-$n.json")? { n += 1 }
+    std.sys.Fs.rename(words_path(root), "$root/words-damaged-$n.json")?
+}
+
+priv fn save_words(root: str, words: rakta.core.Words) needs { std.sys.Fs } fails { std.sys.IoError } {
+    make_folder(root)?
+    replace_file("$root/words.tmp", words_path(root), words.encode(), .Truncate)?
+}
+
+priv fn words_path(root: str) -> str { "$root/words.json" }
+
+pub fn respell_words(root: str, old: [str], heard: [str], written: str) -> rakta.core.Words needs { std.sys.Fs } fails { std.sys.IoError, rakta.core.BadEntry } {
+    let (words, damaged) = words_to_change(root)?
+    words.respell(old, heard, written)
+    if damaged { keep_damaged(root)? }
+    save_words(root, words)?
+    words
+}

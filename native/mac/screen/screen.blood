@@ -2,4 +2,5 @@ namespace rakta.screen
 
 pub extern service ScreenLib {
     fn reduce_motion() -> bool = "rk_screen_reduce_motion"
+    fn mouse_down() -> bool = "rk_screen_mouse_down"
 }

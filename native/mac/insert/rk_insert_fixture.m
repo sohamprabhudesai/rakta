@@ -136,3 +136,9 @@ bool rk_insert_fixture_newer_copy_stays(void) {
         return stays;
     }
 }
+
+bool rk_insert_fixture_asks_itself(void) {
+    AXUIElementRef field = rk_focused_when(getpid());
+    if (field) CFRelease(field);
+    return field != NULL;
+}

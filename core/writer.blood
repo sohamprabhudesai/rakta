@@ -1,12 +1,29 @@
 namespace rakta.core
 
-pub struct Writer { priv letters: Option<Letters>, priv starts: bool }
+pub struct Writer { priv letters: Option<Letters>, priv starts: bool, priv corrector: Corrector, priv flow: Flow }
 
 pub fn Writer.new(settings: Settings) -> Writer {
-    Writer { letters: if settings.converts() { Option<Letters>.Some(Letters.new()) } else { .None }, starts: true }
+    Writer {
+        letters: if settings.converts() { Option<Letters>.Some(Letters.new()) } else { .None },
+        starts: true,
+        corrector: Corrector.new(Words {}),
+        flow: Flow {},
+    }
 }
 
-pub fn Writer.begin(mut writer: Writer) { writer.starts = true }
+pub fn Writer.learn(mut writer: Writer, words: Words) { writer.corrector = Corrector.new(words) }
+
+pub fn Writer.begin(mut writer: Writer) {
+    writer.starts = true
+    writer.flow = Flow {}
+}
+
+pub fn Writer.show(mut writer: Writer, fresh: [Part], changing: [Part]) -> Shown {
+    let settled = [respelled(p, writer.settle(p.text)) for p in fresh]
+    let guesses = writer.guess([p.text.clone() for p in changing])
+    let open = [respelled(changing[i], guesses[i]) for i in 0..guesses.len()]
+    show_fixed(writer.corrector, mut writer.flow, settled, open)
+}
 
 pub fn Writer.settle(mut writer: Writer, word: str) -> str {
     if writer.letters is .Some(letters) { return letters.write_next(word, mut writer.starts) }
@@ -20,6 +37,8 @@ pub fn Writer.guess(writer: Writer, words: [str]) -> Vec<str> {
 }
 
 pub fn Writer.whole(writer: Writer, text: str) -> str {
-    if writer.letters is .Some(letters) { return letters.write(text) }
-    text.clone()
+    if writer.letters is .Some(letters) { return writer.corrector.fix(letters.write(text)) }
+    writer.corrector.fix(text)
 }
+
+priv fn respelled(part: Part, text: str) -> Part { Part { text: text.clone(), start: part.start, end: part.end, join: part.join } }

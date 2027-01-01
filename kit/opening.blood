@@ -1,0 +1,36 @@
+namespace rakta.kit
+
+pub const OPENING_KEYS: str = "opening-keys"
+
+pub fn draw_opening<Msg>(mut v: ui.View<Msg>, opening: rakta.core.Opening) {
+    if !opening.playing() { return }
+    let room = rakta.core.Place { x: v.width(), y: v.height() }
+    let under = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(PANEL, opening.alpha())) })
+    v.stack("opening", ui.Box { w: .Fill, h: .Fill, style: under }) { mut v =>
+        v.decorative()
+        if opening.ink() > 0.0 { draw_strands(mut v, opening, room) }
+    }
+    v.rect(OPENING_KEYS, ui.Box { w: .Fixed { pt: 1.0 }, h: .Fixed { pt: 1.0 } })
+    v.on_input_masked(ui.InputMask.keys()) { move event =>
+        if event.kind is .Key { .. } | .Text { .. } { opening.touch() }
+        .Pass
+    }
+    v.describe_label("Rakta")
+}
+
+priv fn draw_strands<Msg>(mut v: ui.View<Msg>, opening: rakta.core.Opening, room: rakta.core.Place) {
+    let tris: Vec<ui.engine.TriInst> = Vec.with_capacity(20000)
+    for strand in opening.strands(room) {
+        if !strand.gap.is_empty() { vessel(mut tris, strand.gap, strand.gap_width(room), paint(PANEL), 1.0) }
+        vessel(mut tris, strand.spots, 0.0, paint(WALL_RED), 1.0)
+        vessel(mut tris, strand.spots, -rakta.core.WALL, paint(PLASMA), 1.0)
+        for disc in strand.discs { cell(mut tris, strand.spots, disc, 1.0) }
+    }
+    let veil = 1.0 - opening.ink()
+    if veil > 0.0 {
+        let corners = [Spoke { x: 0.0, y: 0.0 }, Spoke { x: room.x, y: 0.0 }, Spoke { x: room.x, y: room.y }, Spoke { x: 0.0, y: room.y }]
+        tris.push(tri(corners[0], corners[1], corners[2], paint(PANEL), veil, ui.engine.TRI_SHARP_CA))
+        tris.push(tri(corners[0], corners[2], corners[3], paint(PANEL), veil, ui.engine.TRI_SHARP_AB))
+    }
+    v.tris(tris)
+}

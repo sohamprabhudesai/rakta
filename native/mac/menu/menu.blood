@@ -7,6 +7,8 @@ pub extern service MenuLib {
     fn choice(group: u32, name: [u8]) -> () = "rk_menu_choice"
     fn tick(group: u32, choice: u32, on: bool) -> () = "rk_menu_tick"
     fn chosen(group: u32) -> i32 = "rk_menu_chosen"
+    fn opened() -> bool = "rk_menu_opened"
+    fn step_back() -> () = "rk_menu_step_back"
     fn action(name: [u8]) -> () = "rk_menu_action"
     fn acted() -> i32 = "rk_menu_acted"
     fn alert(title: [u8], text: [u8], wait: bool) -> () = "rk_menu_alert"

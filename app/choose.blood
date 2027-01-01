@@ -37,7 +37,7 @@ priv fn hear_choice(mut s: State, root: str) needs { rakta.menu.MenuLib, std.sys
     if !(s.now is .Ready) { tell(mut s, "${wanted.pack.name()} starts after the next dictation", false, .None)? }
 }
 
-priv fn choose_again(mut r: ui.app.Runner<Win, Msg>, mut s: State, root: str, reason: str, in_app: bool) -> bool needs { rakta.menu.MenuLib, std.sys.Fs, std.sys.Stdio, ui.WindowHost } fails { std.sys.IoError } {
+priv fn choose_again(mut r: ui.app.Runner<Win, Msg>, mut s: State, asks: std.sync.Channel<Errand>, answers: std.sync.Channel<Shelved>, root: str, reason: str, in_app: bool) -> bool needs { rakta.menu.MenuLib, rakta.screen.ScreenLib, std.sys.Clock, std.sys.Fs, std.sys.Stdio, ui.WindowHost } fails { std.sys.IoError } {
     let pack = s.settings.pack
     let fix = if in_app { "run scripts/build-app.sh and update Rakta" } else { "run scripts/get-models.sh ${pack.file()} and start Rakta again" }
     s.waiting = true
@@ -47,7 +47,7 @@ priv fn choose_again(mut r: ui.app.Runner<Win, Msg>, mut s: State, root: str, re
     rakta.menu.alert("Rakta cannot use the ${pack.name()} speech pack", "$reason\n\nChoose another speech pack in Rakta's menu, or $fix.")
     say(reason)?
     while !s.reload {
-        if !turn(mut r, mut s) { return false }
+        if !turn(mut r, mut s, asks, answers) { return false }
         hear_choice(mut s, root)?
     }
     rakta.menu.MenuLib.dismiss()

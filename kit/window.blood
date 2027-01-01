@@ -79,16 +79,16 @@ priv fn nav_button<Msg>(mut v: ui.View<Msg>, name: str, here: bool, move msg: Ms
 }
 
 pub fn page_head<Msg: std.Storable>(mut v: ui.View<Msg>, title: str, note: str, side: |mut ui.View<Msg>| -> ()) {
-    head(mut v, title, note, DISPLAY_PT, 46.0, .Bold, 0.0, side)
+    head(mut v, "head", title, note, DISPLAY_PT, 46.0, .Bold, 0.0, side)
 }
 
-pub fn block_head<Msg: std.Storable>(mut v: ui.View<Msg>, title: str, note: str, side: |mut ui.View<Msg>| -> ()) {
-    head(mut v, title, note, HEADING_PT, 32.5, .Semibold, BLOCK_ABOVE, side)
+pub fn block_head<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, title: str, note: str, side: |mut ui.View<Msg>| -> ()) {
+    head(mut v, key, title, note, HEADING_PT, 32.5, .Semibold, BLOCK_ABOVE, side)
 }
 
-priv fn head<Msg: std.Storable>(mut v: ui.View<Msg>, title: str, note: str, size: f32, pitch: f32, weight: Weight, above: f32, side: |mut ui.View<Msg>| -> ()) {
+priv fn head<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, title: str, note: str, size: f32, pitch: f32, weight: Weight, above: f32, side: |mut ui.View<Msg>| -> ()) {
     let pad = ui.Insets { top: above, bottom: HEAD_BELOW }
-    v.row(if above > 0.0 { "block" } else { "head" }, ui.Box { align: .End, justify: .SpaceBetween, gap: HEAD_GAP, pad }) { mut v =>
+    v.row(key, ui.Box { align: .End, justify: .SpaceBetween, gap: HEAD_GAP, pad }) { mut v =>
         v.col("titles", ui.Box { w: .Fill, gap: 4.0 }) { mut v =>
             write(mut v, "title", title, size, weight, TEXT, pitch)
             v.describe_heading()

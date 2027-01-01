@@ -22,3 +22,8 @@ test "the menu bar icon comes from the bundle when there is one" {
     assert menu_icon("/A/Rakta.app/Contents/MacOS/Rakta") == "/A/Rakta.app/Contents/Resources/menubar.svg"
     assert menu_icon("build/rakta") == "design/logo/menubar-ra.svg"
 }
+
+test "the letters come from the bundle when there is one" {
+    assert font_folder("/A/Rakta.app/Contents/MacOS/Rakta") == "/A/Rakta.app/Contents/Resources/fonts"
+    assert font_folder("build/rakta") == "kit/fonts"
+}

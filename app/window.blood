@@ -1,0 +1,154 @@
+namespace rakta
+
+priv const LOOK_EVERY_NS: u64 = 1000000000
+
+priv const WORDS_DAMAGED: str = "Your corrected words could not be read. Adding a word starts a new list and keeps the old file."
+priv const WORDS_NEWER: str = "Your corrected words were saved by a newer Rakta, so this one cannot show or change them."
+
+priv enum Shelved { Read { lines: Vec<rakta.core.DiaryLine>, damaged: u64 }, Unread, Erased { id: u64 }, NotErased { id: u64 }, Fixed { line: rakta.core.DiaryLine, remembered: bool }, NotFixed, Words { spellings: Vec<rakta.core.Spelling> }, NoWords { reason: str } }
+
+priv enum Errand { Read, Change { change: rakta.kit.Change } }
+
+priv fn mind_shelf(root: str, asks: std.sync.Channel<Errand>, answers: std.sync.Channel<Shelved>) needs { std.sys.Clock, std.sys.Fs } {
+    while (try asks.recv()) is .Ok(errand) { let _ = answers.send(do_errand(root, errand)) }
+}
+
+priv fn do_errand(root: str, errand: Errand) -> Shelved needs { std.sys.Clock, std.sys.Fs } {
+    match errand {
+        .Read => try { read_shelf(root)? } catch { std.sys.IoError { .. } => Shelved.Unread }
+        .Change { change } => match change {
+            .Erase { id } => try {
+                rakta.store.Store.at(root).remove(id)?
+                Shelved.Erased { id }
+            } catch { std.sys.IoError { .. } => Shelved.NotErased { id } }
+            .Fix { id, heard, written } => try { fix(root, id, heard, written)? } catch { std.sys.IoError { .. } => Shelved.NotFixed }
+            .Words => try { Shelved.Words { spellings: rakta.store.load_words(root)?.spellings() } } catch {
+                rakta.core.BadEntry.Newer => Shelved.NoWords { reason: WORDS_NEWER }
+                rakta.core.BadEntry.Damaged => Shelved.NoWords { reason: WORDS_DAMAGED }
+                std.sys.IoError { .. } => Shelved.NoWords { reason: "Your corrected words could not be read." }
+            }
+            .Respell { old, heard, written } => try { Shelved.Words { spellings: rakta.store.respell_words(root, old, heard, written)?.spellings() } } catch {
+                rakta.core.BadEntry.Newer => Shelved.NoWords { reason: WORDS_NEWER }
+                rakta.core.BadEntry.Damaged | std.sys.IoError { .. } => Shelved.NoWords { reason: "That change could not be saved." }
+            }
+        }
+    }
+}
+
+priv fn fix(root: str, id: u64, heard: str, written: str) -> Shelved needs { std.sys.Clock, std.sys.Fs } fails { std.sys.IoError } {
+    let .Some(entry) = rakta.store.Store.at(root).fix_entry(id, heard, written)? else { return .NotFixed }
+    let remembered = try { rakta.store.correct_word(root, heard, written)? } catch { std.sys.IoError { .. } | rakta.core.BadEntry.Damaged | rakta.core.BadEntry.Newer => false }
+    .Fixed { line: line_of(entry), remembered }
+}
+
+priv fn read_shelf(root: str) -> Shelved needs { std.sys.Clock, std.sys.Fs } fails { std.sys.IoError } {
+    let found = rakta.store.Store.at(root).load()?
+    .Read { lines: [line_of(entry) for entry in found.entries], damaged: found.damaged }
+}
+
+priv fn line_of(entry: rakta.core.Entry) -> rakta.core.DiaryLine needs { std.sys.Clock } { rakta.core.DiaryLine.new(entry, local_time(entry.at_ms)) }
+
+priv fn local_time(ms: u64) -> rakta.core.When needs { std.sys.Clock } {
+    let at = std.time.Timestamp { ns: (ms * 1000000).to_i64() }
+    rakta.core.When.of(std.time.local(at) catch { std.sys.IoError { .. } => std.time.utc(at) })
+}
+
+priv fn letters_from(folder: str) -> ui.app.FontSet {
+    let fonts = ui.app.FontSet.new()
+    for face in rakta.kit.typefaces() { fonts.add(face.face, "$folder/${face.file}") }
+    fonts
+}
+
+priv fn main_window(s: State) -> ui.app.WindowSpec {
+    ui.app.WindowSpec {
+        kind: .Standard {
+            initial_size: ui.Size.new(rakta.kit.WINDOW_WIDTH, rakta.kit.WINDOW_HEIGHT)
+            min: .Some(ui.Size.new(rakta.kit.WINDOW_MIN_WIDTH, rakta.kit.WINDOW_MIN_HEIGHT))
+            toolbar: .Unified {}
+        }
+        motion: if s.calm { .Reduced } else { .Full }
+    }
+}
+
+priv fn draw_desk(s: State, mut v: ui.View<Msg>) {
+    s.desk.draw(mut v, rakta.kit.TRAFFIC_LIGHTS, { move msg => Msg.Desk { act: move msg } }) { mut v, page =>
+        match page {
+            .Home | .Words => {}
+            .Models => rakta.kit.page_head(mut v, "Models", "Not built yet. Choose the speech pack from Rakta's icon in the menu bar.") { mut _v => }
+            .Settings => rakta.kit.page_head(mut v, "Settings", "Not built yet. Rakta's icon in the menu bar has the choices there are so far.") { mut _v => }
+        }
+    }
+}
+
+priv fn tend_window(mut r: ui.app.Runner<Win, Msg>, mut s: State, asks: std.sync.Channel<Errand>, answers: std.sync.Channel<Shelved>) needs { rakta.menu.MenuLib, rakta.screen.ScreenLib, std.sys.Clock, ui.WindowHost } {
+    let now = std.perf.now_ns()
+    if rakta.menu.MenuLib.opened() { open_window(mut r, mut s, asks) }
+    if s.leaving {
+        s.leaving = false
+        let _ = r.with_window(.Line) { mut w => let _ = w.set_dock_icon_visible(false) }
+        rakta.menu.MenuLib.step_back()
+    }
+    while answers.try_recv() is .Ok(answer) {
+        match move answer {
+            .Read { lines, damaged } => {
+                s.desk.fill(lines)
+                if damaged > 0 { s.desk.warn(if damaged == 1 { "One dictation could not be read." } else { "$damaged dictations could not be read." }) }
+            }
+            .Unread => {
+                s.desk.fill([])
+                s.desk.warn("Your history could not be read.")
+                s.asked = false
+            }
+            .Erased { id } => s.desk.drop(id)
+            .NotErased { id } => s.desk.not_erased(id)
+            .Fixed { line, remembered } => s.desk.fixed(move line, remembered)
+            .NotFixed => s.desk.not_fixed()
+            .Words { spellings } => s.desk.words_are(move spellings)
+            .NoWords { reason } => s.desk.no_words(reason)
+        }
+        r.invalidate(.Main)
+    }
+    for change in s.desk.take_changes() { let _ = asks.send(.Change { change: change.clone() }) }
+    if !s.desk.shown { return }
+    if now - s.looked_ns > LOOK_EVERY_NS {
+        s.looked_ns = now
+        if look_at_clock(mut s) { r.invalidate(.Main) }
+    }
+    if s.desk.take_copy() is .Some(text) { let _ = r.with_window(.Main) { mut w => let _ = w.clipboard_write(text) } }
+    if s.desk.opening.playing() {
+        if s.opened_ns == 0 { let _ = r.send(mut s, .Main, .Desk { act: .Opened }, on) } else { s.desk.opening.step((now - s.opened_ns).to_f32() / 1000000000.0) }
+        s.opened_ns = now
+        s.desk.opening.mouse(rakta.screen.ScreenLib.mouse_down())
+        r.invalidate(.Main)
+    }
+}
+
+priv fn open_window(mut r: ui.app.Runner<Win, Msg>, mut s: State, asks: std.sync.Channel<Errand>) needs { rakta.screen.ScreenLib, std.sys.Clock, ui.WindowHost } {
+    if s.desk.shown {
+        let _ = r.with_window(.Main) { mut w => w.set_visible(true) }
+        return
+    }
+    if !s.asked { s.asked = asks.send(.Read).is_ok() }
+    let _ = r.with_window(.Line) { mut w => let _ = w.set_dock_icon_visible(true) }
+    s.calm = rakta.screen.ScreenLib.reduce_motion()
+    s.opened_ns = 0
+    let _ = look_at_clock(mut s)
+    s.desk.open(s.calm)
+}
+
+priv fn look_at_clock(mut s: State) -> bool needs { std.sys.Clock } {
+    let now_ms = (std.sys.Clock.wall().ns / 1000000).to_u64()
+    s.desk.look(local_time(now_ms).day, now_ms)
+}
+
+priv fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
+    match move msg {
+        .Undo => s.undo = true
+        .Hold { hold } => s.motion.follow(hold, room_of(screen_of(s)))
+        .Desk { act } => {
+            let was_shown = s.desk.shown
+            s.desk.on(move act, mut cmds, { move msg => Msg.Desk { act: move msg } })
+            s.leaving = s.leaving || was_shown && !s.desk.shown
+        }
+    }
+}

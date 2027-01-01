@@ -85,6 +85,10 @@ priv fn dictate(seen: Seen, settings: rakta.core.Settings, samples: [f32], root:
                 if !changing.is_empty() { guesses += 1 }
                 ""
             }
+            .Kept { entry } => {
+                assert entry.id > 0
+                ""
+            }
             _ => "other "
         })
     }
@@ -145,12 +149,16 @@ test "live words are shown in the letters that will be inserted" {
 }
 
 priv fn write_heard(seen: Seen, settings: rakta.core.Settings, text: str, root: str) -> str needs { std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
+    write_with(seen, rakta.core.Writer.new(settings), text, root)?
+}
+
+priv fn write_with(seen: Seen, writer: rakta.core.Writer, text: str, root: str) -> str needs { std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
     let events: std.sync.Channel<Heard> = std.sync.Channel.unbounded()
     let news: std.sync.Channel<News> = std.sync.Channel.unbounded()
     provide { Fake(seen) } {
         let keeper = Keeper.new(root)
-        keep_spelled(mut keeper, rakta.core.Writer.new(settings), 1, text, std.perf.now_ns())
-        keeper.save(1, events)
+        keep_spelled(mut keeper, writer, 1, text, std.perf.now_ns())
+        keeper.save(1, events, news)
         keeper.insert(1, events, news)
         keeper.close(news)
     }
@@ -180,6 +188,80 @@ test "a recording whose live session broke is heard again from the start" {
         let text = words_of(mut asr, "en", Recording { id: .Some(1), samples: clip()?, whole: false })?
         asr.unload()
         assert text == SPOKEN
+    }
+}
+
+test "a corrected word is right in the live words, the inserted text and history" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("rakta-corrected")?
+        defer tmp.close() ?? ()
+        let words = rakta.core.Words {}
+        assert words.correct("blocars", "blockers") && words.correct("oh auth", "OAuth")
+        let writer = rakta.core.Writer.new(rakta.core.Settings { pack: .Hindi })
+        writer.learn(words)
+        let first = spelled(mut writer, rakta.asr.Update { fresh: heard("ब्लॉकर्स oh"), changing: heard("au") })
+        assert rakta.asr.text_of(first.fresh) == "Blockers"
+        assert rakta.asr.text_of(first.changing) == "oh au"
+        let second = spelled(mut writer, rakta.asr.Update { fresh: heard("auth hai."), changing: [] })
+        assert rakta.asr.text_of(second.fresh) == "OAuth hai."
+        let seen = fresh_seen("Blockers OAuth hai.")
+        assert write_with(seen, writer, "ब्लॉकर्स oh auth hai.", tmp.path())? == "Blockers OAuth hai."
+        assert seen.right.load(.SeqCst)
+    }
+}
+
+test "a dictation uses the corrections on disk" {
+    provide { std.sys.Host, rakta.asr.TinyAsr } {
+        let tmp = std.r#test.TempDir.with_prefix("rakta-corrected")?
+        defer tmp.close() ?? ()
+        assert rakta.store.correct_word(tmp.path(), "fellow americans", "friends")?
+        let jobs: std.sync.Channel<Job> = std.sync.Channel.unbounded()
+        defer jobs.release()
+        let events: std.sync.Channel<Heard> = std.sync.Channel.unbounded()
+        defer events.release()
+        let news: std.sync.Channel<News> = std.sync.Channel.unbounded()
+        defer news.release()
+        speak(jobs, 1, clip()?)
+        let _ = jobs.send(.Finish { id: 1, released: std.perf.now_ns() })
+        let _ = jobs.send(.Save { id: 1 })
+        jobs.close()
+        provide { Fake(fresh_seen("")) } { write_down(tmp.path(), ["models"], rakta.core.Settings {}, jobs, events, news) }
+        let live = ""
+        while news.try_recv() is .Ok(item) {
+            if item is .Words { fresh, changing, .. } { live.push("${rakta.asr.text_of(fresh)} ${rakta.asr.text_of(changing)} ") }
+        }
+        assert live.contains("my friends")
+        assert rakta.store.Store.open(tmp.path())?.load()?.entries[0].text.starts_with("And so my friends.")
+    }
+}
+
+test "each dictation picks up the latest corrections, and an unreadable file is reported once" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("rakta-corrected")?
+        defer tmp.close() ?? ()
+        let root = tmp.path()
+        let news: std.sync.Channel<News> = std.sync.Channel.unbounded()
+        defer news.release()
+        let writer = rakta.core.Writer.new(rakta.core.Settings {})
+        let warned = false
+        learn(root, mut writer, mut warned, news)
+        assert writer.whole("nita") == "nita"
+        assert rakta.store.correct_word(root, "nita", "Neeto")?
+        learn(root, mut writer, mut warned, news)
+        assert writer.whole("nita") == "Neeto"
+        rakta.store.forget_word(root, "nita")?
+        learn(root, mut writer, mut warned, news)
+        assert writer.whole("nita") == "nita"
+        assert news.try_recv().is_err()
+        assert rakta.store.correct_word(root, "nita", "Neeto")?
+        learn(root, mut writer, mut warned, news)
+        for text in ["{", "{\"version\":2}"] {
+            std.sys.write_text("$root/words.json", text)?
+            learn(root, mut writer, mut warned, news)
+            assert writer.whole("nita") == "Neeto"
+        }
+        assert news.try_recv() is .Ok(.Failed { .. })
+        assert news.try_recv().is_err()
     }
 }
 

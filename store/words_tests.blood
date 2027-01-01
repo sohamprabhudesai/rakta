@@ -1,0 +1,128 @@
+namespace rakta.store
+
+priv fn known(root: str) -> str needs { std.sys.Fs } {
+    try { std.text.join(["${c.heard}>${c.written}" for c in load_words(root)?.corrections], ", ") } catch {
+        std.sys.IoError { .. } => "unreadable"
+        rakta.core.BadEntry.Damaged => "damaged"
+        rakta.core.BadEntry.Newer => "newer"
+    }
+}
+
+test "corrections are listed, changed and removed, privately, beside the history" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("rakta-words")?
+        defer tmp.close() ?? ()
+        let root = "${tmp.path()}/Rakta"
+        assert known(root) == ""
+        assert correct_word(root, "blocars", "blokers")?
+        assert correct_word(root, "nita", "Neeto")?
+        assert correct_word(root, "Blocars", "blockers")?
+        assert known(root) == "Blocars>blockers, nita>Neeto"
+        assert !correct_word(root, "?", "x")?
+        forget_word(root, "BLOCARS")?
+        assert known(root) == "nita>Neeto"
+        assert mode("$root/words.json")? == 384
+        assert mode(root)? == 448
+        assert std.sys.Fs.list(root)?.len() == 1
+    }
+}
+
+test "a cut-off save of the words does not stop the next one" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("rakta-words")?
+        defer tmp.close() ?? ()
+        put("${tmp.path()}/words.tmp", "{\"ver")?
+        assert known(tmp.path()) == ""
+        assert correct_word(tmp.path(), "nita", "Neeto")?
+        assert known(tmp.path()) == "nita>Neeto"
+    }
+}
+
+test "a damaged words file is reported, and kept under its own name when it is replaced" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("rakta-words")?
+        defer tmp.close() ?? ()
+        let root = tmp.path()
+        put("$root/words.json", "first {")?
+        assert known(root) == "damaged"
+        assert !correct_word(root, "?", "x")?
+        assert std.sys.Fs.list(root)?.len() == 1
+        assert correct_word(root, "nita", "Neeto")?
+        assert known(root) == "nita>Neeto"
+        assert std.sys.Fs.read_text("$root/words-damaged-1.json")? == "first {"
+        assert correct_word(root, "blocars", "blockers")?
+        assert std.sys.Fs.list(root)?.len() == 2
+        std.sys.write_text("$root/words.json", "second {")?
+        forget_word(root, "nita")?
+        assert known(root) == ""
+        assert std.sys.Fs.read_text("$root/words-damaged-1.json")? == "first {"
+        assert std.sys.Fs.read_text("$root/words-damaged-2.json")? == "second {"
+    }
+}
+
+test "words from a newer Rakta are left alone" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("rakta-words")?
+        defer tmp.close() ?? ()
+        let path = "${tmp.path()}/words.json"
+        put(path, "{\"version\":2,\"later\":true}")?
+        assert known(tmp.path()) == "newer"
+        let corrected: Option<bool> = try correct_word(tmp.path(), "nita", "Neeto")
+        let forgotten: Option<()> = try forget_word(tmp.path(), "nita")
+        assert corrected is .None && forgotten is .None
+        assert std.sys.Fs.read_text(path)? == "{\"version\":2,\"later\":true}"
+    }
+}
+
+test "fixing a word changes that entry, remembers the word and leaves the rest" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("rakta-words")?
+        defer tmp.close() ?? ()
+        let store = Store.open(tmp.path())?
+        let app = rakta.core.App { id: "a", name: "A" }
+        let first = store.save("The basic blocars.", app, 1000)?
+        store.settle(mut first, .Inserted { by: .Paste, confirmed: true, clipboard_kept: true }, true)?
+        let _ = store.save("More blocars.", app, 2000)?
+        let fixed = store.fix_word(first.id, "blocars", "blockers")?
+        let wanted = rakta.core.Entry { id: 1000, at_ms: 1000, text: "The basic blockers.", app: app.clone(), fate: .Inserted }
+        assert fixed == .Some(wanted.clone())
+        let found = Store.open(tmp.path())?.load()?
+        assert [e.text.clone() for e in found.entries] == ["More blocars.", "The basic blockers."]
+        assert found.entries[1] == wanted
+        assert known(tmp.path()) == "blocars>blockers"
+        assert store.fix_word(first.id, "blockers", " ")? == .None
+        assert store.fix_word(3000, "nita", "Neeto")? == .None
+        assert known(tmp.path()) == "blocars>blockers, nita>Neeto"
+        assert std.sys.Fs.list("${tmp.path()}/history")?.len() == 2
+    }
+}
+
+test "an entry is fixed even when the words file is from a newer Rakta" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("rakta-words")?
+        defer tmp.close() ?? ()
+        let store = Store.open(tmp.path())?
+        let entry = store.save("blocars", rakta.core.App { id: "a", name: "A" }, 1000)?
+        put("${tmp.path()}/words.json", "{\"version\":2}")?
+        let fixed: Option<Option<rakta.core.Entry>> = try store.fix_word(entry.id, "blocars", "blockers")
+        assert fixed is .None
+        assert store.load()?.entries[0].text == "blockers"
+    }
+}
+
+test "a word is added, changed and removed in one save each" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("rakta-words")?
+        defer tmp.close() ?? ()
+        let root = tmp.path()
+        assert respell_words(root, [], ["pria", "preeya"], "Priya")?.spellings().len() == 1
+        assert known(root) == "pria>Priya, preeya>Priya"
+        let _ = respell_words(root, ["pria", "preeya"], ["priyah"], "Priya")?
+        assert known(root) == "priyah>Priya"
+        assert respell_words(root, ["priyah"], [], "")?.corrections.is_empty()
+        assert known(root) == ""
+        put("$root/words.json", "{\"version\":2,\"later\":true}")?
+        let changed: Option<rakta.core.Words> = try respell_words(root, [], ["nita"], "Neeto")
+        assert changed is .None && known(root) == "newer"
+    }
+}

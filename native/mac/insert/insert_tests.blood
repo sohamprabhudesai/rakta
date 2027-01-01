@@ -15,6 +15,7 @@ priv extern service Fixture {
     fn holds(window: rakta.insert.Window, text: [u8]) -> bool = "rk_insert_fixture_holds"
     fn close(window: rakta.insert.Window) -> () = "rk_insert_fixture_close"
     fn clipboard_returns(items: std.ffi.CSize) -> bool = "rk_insert_fixture_clipboard_returns"
+    fn asks_itself() -> bool = "rk_insert_fixture_asks_itself"
     fn newer_copy_stays() -> bool = "rk_insert_fixture_newer_copy_stays"
 }
 
@@ -155,5 +156,14 @@ test "the app in front has a name" {
     provide { InsertLib } {
         let app = app_in_front()
         assert !app.id.is_empty() || !app.name.is_empty()
+    }
+}
+
+test "Rakta never asks its own window what is focused, because only the main thread may" {
+    provide { Fixture, InsertLib } {
+        let window = Fixture.open(.Plain, std.bytes.of_str("one"), std.ffi.CSize.from_u64(0), std.ffi.CSize.from_u64(0))
+        let asked = Fixture.asks_itself()
+        Fixture.close(window)
+        assert !asked
     }
 }

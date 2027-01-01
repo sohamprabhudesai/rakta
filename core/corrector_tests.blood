@@ -1,0 +1,46 @@
+namespace rakta.core
+
+priv fn fixes(pairs: [(str, str)]) -> Corrector { Corrector.new(learned(pairs)) }
+
+test "a word is corrected whatever its capitals and the punctuation around it" {
+    let corrector = fixes([("blocars", "blockers"), ("nita", "Neeto")])
+    assert corrector.fix("Any blocars, (BLOCARS), \"blocars\"… blocars/nita NITA।") == "Any blockers, (blockers), \"blockers\"… blockers/Neeto Neeto।"
+    assert corrector.fix("कल nita ki meeting hai, blocars-free") == "कल Neeto ki meeting hai, blockers-free"
+    assert corrector.fix("") == ""
+}
+
+test "only whole words change" {
+    let corrector = fixes([("bas", "bus"), ("don", "Dawn"), ("5", "five"), ("c", "sea"), ("मी", "me")])
+    let text = "basic abas bas_1 don't don’t 3.5 5,000 c++ C# मीटिंग"
+    assert corrector.fix(text) == text
+    assert corrector.fix("bas don 5. c, मी") == "bus Dawn five. sea, me"
+}
+
+test "one word replaces several and several replace one" {
+    let corrector = fixes([("oh auth", "OAuth"), ("followup", "follow up"), ("node.js", "Node")])
+    assert corrector.fix("Use oh auth, Oh-Auth or oh  auth. A followup in node.js!") == "Use OAuth, OAuth or OAuth. A follow up in Node!"
+    assert corrector.fix("oh, auth. oh") == "oh, auth. oh"
+}
+
+test "the longest correction wins" {
+    let corrector = fixes([("oh", "O"), ("oh auth", "OAuth"), ("oh auth two", "OAuth 2"), ("auth two", "wrong")])
+    assert corrector.fix("oh auth two, oh auth to, oh") == "OAuth 2, OAuth to, O"
+}
+
+test "corrections never chain" {
+    let words = Words { corrections: [Correction { heard: "a1", written: "b1" }, Correction { heard: "b1", written: "a1" }, Correction { heard: "b1 c1", written: "no" }] }
+    assert Corrector.new(words).fix("a1 b1 a1 c1") == "b1 a1 b1 c1"
+}
+
+test "names keep their possessive" {
+    let corrector = fixes([("nita", "Neeto"), ("nita's", "Neetos")])
+    assert corrector.fix("nita's") == "Neetos"
+    assert fixes([("nita", "Neeto")]).fix("Nita's and nita’s plan") == "Neeto's and Neeto’s plan"
+}
+
+test "a sentence keeps its capital unless the correction has its own" {
+    let corrector = fixes([("blocars", "blockers"), ("i phone", "iPhone"), ("ko", "ko")])
+    assert corrector.fix("Blocars first. Blocars next, Blocars last\nBlocars") == "Blockers first. Blockers next, blockers last\nBlockers"
+    assert corrector.fix("I phone. \"Blocars.\" \"Blocars\"") == "iPhone. \"Blockers.\" \"Blockers\""
+    assert fixes([("Ko", "ko")]).fix("Monday Ko") == "Monday ko"
+}
