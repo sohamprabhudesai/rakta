@@ -1,0 +1,64 @@
+namespace rakta.clip
+
+priv const RATE: u64 = 16000
+priv const STEP: u64 = 1600
+
+pub const SPOKEN: str = "And so my fellow Americans. Ask not what your country can do for you. Ask what you can do for your country."
+
+pub struct Files { pub model: str, pub vad: str, pub clip: str }
+
+pub struct Heard { pub text: str, pub clip_ms: u64, pub load_ms: u64, pub work_ms: u64 }
+
+@derive(Eq, Show)
+pub struct Trouble { pub reason: str }
+
+pub fn files_in(folder: str) -> Files {
+    Files { model: "$folder/en-ru-uk.tzf", vad: "$folder/silero_vad.onnx", clip: "$folder/jfk.wav" }
+}
+
+pub fn hear(files: Files) -> Heard needs { std.sys.Fs, rakta.asr.TinyAsr } fails { Trouble } {
+    try {
+        let samples = samples_in(std.sys.Fs.read(files.clip)?)?
+        let begun = std.perf.now_ns()
+        let asr = rakta.asr.Asr.load(files.model, files.vad)?
+        let loaded = std.perf.now_ns()
+        let text = try { say_back(mut asr, samples)? } catch {
+            rakta.asr.Failure { reason } => {
+                asr.unload()
+                fail Trouble { reason }
+            }
+        }
+        let done = std.perf.now_ns()
+        asr.unload()
+        Heard { text, clip_ms: samples.len() * 1000 / RATE, load_ms: (loaded - begun) / 1000000, work_ms: (done - loaded) / 1000000 }
+    } catch {
+        std.sys.IoError { kind, .. } => fail Trouble { reason: "the clip could not be read: $kind" }
+        rakta.asr.Failure { reason } => fail Trouble { reason }
+        Trouble { reason } => fail Trouble { reason }
+    }
+}
+
+priv fn say_back(mut asr: rakta.asr.Asr, samples: [f32]) -> str needs { rakta.asr.TinyAsr } fails { rakta.asr.Failure } {
+    asr.start("en", "")?
+    let at: u64 = 0
+    while at < samples.len() {
+        let end = std.num.min(at + STEP, samples.len())
+        asr.push(samples[at..end])?
+        at = end
+    }
+    asr.finish()?
+}
+
+pub fn samples_in(wav: [u8]) -> Vec<f32> fails { Trouble } {
+    let at: u64 = 12
+    while at + 8 <= wav.len() {
+        let size = std.bytes.load_u32_le(wav, at + 4).to_u64()
+        let first = at + 8
+        if wav[at..at + 4] == std.bytes.of_str("data") {
+            let count = std.num.min(size, wav.len() - first) / 2
+            return [std.bytes.load_i16_le(wav, first + i * 2).to_f32() / 32768.0 for i in 0..count]
+        }
+        at = first + size + size % 2
+    }
+    fail Trouble { reason: "the clip has no sound in it" }
+}
