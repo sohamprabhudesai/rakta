@@ -1,0 +1,45 @@
+namespace rakta.window
+
+priv fn show_packs(mut s: State, name: str) {
+    let some: u64 = 20000000
+    let (state, trouble): (rakta.core.PackState, Option<rakta.core.PackTrouble>) = if name == "download" || name == "menu" {
+        (.Fetching { have: some }, .None)
+    } else if name == "lost" {
+        (.Retrying { have: some }, .None)
+    } else if name == "paused" {
+        (.Paused { have: some }, .None)
+    } else if name == "checking" {
+        (.Checking, .None)
+    } else if name == "here" || name == "delete" {
+        (.Kept, .None)
+    } else if name == "damaged" {
+        (.Damaged, .None)
+    } else if name == "spoiled" {
+        (.Absent, .Some(.Spoiled))
+    } else if name == "full" {
+        (.Absent, .Some(.NoRoom { needed: rakta.core.Pack.Hindi.facts().room(0), free: 84000000 }))
+    } else {
+        (.Absent, .None)
+    }
+    s.desk.packs.rack.loaded = .Some(.English)
+    s.desk.packs.rack.hear(rakta.core.PackNews { pack: .English, state: if name == "here" { .Kept } else { .Included }, trouble: .None, turn: 0 })
+    s.desk.packs.rack.hear(rakta.core.PackNews { pack: .Hindi, state, trouble, turn: 0 })
+    if name == "menu" { s.desk.packs.rack.next = .Some(.Hindi) }
+    if name == "delete" {
+        let cmds = ui.Cmds.new<Msg>()
+        on(mut s, .Desk { act: .Pack { pack: .Hindi, act: .Delete } }, mut cmds)
+    }
+    let _ = s.desk.packs.step(0.0, true)
+}
+
+priv fn tend_packs(mut s: State, orders: std.sync.Channel<rakta.core.PackOrder>, news: std.sync.Channel<rakta.core.PackNews>, live: bool, seconds: f32, calm: bool) -> bool {
+    for order in s.desk.packs.rack.take_orders() { if live { let _ = orders.send(order) } }
+    while news.try_recv() is .Ok(item) { s.desk.packs.rack.hear(item) }
+    if s.desk.packs.rack.take_ready() is .Some(pack) {
+        s.desk.packs.rack.used = pack
+        s.desk.packs.rack.loaded = .Some(pack)
+    }
+    let _ = s.desk.packs.rack.take_missed()
+    let moving = s.desk.packs.step(seconds, calm)
+    s.desk.packs.rack.take_fresh() || moving
+}

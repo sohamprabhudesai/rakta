@@ -1,0 +1,50 @@
+namespace rakta.core
+
+pub const MODELS_URL: str = "https://huggingface.co/TelegramMessenger/TinyASR/resolve/0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239/models"
+
+priv const SPARE_ROOM: u64 = 50000000
+priv const MEGABYTE: u64 = 1000000
+
+@derive(Eq, Show)
+pub struct PackFacts { pub packed: u64, pub unpacked: u64, pub packed_sum: str, pub unpacked_sum: str }
+
+@derive(Copy, Eq, Show)
+pub enum PackTrouble { NoRoom { needed: u64, free: u64 }, Refused, Busy, Spoiled, NotSaved, NotDeleted }
+
+pub fn Pack.facts(pack: Pack) -> PackFacts {
+    match pack {
+        .English => PackFacts {
+            packed: 33400935
+            unpacked: 38257705
+            packed_sum: "5215d4e6c90b9c119f1267862d83833ba5b6ea9c28c5df4ebefe4265e26f2f53"
+            unpacked_sum: "78ab8bfdf294829dcc804ec9403283bb9ce4e69483ea59812c49ea5934b7ee69"
+        }
+        .Hindi => PackFacts {
+            packed: 31845582
+            unpacked: 42916681
+            packed_sum: "e3e961db0dfb0fc7508b70015280a1e7aae97d5a458840ca08b7d475e59a94ed"
+            unpacked_sum: "8b936c34c4aa1857425c016e5e304db87419129d3509835fd539ade5ddd4a133"
+        }
+    }
+}
+
+pub fn Pack.title(pack: Pack) -> str { "TinyASR ${pack.name()}" }
+
+pub fn Pack.speaks(pack: Pack) -> str { match pack { .English => "English", .Hindi => "Hindi, with English words mixed in" } }
+
+pub fn Pack.address(pack: Pack, base: str) -> str { "$base/${pack.file()}.gz" }
+
+pub fn PackFacts.room(facts: PackFacts, have: u64) -> u64 { facts.packed - std.num.min(have, facts.packed) + facts.unpacked + SPARE_ROOM }
+
+pub fn megabytes(bytes: u64) -> u64 { (bytes + MEGABYTE / 2) / MEGABYTE }
+
+pub fn PackTrouble.text(trouble: PackTrouble) -> str {
+    match trouble {
+        .NoRoom { needed, free } => "There is not enough free space. This needs ${(needed + MEGABYTE - 1) / MEGABYTE} MB, and this Mac has ${free / MEGABYTE} MB."
+        .Refused => "This pack cannot be downloaded right now. Try again later."
+        .Busy => "The server is not answering. Try again later."
+        .Spoiled => "The download arrived damaged, so it was thrown away. Download it again."
+        .NotSaved => "The pack could not be saved. Check that Rakta can write to its folder in Library/Application Support."
+        .NotDeleted => "The pack could not be deleted."
+    }
+}

@@ -1,0 +1,143 @@
+namespace rakta.packs
+
+priv const TICK_NS: u64 = 100000000
+priv const IDLE_NS: u64 = 3600000000000
+
+pub struct Place { pub root: str, pub folders: Vec<str>, pub base: str, pub facts: Vec<rakta.core.PackFacts> }
+
+priv struct Job {
+    pack: rakta.core.Pack
+    turn: u64
+    haul: rakta.core.Haul
+    fetch: Option<rakta.fetch.Fetch> = .None
+    from: u64 = 0
+    again: bool = false
+    wait_until: u64 = 0
+    told: rakta.core.PackState = .Unseen
+}
+
+pub fn Place.usual(root: str, folders: [str]) -> Place {
+    Place { root: root.clone(), folders: [folder.clone() for folder in folders], base: rakta.core.MODELS_URL, facts: [pack.facts() for pack in rakta.core.packs()] }
+}
+
+pub fn mind(place: Place, orders: std.sync.Channel<rakta.core.PackOrder>, tell: |rakta.core.PackNews| -> ()) needs { rakta.fetch.FetchLib, std.sys.Fs } {
+    let jobs: Vec<Job> = []
+    while true {
+        match orders.recv_timeout(if jobs.is_empty() { IDLE_NS } else { TICK_NS }) {
+            .Err(.Timeout) => {}
+            .Err(.Closed) => { break }
+            .Ok(order) => obey(place, order, mut jobs, tell)
+        }
+        let left: Vec<Job> = []
+        for job in move jobs {
+            let going = move job
+            if step(place, mut going, tell) { left.push(move going) }
+        }
+        jobs = move left
+    }
+    for job in move jobs { let_go(job) }
+}
+
+priv fn obey(place: Place, order: rakta.core.PackOrder, mut jobs: Vec<Job>, tell: |rakta.core.PackNews| -> ()) needs { rakta.fetch.FetchLib, std.sys.Fs } {
+    let busy = jobs.any(|job| job.pack == order.pack)
+    if order.task == .Look && busy { return }
+    for job in jobs { if job.pack == order.pack { let_go(job) } }
+    jobs.retain { job => job.pack != order.pack }
+    let folder = place.folder()
+    let trouble: Option<rakta.core.PackTrouble> = .None
+    match order.task {
+        .Look | .Pause => {}
+        .Cancel => { let _ = rakta.store.drop_part(folder, order.pack) }
+        .Delete => if !rakta.store.drop_pack(folder, order.pack) { trouble = .Some(.NotDeleted) }
+        .Fetch => {
+            let have = rakta.store.part_size(folder, order.pack)
+            jobs.push(Job { pack: order.pack, turn: order.turn, haul: rakta.core.Haul.new(facts_of(place, order.pack).packed, have) })
+            return
+        }
+    }
+    tell(rakta.core.PackNews { pack: order.pack, state: look(place, order.pack), trouble, turn: order.turn })
+}
+
+priv fn step(place: Place, mut job: Job, tell: |rakta.core.PackNews| -> ()) -> bool needs { rakta.fetch.FetchLib, std.sys.Fs } {
+    let .Some(fetch) = job.fetch else {
+        if std.perf.now_ns() < job.wait_until { return true }
+        if begin(place, mut job) is .Some(trouble) { return end(place, job, trouble, tell) }
+        return true
+    }
+    let seen = rakta.fetch.look(fetch)
+    let _ = job.haul.reach(seen.have)
+    let have = job.haul.have
+    match seen.state {
+        .Going => {
+            report(mut job, if job.again && have == job.from { .Retrying { have } } else { .Fetching { have } }, tell)
+            return true
+        }
+        .Ended { how } => {
+            let_go(job)
+            job.fetch = .None
+            match job.haul.ended(how) {
+                .Again { wait_ms } => {
+                    job.again = true
+                    job.wait_until = std.perf.now_ns() + wait_ms * 1000000
+                    report(mut job, .Retrying { have }, tell)
+                    return true
+                }
+                .Full => return end(place, job, no_room(place, job), tell)
+                .Stop { trouble } => return end(place, job, trouble, tell)
+                .Check => {}
+            }
+        }
+    }
+    report(mut job, .Checking, tell)
+    match rakta.store.keep_pack(place.folder(), job.pack, facts_of(place, job.pack)) {
+        .Kept => {
+            report(mut job, .Kept, tell)
+            false
+        }
+        .Spoiled => end(place, job, .Spoiled, tell)
+        .Full => end(place, job, no_room(place, job), tell)
+        .NotSaved => end(place, job, .NotSaved, tell)
+    }
+}
+
+priv fn begin(place: Place, mut job: Job) -> Option<rakta.core.PackTrouble> needs { rakta.fetch.FetchLib, std.sys.Fs } {
+    if !rakta.store.make_packs_folder(place.root) { return .Some(.NotSaved) }
+    let folder = place.folder()
+    let facts = facts_of(place, job.pack)
+    let have = rakta.store.part_size(folder, job.pack)
+    if rakta.fetch.room(folder) < facts.room(have) { return .Some(no_room(place, job)) }
+    job.from = have
+    job.fetch = rakta.fetch.start(job.pack.address(place.base), rakta.store.part_path(folder, job.pack), facts.packed)
+    if job.fetch is .None { .Some(.NotSaved) } else { .None }
+}
+
+priv fn no_room(place: Place, job: Job) -> rakta.core.PackTrouble needs { rakta.fetch.FetchLib } {
+    .NoRoom { needed: facts_of(place, job.pack).room(job.haul.have), free: rakta.fetch.room(place.folder()) }
+}
+
+priv fn end(place: Place, job: Job, trouble: rakta.core.PackTrouble, tell: |rakta.core.PackNews| -> ()) -> bool needs { std.sys.Fs } {
+    tell(rakta.core.PackNews { pack: job.pack, state: look(place, job.pack), trouble: .Some(trouble), turn: job.turn })
+    false
+}
+
+priv fn report(mut job: Job, state: rakta.core.PackState, tell: |rakta.core.PackNews| -> ()) {
+    if job.told == state { return }
+    job.told = state
+    tell(rakta.core.PackNews { pack: job.pack, state, trouble: .None, turn: job.turn })
+}
+
+priv fn let_go(job: Job) needs { rakta.fetch.FetchLib } { if job.fetch is .Some(fetch) { rakta.fetch.FetchLib.stop(fetch) } }
+
+priv fn look(place: Place, pack: rakta.core.Pack) -> rakta.core.PackState needs { std.sys.Fs } {
+    let folder = place.folder()
+    if rakta.store.part_size(folder, pack) == 0 { let _ = rakta.store.drop_part(folder, pack) }
+    rakta.store.look_at_pack(place.folders, pack, facts_of(place, pack))
+}
+
+priv fn Place.folder(place: Place) -> str { place.folders[place.folders.len() - 1].clone() }
+
+priv fn facts_of(place: Place, pack: rakta.core.Pack) -> rakta.core.PackFacts {
+    let all = rakta.core.packs()
+    for i in 0..all.len() { if all[i] == pack { return place.facts[i].clone() } }
+    pack.facts()
+}

@@ -1,0 +1,69 @@
+namespace rakta.loader
+
+priv const USAGE: str = "usage: loader FOLDER ADDRESS PACKED_SIZE UNPACKED_SIZE PACKED_SUM UNPACKED_SUM look|fetch|choose|pause|cancel|delete\n"
+priv const HINDI: rakta.core.Pack = .Hindi
+
+pub fn main() -> u8 fails { std.sys.IoError } {
+    provide { std.sys.Host, std.tasks.PoolTasks, rakta.fetch.FetchLib } {
+        let args = std.os.args()
+        if args.len() != 7 {
+            std.sys.Stdio.write_out(USAGE)?
+            return 2
+        }
+        let facts = rakta.core.PackFacts { packed: std.num.parse_u64(args[2]) ?? 0, unpacked: std.num.parse_u64(args[3]) ?? 0, packed_sum: args[4].clone(), unpacked_sum: args[5].clone() }
+        let place = rakta.packs.Place { root: args[0].clone(), folders: ["${args[0]}/none", "${args[0]}/models"], base: args[1].clone(), facts: [facts.clone(), facts.clone()] }
+        let orders: std.sync.Channel<rakta.core.PackOrder> = std.sync.Channel.unbounded()
+        let news: std.sync.Channel<rakta.core.PackNews> = std.sync.Channel.unbounded()
+        let code: Result<(), std.sys.IoError> = .Ok(())
+        scope {
+            let minder = fork { rakta.packs.mind(place, orders, { item => let _ = news.send(item) }) }
+            code = try follow(args[6], orders, news)
+            orders.close()
+            minder.join_ok()
+        }
+        orders.release()
+        news.release()
+        code?
+        0
+    }
+}
+
+priv fn follow(wish: str, orders: std.sync.Channel<rakta.core.PackOrder>, news: std.sync.Channel<rakta.core.PackNews>) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let rack = rakta.core.Rack.new(.English)
+    rack.loaded = .Some(.English)
+    let begun = false
+    let stopped = false
+    while (try next(mut rack, orders, news)) is .Ok(item) {
+        if item.pack != HINDI { continue }
+        let cell = rack.cell(HINDI)
+        std.sys.Stdio.write_out("${"${cell.state}".replace("PackState.", "")}${if cell.trouble is .Some(t) { " ${t.text()}" } else { "" }}\n")?
+        if !begun {
+            begun = true
+            if wish == "look" { return }
+            if wish == "choose" { rack.choose(HINDI) } else if wish == "delete" {
+                let _ = rack.bin(HINDI)
+                rack.erase(HINDI)
+            } else { rack.fetch(HINDI) }
+            continue
+        }
+        if !stopped && cell.state is .Fetching { have } && have > 500000 && (wish == "pause" || wish == "cancel") {
+            stopped = true
+            if wish == "pause" { rack.pause(HINDI) } else { rack.cancel(HINDI) }
+            continue
+        }
+        if cell.state.arriving() { continue }
+        if rack.take_ready() is .Some(pack) { std.sys.Stdio.write_out("switch to ${pack.name()}\n")? }
+        return
+    }
+}
+
+priv fn next(mut rack: rakta.core.Rack, orders: std.sync.Channel<rakta.core.PackOrder>, news: std.sync.Channel<rakta.core.PackNews>) -> rakta.core.PackNews fails { std.sync.ChannelClosed } {
+    for order in rack.take_orders() { let _ = orders.send(order) }
+    while true {
+        let item = news.recv()?
+        let turn = rack.cell(item.pack)
+        rack.hear(item)
+        if rack.cell(item.pack) != turn || item.turn > 0 { return item }
+    }
+    news.recv()?
+}

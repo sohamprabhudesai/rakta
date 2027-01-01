@@ -1,0 +1,37 @@
+namespace rakta
+
+priv fn tend_packs(mut r: ui.app.Runner<Win, Msg>, mut s: State, asks: std.sync.Channel<Errand>, now: u64) needs { rakta.menu.MenuLib, ui.WindowHost } {
+    let seconds = (now - s.packs_ns).to_f32() / 1000000000.0
+    s.packs_ns = now
+    for order in s.desk.packs.rack.take_orders() { let _ = asks.send(.Packs { order }) }
+    let here = s.desk.shown && s.desk.page == .Models
+    if here && s.desk.packs.step(seconds, s.calm) { r.invalidate(.Main) }
+    if !s.desk.packs.rack.take_fresh() { return }
+    if here { r.invalidate(.Main) }
+    let packs = rakta.core.packs()
+    for i in 0..packs.len() { rakta.menu.rename(PACKS, i, s.desk.packs.rack.menu_name(packs[i])) }
+    let line = s.desk.packs.rack.menu_line() ?? ""
+    if line == s.pack_line { return }
+    if line.is_empty() { rakta.menu.show(s.menu_line, s.trouble, s.menu_pane) } else if !s.trouble || s.waiting { rakta.menu.show(line, false, .None) }
+    s.pack_line = line
+}
+
+priv fn hear_packs(mut s: State, mut wanted: rakta.core.Settings) needs { rakta.menu.MenuLib } {
+    if rakta.menu.chosen(PACKS) is .Some(i) { s.desk.packs.choose(rakta.core.packs()[i]) }
+    if s.desk.packs.rack.take_missed() is .Some(missed) {
+        rakta.menu.alert("The ${missed.pack.name()} speech pack was not downloaded", "${missed.trouble.text()}\n\nRakta keeps using the ${s.settings.pack.name()} pack.")
+    }
+    let .Some(pack) = s.desk.packs.rack.take_ready() else { return }
+    if pack == s.settings.pack { s.reload = true }
+    wanted.pack = pack
+}
+
+priv fn pack_trouble(folders: [str], pack: rakta.core.Pack) -> Option<str> needs { std.sys.Fs } {
+    let state = rakta.store.look_at_pack(folders, pack, pack.facts())
+    if state.usable() { return .None }
+    .Some(if state == .Damaged { "The ${pack.name()} speech pack on this Mac is damaged." } else { "The ${pack.name()} speech pack is not on this Mac." })
+}
+
+priv fn pack_fix(pack: rakta.core.Pack, in_app: bool) -> str {
+    if in_app { "run scripts/build-app.sh and update Rakta" } else { "run scripts/get-models.sh ${pack.file()} and start Rakta again" }
+}

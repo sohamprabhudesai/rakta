@@ -207,6 +207,13 @@ void rk_menu_choice(uint32_t group, const uint8_t *name, size_t len) {
     }
 }
 
+void rk_menu_rename(uint32_t group, uint32_t choice, const uint8_t *name, size_t len) {
+    @autoreleasepool {
+        if (!shown || group >= shown.groups.count) return;
+        [shown.groups[group] itemAtIndex:choice].title = string_of(name, len);
+    }
+}
+
 void rk_menu_tick(uint32_t group, uint32_t choice, bool on) {
     @autoreleasepool {
         if (!shown || group >= shown.groups.count) return;

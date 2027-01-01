@@ -1,0 +1,44 @@
+namespace rakta.fetch
+
+@repr(transparent)
+@derive(Copy)
+pub struct Fetch { priv raw: u64 }
+
+pub shareable extern service FetchLib {
+    fn start(address: std.ffi.CStr, path: std.ffi.CStr, total: u64) -> rakta.fetch.Fetch = "rk_fetch_start"
+    fn state(fetch: rakta.fetch.Fetch, mut have: u64, mut status: u32) -> i32 = "rk_fetch_state"
+    fn stop(fetch: rakta.fetch.Fetch) -> () = "rk_fetch_stop"
+    fn room(folder: std.ffi.CStr) -> u64 = "rk_fetch_room"
+}
+
+@derive(Copy, Eq, Show)
+pub enum FetchState { Going, Ended { how: rakta.core.HaulEnd } }
+
+@derive(Copy, Eq, Show)
+pub struct FetchLook { pub have: u64, pub state: FetchState }
+
+pub fn start(address: str, path: str, total: u64) -> Option<Fetch> needs { FetchLib } {
+    provide { std.mem.Arena } {
+        try { .Some(FetchLib.start(std.ffi.CStr.from_str(address)?, std.ffi.CStr.from_str(path)?, total)) } catch { std.Malformed { .. } => .None }
+    }
+}
+
+pub fn look(fetch: Fetch) -> FetchLook needs { FetchLib } {
+    let have: u64 = 0
+    let status: u32 = 0
+    let state = FetchLib.state(fetch, mut have, mut status)
+    FetchLook { have, state: match state {
+        0 => .Going
+        1 => .Ended { how: .Done }
+        3 => .Ended { how: .Refused { status: status.to_u64() } }
+        4 => .Ended { how: .Full }
+        5 => .Ended { how: .Unwritable }
+        _ => .Ended { how: .Lost }
+    } }
+}
+
+pub fn room(folder: str) -> u64 needs { FetchLib } {
+    provide { std.mem.Arena } {
+        try { FetchLib.room(std.ffi.CStr.from_str(folder)?) } catch { std.Malformed { .. } => 0 }
+    }
+}

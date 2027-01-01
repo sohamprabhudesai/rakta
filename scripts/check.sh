@@ -16,6 +16,9 @@ scripts/get-models.sh hi-mr-ur.tzf
 blood check
 blood lint
 blood test
+scripts/test-packs.sh &
+packs=$!
 scripts/test-get-models.sh
+wait "$packs"
 scripts/test-store.sh
 scripts/test-quit.sh

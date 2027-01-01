@@ -5,6 +5,7 @@ pub extern service MenuLib {
     fn show(text: [u8], problem: bool, pane: u32) -> () = "rk_menu_show"
     fn offer(group: u32, title: [u8]) -> () = "rk_menu_offer"
     fn choice(group: u32, name: [u8]) -> () = "rk_menu_choice"
+    fn rename(group: u32, choice: u32, name: [u8]) -> () = "rk_menu_rename"
     fn tick(group: u32, choice: u32, on: bool) -> () = "rk_menu_tick"
     fn chosen(group: u32) -> i32 = "rk_menu_chosen"
     fn opened() -> bool = "rk_menu_opened"
@@ -34,6 +35,8 @@ pub fn offer(group: u32, title: str, names: [str]) needs { MenuLib } {
     MenuLib.offer(group, std.bytes.of_str(title))
     for name in names { MenuLib.choice(group, std.bytes.of_str(name)) }
 }
+
+pub fn rename(group: u32, choice: u64, name: str) needs { MenuLib } { MenuLib.rename(group, choice.to_u32(), std.bytes.of_str(name)) }
 
 pub fn action(name: str) needs { MenuLib } { MenuLib.action(std.bytes.of_str(name)) }
 

@@ -1,0 +1,256 @@
+namespace rakta.kit
+
+priv const PACK_PAD: f32 = 18.0
+priv const PACK_GAP: f32 = 20.0
+priv const USED_TOP: f32 = 22.0
+priv const USED_SIDE: f32 = 24.0
+priv const USED_BELOW: f32 = 10.0
+priv const TUBE_HEIGHT: f32 = 15.0
+priv const TUBE_ABOVE: f32 = 12.0
+priv const TUBE_EDGE: f32 = 1.5
+priv const CELL_EVERY: f32 = 23.0
+priv const CELL_SPEED: f32 = 34.0
+priv const CELL_SIZES: [f32; 7] = [4.6, 5.0, 4.8, 5.4, 4.8, 4.6, 5.0]
+priv const CELL_FACES: [f32; 7] = [0.5, 0.62, 0.8, 1.0, 0.72, 0.55, 0.9]
+priv const CATCH_UP: f32 = 7.0
+
+@derive(Copy)
+pub enum PackAct { Use, Fetch, Pause, Cancel, Delete, Restore, Erase { turn: u64 } }
+
+@derive(Copy)
+priv struct BinnedPack { pack: rakta.core.Pack, turn: u64 }
+
+pub struct PackPage {
+    pub rack: rakta.core.Rack
+    priv bin: Vec<BinnedPack> = []
+    priv turns: u64 = 0
+    priv flow: f32 = 0.0
+    priv filled: Vec<f32> = []
+}
+
+pub fn PackPage.new() -> PackPage { PackPage { rack: rakta.core.Rack.new(.English), filled: [0.0 for _pack in rakta.core.packs()] } }
+
+pub fn PackPage.act<Msg>(mut page: PackPage, pack: rakta.core.Pack, act: PackAct, mut cmds: ui.Cmds<Msg>, later: |rakta.core.Pack, PackAct| -> Msg) {
+    let next: Option<str> = match act {
+        .Use => {
+            page.choose(pack)
+            .None
+        }
+        .Fetch => {
+            page.rack.fetch(pack)
+            .Some("pause")
+        }
+        .Pause => {
+            page.rack.pause(pack)
+            .Some("fetch")
+        }
+        .Cancel => {
+            page.rack.cancel(pack)
+            .Some("fetch")
+        }
+        .Delete => if page.rack.bin(pack) {
+            page.turns += 1
+            page.bin.push(BinnedPack { pack, turn: page.turns })
+            cmds.after(std.time.millis(UNDO_MS), later(pack, .Erase { turn: page.turns }))
+            .Some("undo")
+        } else { .None }
+        .Restore => {
+            page.bin.retain { old => old.pack != pack }
+            page.rack.restore(pack)
+            .Some("use")
+        }
+        .Erase { turn } => {
+            if page.bin.any(|old| old.pack == pack && old.turn == turn) {
+                page.bin.retain { old => old.pack != pack }
+                page.rack.erase(pack)
+            }
+            .None
+        }
+    }
+    if next is .Some(name) { cmds.focus(on_page("models").child(pack_key(pack)).child("line").child("acts").child(name)) }
+}
+
+pub fn PackPage.choose(mut page: PackPage, pack: rakta.core.Pack) {
+    page.bin.retain { old => old.pack != pack }
+    page.rack.choose(pack)
+}
+
+pub fn PackPage.close(mut page: PackPage) {
+    for old in page.bin { page.rack.erase(old.pack) }
+    page.bin.clear()
+}
+
+pub fn PackPage.step(mut page: PackPage, seconds: f32, calm: bool) -> bool {
+    let moving = false
+    let flowing = false
+    for i in 0..page.rack.cells.len() {
+        let cell = page.rack.cells[i]
+        let share = share_of(cell)
+        if !cell.state.arriving() {
+            page.filled[i] = share
+            continue
+        }
+        if calm {
+            moving = moving || page.filled[i] != share
+            page.filled[i] = share
+            continue
+        }
+        page.filled[i] += (share - page.filled[i]) * (1.0 - std.f32.exp(-CATCH_UP * seconds))
+        flowing = flowing || cell.state is .Fetching { .. } | .Checking
+        moving = moving || flowing || std.f32.abs(share - page.filled[i]) > 0.0005
+    }
+    if flowing {
+        let round = CELL_EVERY * CELL_SIZES.len().to_f32()
+        page.flow += std.num.min(seconds, 0.1) * CELL_SPEED
+        if page.flow >= round { page.flow -= round }
+    }
+    moving
+}
+
+priv fn share_of(cell: rakta.core.PackCell) -> f32 {
+    if cell.state == .Checking { return 1.0 }
+    std.num.min(1.0, cell.state.have().to_f32() / cell.pack.facts().packed.to_f32())
+}
+
+priv fn pack_key(pack: rakta.core.Pack) -> str { "pack-${pack.language()}" }
+
+priv fn pack_line(rack: rakta.core.Rack, cell: rakta.core.PackCell) -> str {
+    let facts = cell.pack.facts()
+    let all = rakta.core.megabytes(facts.packed)
+    let held = rakta.core.megabytes(facts.unpacked)
+    let part = "${rakta.core.megabytes(cell.state.have())} of $all MB"
+    let line = "${cell.pack.speaks()}. "
+    line.push(match cell.state {
+        .Unseen => "Looking for it on this Mac."
+        .Absent => "$all MB to download."
+        .Fetching { .. } => "$part."
+        .Retrying { .. } => "$part. The download was interrupted. Rakta keeps trying."
+        .Paused { .. } => "Paused at $part."
+        .Checking => "Checking the download."
+        .Kept => "$held MB on this Mac."
+        .Included => "$held MB. Comes with this copy of Rakta."
+        .Damaged => "The file on this Mac is damaged. $all MB to download it again."
+    })
+    if rack.next == .Some(cell.pack) { line.push(" Rakta switches to it when it is ready.") }
+    if cell.pack == rack.used && cell.state == .Kept { line.push(" To delete it, use another pack first.") }
+    line
+}
+
+priv fn used_line(rack: rakta.core.Rack, cell: rakta.core.PackCell) -> str {
+    if rack.loaded == .Some(cell.pack) { return "In use" }
+    if rack.loaded is .Some(_) { return "Starts after this dictation" }
+    if cell.state.usable() { "Chosen" } else { "Chosen, not ready" }
+}
+
+pub fn draw_models<Msg: std.Storable>(mut v: ui.View<Msg>, page: PackPage, send: |rakta.core.Pack, PackAct| -> Msg) {
+    v.col("models", ui.Box {}) { mut v =>
+        page_head(mut v, "Models", "Your voice stays on this Mac with every model here.") { mut _v => }
+        let last: Option<rakta.core.Pack> = if page.bin.is_empty() { .None } else { .Some(page.bin[page.bin.len() - 1].pack) }
+        if last is .Some(pack) { v.key(.Char { ch: 'z' }, ui.Mods { cmd: true }, send(pack, .Restore)) }
+        for i in 0..page.rack.cells.len() { if page.rack.cells[i].pack == page.rack.used { draw_pack(mut v, page, i, true, send) } }
+        let first = true
+        for i in 0..page.rack.cells.len() {
+            if page.rack.cells[i].pack == page.rack.used { continue }
+            if !first { rule(mut v) }
+            first = false
+            draw_pack(mut v, page, i, false, send)
+        }
+    }
+}
+
+priv fn draw_pack<Msg>(mut v: ui.View<Msg>, page: PackPage, at: u64, used: bool, send: |rakta.core.Pack, PackAct| -> Msg) {
+    let cell = page.rack.cells[at]
+    let pack = cell.pack
+    let card = ui.Style { bg: .Some(paint(SELECTED)), border: .Some(paint(SELECTED_LINE)), border_w: LINE_WIDTH, radius: FEATURE_RADIUS }
+    let style = v.style(if used { card } else { ui.Style {} })
+    let pad = if used { ui.Insets.xy(USED_SIDE, USED_TOP) } else { ui.Insets.xy(0.0, PACK_PAD) }
+    let room = column_width(v.width()) - (if used { USED_SIDE * 2.0 } else { 0.0 })
+    v.col(pack_key(pack), ui.Box { pad, style }) { mut v =>
+        v.row("line", ui.Box { align: .Center, justify: .SpaceBetween, gap: PACK_GAP }) { mut v =>
+            v.col("about", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
+                write(mut v, "title", pack.title(), if used { HEADING_PT } else { SECTION_PT }, .Semibold, TEXT, if used { 32.5 } else { 29.0 })
+                v.describe_heading()
+                let line = if cell.binned { "Deleted" } else { pack_line(page.rack, cell) }
+                write(mut v, "state", line, BODY_PT, .Regular, if used { SELECTED_TEXT } else { MUTED }, 23.2)
+                if cell.trouble is .Some(trouble) {
+                    write(mut v, "trouble", trouble.text(), BODY_PT, .Regular, RED_SOFT_TEXT, 23.2)
+                    v.describe_live_polite()
+                }
+            }
+            v.row("acts", ui.Box { w: .Hug, gap: ACT_GAP, align: .Center }) { mut v => draw_pack_acts(mut v, page.rack, cell, used, send) }
+        }
+        if cell.state.arriving() || cell.state is .Paused { .. } {
+            v.stack("tube", ui.Box { h: .Fixed { pt: TUBE_ABOVE + TUBE_HEIGHT } }) { mut v =>
+                v.describe_label(if cell.state.arriving() { "Downloading ${pack.title()}" } else { "${pack.title()}, paused" })
+                v.describe_range(std.f32.round(share_of(cell) * 100.0), 0.0, 100.0)
+                draw_tube(mut v, room, page.filled[at], page.flow)
+            }
+        }
+    }
+    if used { v.rect("below", ui.Box { h: .Fixed { pt: USED_BELOW } }) }
+}
+
+priv fn draw_pack_acts<Msg>(mut v: ui.View<Msg>, rack: rakta.core.Rack, cell: rakta.core.PackCell, used: bool, send: |rakta.core.Pack, PackAct| -> Msg) {
+    let title = cell.pack.title()
+    if cell.binned {
+        named_button(mut v, "undo", "Undo", "Undo deleting $title", false, send(cell.pack, .Restore))
+        return
+    }
+    if used && !(cell.state.arriving() || cell.state is .Paused { .. }) {
+        v.row("used", ui.Box { w: .Hug, h: .Fixed { pt: CONTROL_HEIGHT }, align: .Center }) { mut v => write(mut v, "text", used_line(rack, cell), BODY_PT, .Semibold, TEXT, 23.0) }
+    }
+    match cell.state {
+        .Unseen | .Checking => {}
+        .Absent => named_button(mut v, "fetch", "Download", "Download $title", true, send(cell.pack, .Fetch))
+        .Damaged => named_button(mut v, "fetch", "Download again", "Download $title again", true, send(cell.pack, .Fetch))
+        .Fetching { .. } | .Retrying { .. } => {
+            named_button(mut v, "pause", "Pause", "Pause the download of $title", true, send(cell.pack, .Pause))
+            named_button(mut v, "cancel", "Cancel", "Cancel the download of $title", false, send(cell.pack, .Cancel))
+        }
+        .Paused { .. } => {
+            named_button(mut v, "fetch", "Resume", "Resume the download of $title", true, send(cell.pack, .Fetch))
+            named_button(mut v, "cancel", "Cancel", "Cancel the download of $title", false, send(cell.pack, .Cancel))
+        }
+        .Kept | .Included => if !used {
+            named_button(mut v, "use", "Use", "Use $title", true, send(cell.pack, .Use))
+            if rack.can_delete(cell.pack) { delete_button(mut v, "delete", "Delete $title", send(cell.pack, .Delete)) }
+        }
+    }
+}
+
+priv fn named_button<Msg>(mut v: ui.View<Msg>, key: str, label: str, name: str, filled: bool, move msg: Msg) {
+    if filled { plain_button(mut v, key, label, move msg) } else { quiet_button(mut v, key, label, move msg) }
+    v.describe_label(name)
+}
+
+priv fn draw_tube<Msg>(mut v: ui.View<Msg>, room: f32, share: f32, flow: f32) {
+    let middle = TUBE_ABOVE + TUBE_HEIGHT / 2.0
+    let half = TUBE_HEIGHT / 2.0
+    let spots = [rakta.core.Spot { x: half, y: middle, width: TUBE_HEIGHT }, rakta.core.Spot { x: room - half, y: middle, width: TUBE_HEIGHT }]
+    let tris: Vec<ui.engine.TriInst> = Vec.with_capacity(2048)
+    vessel(mut tris, spots, 0.0, paint(OVERLAY_LINE), 1.0)
+    vessel(mut tris, spots, -TUBE_EDGE, paint(RAISED), 1.0)
+    let end = half + (room - TUBE_HEIGHT) * std.num.clamp(share, 0.0, 1.0)
+    if share > 0.0 {
+        let part = [spots[0], rakta.core.Spot { x: end, ..spots[1] }]
+        vessel(mut tris, part, 0.0, paint(WALL_RED), 1.0)
+        vessel(mut tris, part, -TUBE_EDGE, paint(PLASMA), 1.0)
+        draw_tube_cells(mut tris, part, flow)
+    }
+    v.tris(tris)
+}
+
+priv fn draw_tube_cells(mut tris: Vec<ui.engine.TriInst>, spots: [rakta.core.Spot], flow: f32) {
+    let many = CELL_SIZES.len()
+    let skipped = std.f32.floor(flow / CELL_EVERY)
+    let x = spots[0].x + 4.0 + flow - skipped * CELL_EVERY
+    let i = many - skipped.to_u64() % many
+    while x <= spots[1].x {
+        let size = CELL_SIZES[i % many]
+        let near = std.num.min(x - spots[0].x, spots[1].x - x) / 10.0
+        let disc = rakta.core.Disc { x, y: spots[0].y, long: size, short: size * CELL_FACES[i % many], angle: 0.0, hollow: true, at: 0, alpha: 1.0 }
+        cell(mut tris, spots, disc, std.num.clamp(near + 0.2, 0.0, 1.0))
+        x += CELL_EVERY
+        i += 1
+    }
+}

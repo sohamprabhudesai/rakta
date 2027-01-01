@@ -1,0 +1,10 @@
+Package {
+    name: "rakta.packs"
+    version: "0.0.0"
+    caps: [.Fs]
+    deps: [
+        Dep { name: "rakta.core", caps: [] },
+        Dep { name: "rakta.fetch", caps: [], allow_ffi: true },
+        Dep { name: "rakta.store", caps: [.Fs] },
+    ]
+}

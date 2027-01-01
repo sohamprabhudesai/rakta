@@ -5,16 +5,19 @@ priv const LOOK_EVERY_NS: u64 = 1000000000
 priv const WORDS_DAMAGED: str = "Your corrected words could not be read. Adding a word starts a new list and keeps the old file."
 priv const WORDS_NEWER: str = "Your corrected words were saved by a newer Rakta, so this one cannot show or change them."
 
-priv enum Shelved { Read { lines: Vec<rakta.core.DiaryLine>, damaged: u64 }, Unread, Erased { id: u64 }, NotErased { id: u64 }, Fixed { line: rakta.core.DiaryLine, remembered: bool }, NotFixed, Words { spellings: Vec<rakta.core.Spelling> }, NoWords { reason: str } }
+priv enum Shelved { Read { lines: Vec<rakta.core.DiaryLine>, damaged: u64 }, Unread, Erased { id: u64 }, NotErased { id: u64 }, Fixed { line: rakta.core.DiaryLine, remembered: bool }, NotFixed, Words { spellings: Vec<rakta.core.Spelling> }, NoWords { reason: str }, Pack { news: rakta.core.PackNews }, Passed }
 
-priv enum Errand { Read, Change { change: rakta.kit.Change } }
+priv enum Errand { Read, Change { change: rakta.kit.Change }, Packs { order: rakta.core.PackOrder } }
 
-priv fn mind_shelf(root: str, asks: std.sync.Channel<Errand>, answers: std.sync.Channel<Shelved>) needs { std.sys.Clock, std.sys.Fs } {
-    while (try asks.recv()) is .Ok(errand) { let _ = answers.send(do_errand(root, errand)) }
+priv fn mind_shelf(root: str, asks: std.sync.Channel<Errand>, answers: std.sync.Channel<Shelved>, orders: std.sync.Channel<rakta.core.PackOrder>) needs { std.sys.Clock, std.sys.Fs } {
+    while (try asks.recv()) is .Ok(errand) {
+        if errand is .Packs { order } { let _ = orders.send(order) } else { let _ = answers.send(do_errand(root, errand)) }
+    }
 }
 
 priv fn do_errand(root: str, errand: Errand) -> Shelved needs { std.sys.Clock, std.sys.Fs } {
     match errand {
+        .Packs { .. } => .Passed
         .Read => try { read_shelf(root)? } catch { std.sys.IoError { .. } => Shelved.Unread }
         .Change { change } => match change {
             .Erase { id } => try {
@@ -73,8 +76,7 @@ priv fn main_window(s: State) -> ui.app.WindowSpec {
 priv fn draw_desk(s: State, mut v: ui.View<Msg>) {
     s.desk.draw(mut v, rakta.kit.TRAFFIC_LIGHTS, { move msg => Msg.Desk { act: move msg } }) { mut v, page =>
         match page {
-            .Home | .Words => {}
-            .Models => rakta.kit.page_head(mut v, "Models", "Not built yet. Choose the speech pack from Rakta's icon in the menu bar.") { mut _v => }
+            .Home | .Words | .Models => {}
             .Settings => rakta.kit.page_head(mut v, "Settings", "Not built yet. Rakta's icon in the menu bar has the choices there are so far.") { mut _v => }
         }
     }
@@ -105,10 +107,16 @@ priv fn tend_window(mut r: ui.app.Runner<Win, Msg>, mut s: State, asks: std.sync
             .NotFixed => s.desk.not_fixed()
             .Words { spellings } => s.desk.words_are(move spellings)
             .NoWords { reason } => s.desk.no_words(reason)
+            .Pack { news } => {
+                s.desk.packs.rack.hear(news)
+                continue
+            }
+            .Passed => {}
         }
         r.invalidate(.Main)
     }
     for change in s.desk.take_changes() { let _ = asks.send(.Change { change: change.clone() }) }
+    tend_packs(mut r, mut s, asks, now)
     if !s.desk.shown { return }
     if now - s.looked_ns > LOOK_EVERY_NS {
         s.looked_ns = now
