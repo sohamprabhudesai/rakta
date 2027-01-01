@@ -1,0 +1,118 @@
+namespace rakta.phone
+
+extern service Bridge {
+    fn view(vm: u64) -> i32 = "blood_android_register_view"
+    fn speech(vm: u64) -> i32 = "rk_phone_register"
+}
+
+priv const TIMES: u64 = 12
+
+@export("JNI_OnLoad")
+pub fn load(vm: u64, reserved: u64) -> i32 needs { Bridge } {
+    let _ = reserved
+    let seen = Bridge.view(vm)
+    if seen < 0 { return seen }
+    Bridge.speech(vm)
+}
+
+@export("rk_phone_hear")
+pub fn hear(folder: [u8], mut out: [u8]) -> u64 {
+    provide { std.sys.SystemFs, rakta.asr.TinyAsr } {
+        let reply = std.bytes.Bytes.new()
+        try {
+            let path = std.text.from_utf8_slice(folder) ?? ""
+            let heard = rakta.clip.hear(rakta.clip.files_in(path))?
+            reply.push_u32_le(heard.clip_ms.to_u32())
+            reply.push_u32_le(heard.load_ms.to_u32())
+            reply.push_u32_le(heard.work_ms.to_u32())
+            reply.push_str(heard.text)
+        } catch {
+            rakta.clip.Trouble { reason } => {
+                for _ in 0..3 { reply.push_u32_le(0) }
+                reply.push_str(reason)
+            }
+        }
+        std.slice.copy_bytes(mut out, reply.view_of())
+    }
+}
+
+@derive(Copy, Eq)
+pub enum Msg { Nothing }
+
+pub struct Page { pub status: str = "Listening to the clip", pub words: str = "", pub times: str = "", pub top: f32 = 0.0, pub bottom: f32 = 0.0 }
+
+pub fn Page.take(mut page: Page, data: [u8]) {
+    if data.len() < TIMES { return }
+    let clip = std.bytes.load_u32_le(data, 0)
+    let loading = std.bytes.load_u32_le(data, 4)
+    let work = std.bytes.load_u32_le(data, 8)
+    page.words = std.text.from_utf8_slice(data[TIMES..data.len()]) ?? ""
+    page.status = if clip == 0 { "Problem" } else { "Heard" }
+    page.times = if clip == 0 { "" } else { "Clip $clip ms. Model loaded in $loading ms. Transcribed in $work ms." }
+}
+
+impl ui.App<Msg> for Page {
+    fn draw(s: Page, mut v: ui.View<Msg>) {
+        let style = v.style(ui.Style { bg: .Some(rakta.kit.paint(rakta.kit.BG)) })
+        let pad = ui.Insets { left: 22.0, top: s.top + 22.0, right: 22.0, bottom: s.bottom + 22.0 }
+        v.col("page", ui.Box { w: .Fill, h: .Fill, gap: 18.0, pad, style }) { mut v =>
+            rakta.kit.write(mut v, "name", "Rakta", rakta.kit.TITLE_PT, .Semibold, rakta.kit.TEXT, 40.0)
+            rakta.kit.write(mut v, "status", s.status, rakta.kit.LABEL_PT, .Medium, rakta.kit.RED_SOFT_TEXT, 22.0)
+            paragraph(mut v, "words", s.words, rakta.kit.READING_PT, rakta.kit.TEXT)
+            paragraph(mut v, "times", s.times, rakta.kit.SMALL_PT, rakta.kit.MUTED)
+        }
+    }
+
+    fn on(mut s: Page, msg: Msg, mut cmds: ui.Cmds<Msg>) { match msg { .Nothing => () } }
+}
+
+priv fn paragraph(mut v: ui.View<Msg>, key: str, text: str, size: f32, rgb: u32) {
+    let style = v.style(ui.Style { color: .Some(rakta.kit.paint(rgb)), font: rakta.kit.lettering(text, size, .Regular) })
+    v.text_box(key, text, .Fill, .Hug, style)
+}
+
+pub struct Phone { surface: ui.android.Surface<Msg>, page: Page, lettered: bool = false }
+
+@export("blood_android_open")
+pub fn open(snapshot: [u8]) -> u64 {
+    let _ = snapshot
+    let phone = Phone { surface: ui.android.Surface.new<Msg>(64, .Dark), page: Page {} }
+    std.hot.try_box_new(move phone).ok() ?? 0
+}
+
+@export("blood_android_close")
+pub fn close(handle: u64) -> bool { std.hot.try_box_drop<Phone>(handle) }
+
+@export("blood_android_snapshot")
+pub fn snapshot(handle: u64, mut out: [u8]) -> u64 { 0 }
+
+@export("blood_android_event")
+pub fn event(handle: u64, kind: u32, mods: u32, a: i32, b: i32, now_ns: u64, still: bool, text: [u8]) -> u32 needs { ui.WindowHost, ui.AndroidViewHost } {
+    let .Some(phone) = std.hot.try_box_take<Phone>(handle) else { return 0 }
+    let asks = phone.step(handle, ui.engine.HostEvent { kind, mods, a, b, t_ns: now_ns }, still, text)
+    let _ = std.hot.try_box_put(handle, move phone)
+    asks
+}
+
+priv fn Phone.step(mut phone: Phone, handle: u64, ev: ui.engine.HostEvent, still: bool, text: [u8]) -> u32 needs { ui.WindowHost, ui.AndroidViewHost } {
+    if !phone.lettered {
+        for face in rakta.kit.typefaces() { let _ = ui.android.font(handle, face.face, "fonts/${face.file}", 0, false) }
+        phone.lettered = true
+    }
+    phone.surface.inner.window.prefer(if still { .Instant } else { .Full })
+    if ev.kind == ui.android.EV_EXTERNAL {
+        phone.page.take(text)
+        phone.surface.inner.window.invalidate()
+    } else if ev.kind == ui.android.EV_EDGES {
+        if ui.android.Edges.decode(text) is .Some(edges) {
+            let room = edges.combined()
+            phone.page.top = room.top
+            phone.page.bottom = room.bottom
+            phone.surface.inner.window.invalidate()
+        }
+    } else {
+        ui.android.route(mut phone.surface.inner.window, mut phone.page, ev)
+    }
+    if ev.kind == ui.engine.EV_TICK { phone.surface.frame(phone.page, handle) }
+    phone.surface.view_requests(handle, 0, false)
+}

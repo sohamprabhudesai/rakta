@@ -1,0 +1,17 @@
+namespace rakta.clip
+
+test "the clip is heard as it was spoken" {
+    provide { std.sys.Host, rakta.asr.TinyAsr } {
+        let heard = hear(Files { model: "models/en-ru-uk.tzf", vad: "models/silero_vad.onnx", clip: "tests/fixtures/jfk.wav" })?
+        assert heard.text == SPOKEN
+        assert heard.clip_ms == 11000
+    }
+}
+
+test "a file without sound gives a reason" {
+    let .Err(trouble) = try { samples_in(std.bytes.of_str("RIFF0000WAVE"))? } else {
+        assert false
+        return
+    }
+    assert !trouble.reason.is_empty()
+}
