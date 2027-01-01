@@ -1,0 +1,16 @@
+namespace rakta.core
+
+priv fn likeness(a: str, b: str) -> f64 { alike(letters_in(a), letters_in(b)) }
+
+test "letters decide how alike two words are, not capitals, spaces or marks" {
+    assert likeness("Vercel", "vercel") == 1.0
+    assert likeness("cooper netties", "Cooper-Netties") == 1.0
+    assert likeness("", "Vercel") == 0.0 && likeness("2027", "Vercel") == 0.0 && likeness("", "") == 0.0
+}
+
+test "seven letters in ten are near, and fewer are not" {
+    assert likeness("abcdefghij", "abcdefgxyz") >= NEAR
+    assert likeness("abcdefghij", "abcdefwxyz") < NEAR
+    assert likeness("versale", "versal") >= NEAR
+    assert likeness("cloud", "Claude") < NEAR
+}

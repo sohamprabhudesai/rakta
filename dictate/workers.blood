@@ -105,7 +105,7 @@ priv fn hear(mic: rakta.mic.MicHandle, mut meter: rakta.mic.Meter, jobs: std.syn
     }
 }
 
-pub fn write_down(root: str, folders: [str], settings: rakta.core.Settings, jobs: std.sync.Channel<Job>, events: std.sync.Channel<Heard>, news: std.sync.Channel<News>) needs { rakta.asr.TinyAsr, rakta.core.Desktop, std.sys.Fs, std.sys.Clock } {
+pub fn write_down(root: str, folders: [str], settings: rakta.core.Settings, jobs: std.sync.Channel<Job>, events: std.sync.Channel<Heard>, news: std.sync.Channel<News>) needs { rakta.asr.TinyAsr, rakta.core.Desktop, rakta.core.Speller, std.sys.Fs, std.sys.Clock } {
     let keeper = Keeper.new(root)
     keeper.open() catch { std.sys.IoError { .. } => { let _ = news.send(.Failed { reason: "The history folder could not be opened. Words are inserted only once they can be saved." }) } }
     let pack = settings.pack
@@ -148,19 +148,20 @@ pub fn write_down(root: str, folders: [str], settings: rakta.core.Settings, jobs
             }
             .Ok(.Finish { id, released }) => {
                 let heard = std.mem.replace(mut recording, no_recording())
-                let text = words_of(mut asr, pack.language(), heard) catch {
+                let words = words_of(mut asr, pack.language(), heard) catch {
                     rakta.asr.Failure { reason } => {
                         let _ = news.send(.Failed { reason: "Speech recognition stopped: $reason" })
                         tell(events, .NoSpeech { id })
                         continue
                     }
                 }
-                if text.is_empty() {
+                if rakta.asr.text_of(words).is_empty() {
                     let _ = news.send(.Silent)
                     tell(events, .NoSpeech { id })
                     continue
                 }
-                keep_spelled(mut keeper, writer, id, text, released)
+                let text = review(mut asr, writer, pack, words, heard.samples, AGAIN_LIMIT_MS)
+                keeper.hear(id, text, released, millis_since(released))
                 tell(events, .TextReady { id })
             }
             .Ok(.Save { id }) => keeper.save(id, events, news)
@@ -200,16 +201,12 @@ priv fn file_in(folders: [str], name: str) -> Option<str> needs { std.sys.Fs } {
     .None
 }
 
-priv fn keep_spelled(mut keeper: Keeper, writer: rakta.core.Writer, id: u64, text: str, released: u64) {
-    keeper.hear(id, writer.whole(text), released, millis_since(released))
-}
-
 priv fn spelled(mut writer: rakta.core.Writer, update: rakta.asr.Update) -> rakta.asr.Update {
     let shown = writer.show(parts_of(update.fresh), parts_of(update.changing))
     rakta.asr.Update { fresh: words_from(shown.fresh), changing: words_from(shown.changing) }
 }
 
-priv fn parts_of(words: [rakta.asr.Word]) -> Vec<rakta.core.Part> { [rakta.core.Part { text: w.text.clone(), start: w.start, end: w.end, join: w.join } for w in words] }
+pub fn parts_of(words: [rakta.asr.Word]) -> Vec<rakta.core.Part> { [rakta.core.Part { text: w.text.clone(), start: w.start, end: w.end, join: w.join } for w in words] }
 
 priv fn words_from(parts: [rakta.core.Part]) -> Vec<rakta.asr.Word> { [rakta.asr.Word { text: p.text.clone(), start: p.start, end: p.end, join: p.join } for p in parts] }
 
@@ -222,13 +219,13 @@ priv fn begin(mut asr: rakta.asr.Asr, mut writer: rakta.core.Writer, language: s
     Recording { id: .Some(id), samples: [], whole: started, favoured }
 }
 
-priv fn words_of(mut asr: rakta.asr.Asr, language: str, recording: Recording) -> str needs { rakta.asr.TinyAsr } fails { rakta.asr.Failure } {
-    if recording.whole && (try asr.finish()) is .Ok(text) { return text.clone() }
+priv fn words_of(mut asr: rakta.asr.Asr, language: str, recording: Recording) -> Vec<rakta.asr.Word> needs { rakta.asr.TinyAsr } fails { rakta.asr.Failure } {
+    if recording.whole && (try asr.finish_words()) is .Ok(words) { return words.clone() }
     hear_again(mut asr, language, recording)?
 }
 
-priv fn hear_again(mut asr: rakta.asr.Asr, language: str, recording: Recording) -> str needs { rakta.asr.TinyAsr } fails { rakta.asr.Failure } {
+priv fn hear_again(mut asr: rakta.asr.Asr, language: str, recording: Recording) -> Vec<rakta.asr.Word> needs { rakta.asr.TinyAsr } fails { rakta.asr.Failure } {
     asr.start(language, recording.favoured)?
     asr.push(recording.samples)?
-    asr.finish()?
+    asr.finish_words()?
 }

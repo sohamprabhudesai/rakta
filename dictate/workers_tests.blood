@@ -40,6 +40,8 @@ priv layer Fake(seen: Seen): rakta.core.Desktop {
     fn wait(_ms: u64) -> () {}
 }
 
+priv layer Clerk: rakta.core.Speller { fn knows(word: str) -> bool { word != "amerikan" && word != "Amerikan" } }
+
 priv fn clip() -> Vec<f32> needs { std.sys.Fs } fails { std.sys.IoError } {
     let bytes = std.sys.Fs.read("tests/fixtures/jfk.wav")?
     let at: u64 = 12
@@ -74,7 +76,7 @@ priv fn dictate(seen: Seen, settings: rakta.core.Settings, samples: [f32], root:
     let _ = jobs.send(.Insert { id: 2 })
     let _ = jobs.send(.Finish { id: 3, released: std.perf.now_ns() })
     jobs.close()
-    provide { Fake(seen) } { write_down(root, ["models"], settings, jobs, events, news) }
+    provide { Fake(seen), Clerk } { write_down(root, ["models"], settings, jobs, events, news) }
     let order = ""
     let live = ["", "", "", ""]
     let guesses: u64 = 0
@@ -160,9 +162,9 @@ priv fn write_heard(seen: Seen, settings: rakta.core.Settings, text: str, root: 
 priv fn write_with(seen: Seen, writer: rakta.core.Writer, text: str, root: str) -> str needs { std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
     let events: std.sync.Channel<Heard> = std.sync.Channel.unbounded()
     let news: std.sync.Channel<News> = std.sync.Channel.unbounded()
-    provide { Fake(seen) } {
+    provide { Fake(seen), Clerk } {
         let keeper = Keeper.new(root)
-        keep_spelled(mut keeper, writer, 1, text, std.perf.now_ns())
+        keeper.hear(1, writer.draft(parts_of(heard(text))).finish(), std.perf.now_ns(), 0)
         keeper.save(1, events, news)
         keeper.insert(1, events, news)
         keeper.close(news)
@@ -190,7 +192,7 @@ test "Hindi is saved and inserted in the chosen letters" {
 test "a recording whose live session broke is heard again from the start" {
     provide { std.sys.Host, rakta.asr.TinyAsr } {
         let asr = rakta.asr.Asr.load("models/en-ru-uk.tzf", "models/silero_vad.onnx")?
-        let text = words_of(mut asr, "en", Recording { id: .Some(1), samples: clip()?, whole: false })?
+        let text = rakta.asr.text_of(words_of(mut asr, "en", Recording { id: .Some(1), samples: clip()?, whole: false })?)
         asr.unload()
         assert was_spoken(text)
     }
@@ -230,7 +232,7 @@ test "a dictation uses the corrections on disk" {
         let _ = jobs.send(.Finish { id: 1, released: std.perf.now_ns() })
         let _ = jobs.send(.Save { id: 1 })
         jobs.close()
-        provide { Fake(fresh_seen("")) } { write_down(tmp.path(), ["models"], rakta.core.Settings {}, jobs, events, news) }
+        provide { Fake(fresh_seen("")), Clerk } { write_down(tmp.path(), ["models"], rakta.core.Settings {}, jobs, events, news) }
         let live = ""
         while news.try_recv() is .Ok(item) {
             if item is .Words { fresh, changing, .. } { live.push("${rakta.asr.text_of(fresh)} ${rakta.asr.text_of(changing)} ") }
@@ -257,10 +259,10 @@ test "a dictation favours the words on disk, and so does hearing it again" {
         assert recording.favoured == ["अमेरिकन्स"]
         recording.samples = clip()?
         asr.push(recording.samples)?
-        let first = words_of(mut asr, "hi", recording)?
+        let first = rakta.asr.text_of(words_of(mut asr, "hi", recording)?)
         assert first.contains("fellow अमेरिकन्स")
         recording.whole = false
-        let again = words_of(mut asr, "hi", recording)?
+        let again = rakta.asr.text_of(words_of(mut asr, "hi", recording)?)
         asr.unload()
         assert again.contains("fellow अमेरिकन्स")
     }

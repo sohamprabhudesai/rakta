@@ -46,6 +46,7 @@ pub enum HomeAct {
     Write { text: str }
     Always
     SaveFix
+    ChangeBack
     CancelFix
     Answer { yes: bool }
     Delete { id: u64 }
@@ -165,6 +166,12 @@ priv fn draw_mend<Msg>(mut v: ui.View<Msg>, mend: rakta.core.Mend, send: |move H
                 v.on_key(.Enter, ui.Mods {}, send(.SaveFix))
                 save_button(mut v, mend.ready(), send(.SaveFix))
                 quiet_button(mut v, "cancel", "Cancel", send(.CancelFix))
+            }
+            if mend.swap() is .Some(swap) {
+                v.row("back", ui.Box { min_h: CONTROL_HEIGHT, align: .Center, gap: ACT_GAP }) { mut v =>
+                    write(mut v, "was", "Rakta heard ${swap.heard}", LABEL_PT, .Regular, MUTED, 21.75)
+                    quiet_button(mut v, "button", "Change back", send(.ChangeBack))
+                }
             }
             always_switch(mut v, mend.always, send(.Always))
         }

@@ -176,3 +176,38 @@ test "a words file from before favoured words opens whole and is saved as the ne
         assert std.sys.Fs.list(root)?.len() == 1
     }
 }
+
+test "a word changed back stays back after a restart, and the name is still favoured" {
+    provide { std.sys.Host, Clerk } {
+        let tmp = std.r#test.TempDir.with_prefix("rakta-words")?
+        defer tmp.close() ?? ()
+        let (root, app) = (tmp.path(), rakta.core.App { id: "a", name: "A" })
+        let store = Store.open(root)?
+        assert correct_word(root, "versal", "Vercel", false)?
+        let swap = rakta.core.Swap { heard: "versal", written: "Vercel", at: 3 }
+        let entry = store.save_changed("On Vercel.", [swap.clone()], app, 1000)?
+        assert store.change_back(entry.id, 0)? is .None && store.change_back(7, 3)? is .None
+        let back = store.change_back(entry.id, 3)?
+        assert back is .Some(f) && f.remembered && f.entry.text == "On versal." && f.entry.changes.is_empty()
+        assert store.entry(entry.id) is .Some(kept) && kept.text == "On versal."
+        assert load_words(root)?.said("versal", "Vercel").never_swap && load_words(root)?.favoured() == ["Vercel"]
+        let typed = store.save_changed("On Vercel.", [rakta.core.Swap { heard: "versale", ..swap.clone() }], app, 2000)?
+        assert store.fix_word(typed.id, "Vercel", "versale", false)? is .Some(f) && f.ask is .None && f.entry.text == "On versale."
+        assert load_words(root)?.said("versale", "Vercel").never_swap && load_words(root)?.corrections.len() == 1
+        assert correct_word(root, "versal", "Vercel", false)?
+        assert !load_words(root)?.said("versal", "Vercel").never_swap && load_words(root)?.said("versale", "Vercel").never_swap
+    }
+}
+
+test "changing back an Always change turns it off" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("rakta-words")?
+        defer tmp.close() ?? ()
+        let root = tmp.path()
+        let store = Store.open(root)?
+        assert correct_word(root, "cloud", "Claude", true)?
+        let entry = store.save_changed("The Claude.", [rakta.core.Swap { heard: "cloud", written: "Claude", at: 4 }], rakta.core.App { id: "a", name: "A" }, 1000)?
+        assert store.change_back(entry.id, 4)? is .Some(f) && f.entry.text == "The cloud."
+        assert !load_words(root)?.always_changes("cloud", "Claude")
+    }
+}

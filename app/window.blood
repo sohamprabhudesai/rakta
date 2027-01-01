@@ -22,6 +22,7 @@ priv fn do_errand(root: str, errand: Errand) -> Shelved needs { rakta.core.Spell
                 Shelved.Erased { id }
             } catch { std.sys.IoError { .. } => Shelved.NotErased { id } }
             .Fix { id, heard, written, always } => try { fix(root, id, heard, written, always)? } catch { std.sys.IoError { .. } => Shelved.NotFixed }
+            .Back { id, at } => try { shown(rakta.store.Store.at(root).change_back(id, at)?) } catch { std.sys.IoError { .. } => Shelved.NotFixed }
             .Answer { ask, yes } => try {
                 rakta.store.answer_ask(root, ask, yes)?
                 Shelved.Answered
@@ -40,7 +41,11 @@ priv fn do_errand(root: str, errand: Errand) -> Shelved needs { rakta.core.Spell
 }
 
 priv fn fix(root: str, id: u64, heard: str, written: str, always: bool) -> Shelved needs { rakta.core.Speller, std.sys.Clock, std.sys.Fs } fails { std.sys.IoError } {
-    let .Some(fixed) = rakta.store.Store.at(root).fix_word(id, heard, written, always)? else { return .NotFixed }
+    shown(rakta.store.Store.at(root).fix_word(id, heard, written, always)?)
+}
+
+priv fn shown(found: Option<rakta.store.Fixed>) -> Shelved needs { std.sys.Clock } {
+    let .Some(fixed) = found else { return .NotFixed }
     .Fixed { line: line_of(fixed.entry), remembered: fixed.remembered, ask: fixed.ask.clone() }
 }
 

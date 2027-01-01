@@ -6,7 +6,7 @@ priv const UNDO_MS: i64 = 6000
 pub enum DeskMsg { Go { page: Page }, Home { act: HomeAct }, Lex { act: LexAct }, Uncopy { id: u64 }, Erase { id: u64, turn: u64 }, Opened, Closed }
 
 @derive(Eq, Show)
-pub enum Change { Erase { id: u64 }, Fix { id: u64, heard: str, written: str, always: bool }, Answer { ask: rakta.core.Ask, yes: bool }, Words, Respell { old: Vec<str>, rows: Vec<rakta.core.Correction> } }
+pub enum Change { Erase { id: u64 }, Fix { id: u64, heard: str, written: str, always: bool }, Back { id: u64, at: u64 }, Answer { ask: rakta.core.Ask, yes: bool }, Words, Respell { old: Vec<str>, rows: Vec<rakta.core.Correction> } }
 
 @derive(Copy)
 priv struct Binned { id: u64, turn: u64 }
@@ -154,7 +154,7 @@ pub fn Desk.on<Msg>(mut desk: Desk, move msg: DeskMsg, mut cmds: ui.Cmds<Msg>, w
             .Fix { id } => if desk.diary.text_of(id) is .Some(text) {
                 desk.stop_mending()
                 desk.journal.ask = .None
-                desk.journal.mend = .Some(rakta.core.Mend.new(id, text))
+                desk.journal.mend = .Some(rakta.core.Mend.new(id, text, desk.diary.changes_of(id)))
             }
             .Pick { at } => {
                 desk.change_mend({ mut mend => mend.pick(at) })
@@ -164,6 +164,11 @@ pub fn Desk.on<Msg>(mut desk: Desk, move msg: DeskMsg, mut cmds: ui.Cmds<Msg>, w
             .Always => desk.change_mend({ mut mend => mend.always = !mend.always })
             .SaveFix => if desk.journal.mend is .Some(mend) && mend.ready() && !desk.saving {
                 desk.changes.push(.Fix { id: mend.id, heard: mend.heard(), written: mend.written.trim(), always: mend.always })
+                desk.saving = true
+                desk.journal.trouble = ""
+            }
+            .ChangeBack => if desk.journal.mend is .Some(mend) && mend.swap() is .Some(swap) && !desk.saving {
+                desk.changes.push(.Back { id: mend.id, at: swap.at })
                 desk.saving = true
                 desk.journal.trouble = ""
             }

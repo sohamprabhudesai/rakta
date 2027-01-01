@@ -10,7 +10,7 @@ pub struct App { pub id: str, pub name: str }
 pub enum Fate { Waiting, Inserted, Unconfirmed, NotInserted }
 
 @derive(Eq, Show)
-pub struct Entry { pub id: u64, pub at_ms: u64, pub text: str, pub app: App, pub fate: Fate }
+pub struct Entry { pub id: u64, pub at_ms: u64, pub text: str, pub app: App, pub fate: Fate, pub changes: Vec<Swap> = [] }
 
 @derive(Copy, Eq, Show)
 pub enum BadEntry { Damaged, Newer }
@@ -22,7 +22,7 @@ pub enum FileKind { Saved { id: u64 }, Unfinished { id: u64 }, Other }
 pub enum Next { Keep { fate: Fate }, Forget }
 
 @derive(std.Json)
-priv struct Page { version: u64, at_ms: u64, text: str, app_id: str, app_name: str, fate: str }
+priv struct Page { version: u64, at_ms: u64, text: str, app_id: str, app_name: str, fate: str, changes: Vec<Swap> = [] }
 
 pub fn Entry.encode(entry: Entry) -> str {
     std.json.encode(Page {
@@ -32,6 +32,7 @@ pub fn Entry.encode(entry: Entry) -> str {
         app_id: entry.app.id.clone(),
         app_name: entry.app.name.clone(),
         fate: fate_name(entry.fate).clone(),
+        changes: [swap.clone() for swap in entry.changes],
     })
 }
 
@@ -45,21 +46,20 @@ pub fn Entry.decode(id: u64, text: str) -> Entry fails { BadEntry } {
         std.json.Bad { .. } => fail .Damaged
     }
     let .Some(fate) = fate_of(page.fate) else { fail .Damaged }
-    Entry { id, at_ms: page.at_ms, text: page.text.clone(), app: App { id: page.app_id.clone(), name: page.app_name.clone() }, fate }
+    Entry { id, at_ms: page.at_ms, text: page.text.clone(), app: App { id: page.app_id.clone(), name: page.app_name.clone() }, fate, changes: still_there(page.text, page.changes) }
 }
 
 pub fn Entry.unsent(entry: Entry) -> bool { entry.fate is .Waiting | .NotInserted }
 
 pub fn Entry.fix(entry: Entry, heard: str, written: str) -> Option<Entry> {
-    let .Some(text) = fixed_text(entry.text, heard, written) else { return .None }
-    .Some(Entry { text, app: entry.app.clone(), ..entry })
+    let fixed = with_spans(entry, places_to_fix(entry.text, heard, written))
+    if fixed.text == entry.text { .None } else { .Some(fixed) }
 }
 
-priv fn fixed_text(text: str, heard: str, written: str) -> Option<str> {
+priv fn places_to_fix(text: str, heard: str, written: str) -> Vec<Span> {
     let words = Words {}
-    if !words.correct(heard, written, true) { return .None }
-    let fixed = Corrector.new(words).fix(text)
-    if fixed == text { .None } else { .Some(fixed) }
+    if !words.correct(heard, written, true) { return [] }
+    spans_in(Corrector.new(words), text, tokens_of(text), 0)
 }
 
 pub fn saved_name(id: u64) -> str { "${padded(id)}.json" }

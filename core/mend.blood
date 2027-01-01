@@ -6,13 +6,30 @@ pub struct Mend {
     pub written: str
     pub always: bool
     priv text: str
+    priv places: Vec<(u64, u64)>
+    priv changes: Vec<Swap>
     priv first: u64
     priv end: u64
     priv typed: bool
 }
 
-pub fn Mend.new(id: u64, text: str) -> Mend {
-    Mend { id, words: [word.clone() for word in std.text.split_whitespace(text)], written: "", always: false, text: text.clone(), first: 0, end: 0, typed: false }
+pub fn Mend.new(id: u64, text: str, changes: [Swap]) -> Mend {
+    let words = [word.clone() for word in std.text.split_whitespace(text)]
+    let places: Vec<(u64, u64)> = []
+    let at: u64 = 0
+    for word in words {
+        while !text[at..text.len()].starts_with(word) { at += width_of(scalar_at(text, at)) }
+        places.push((at, at + word.len()))
+        at += word.len()
+    }
+    Mend { id, words, written: "", always: false, text: text.clone(), places, changes: changes.to_vec(), first: 0, end: 0, typed: false }
+}
+
+pub fn Mend.swap(mend: Mend) -> Option<Swap> {
+    if mend.end == mend.first { return .None }
+    let (start, end) = (mend.places[mend.first].0, mend.places[mend.end - 1].1)
+    for swap in mend.changes { if swap.at < end && swap.at + swap.written.len() > start { return .Some(swap.clone()) } }
+    .None
 }
 
 pub fn Mend.pick(mut mend: Mend, at: u64) {
@@ -39,7 +56,7 @@ pub fn Mend.write(mut mend: Mend, text: str) {
 
 pub fn Mend.heard(mend: Mend) -> str { bare_part(std.text.join([word.clone() for word in mend.words[mend.first..mend.end]], " ")) }
 
-pub fn Mend.ready(mend: Mend) -> bool { fixed_text(mend.text, mend.heard(), mend.written) is .Some(_) }
+pub fn Mend.ready(mend: Mend) -> bool { replaced(mend.text, 0, mend.text.len(), places_to_fix(mend.text, mend.heard(), mend.written)) != mend.text }
 
 priv fn bare_part(text: str) -> str {
     let tokens = tokens_of(text)

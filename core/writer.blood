@@ -2,7 +2,7 @@ namespace rakta.core
 
 pub const MOST_FAVOURED: u64 = 64
 
-pub struct Writer { priv settings: Settings, priv letters: Option<Letters>, priv starts: bool, priv corrector: Corrector, priv flow: Flow, priv favoured: Vec<str> }
+pub struct Writer { priv settings: Settings, priv letters: Option<Letters>, priv starts: bool, priv corrector: Corrector, priv flow: Flow, priv favoured: Vec<str>, priv names: Names, priv known: Known }
 
 pub fn Writer.new(settings: Settings) -> Writer {
     Writer {
@@ -12,6 +12,8 @@ pub fn Writer.new(settings: Settings) -> Writer {
         corrector: Corrector.new(Words {}),
         flow: Flow {},
         favoured: [],
+        names: names_of(Words {}, settings.pack, .None),
+        known: Known.new(),
     }
 }
 
@@ -38,6 +40,7 @@ pub fn Writer.learn(mut writer: Writer, words: Words) {
     }
     for c in words.corrections { changes.push(c.clone()) }
     writer.corrector = Corrector.new(Words { corrections: changes })
+    writer.names = names_of(words, writer.settings.pack, writer.letters)
 }
 
 pub fn Writer.favoured(writer: Writer) -> Vec<str> { [word.clone() for word in writer.favoured] }
@@ -66,10 +69,9 @@ pub fn Writer.guess(writer: Writer, words: [str]) -> Vec<str> {
     [letters.write_next(word, mut starts) for word in words]
 }
 
-pub fn Writer.whole(writer: Writer, text: str) -> str {
-    if writer.settings.converts() && writer.letters is .Some(letters) { return writer.corrector.fix(letters.write(text)) }
-    writer.corrector.fix(text)
-}
+pub fn Writer.whole(writer: Writer, text: str) -> str { writer.corrector.fix(in_letters(writer, text)) }
+
+priv fn in_letters(writer: Writer, text: str) -> str { if writer.settings.converts() && writer.letters is .Some(letters) { letters.write(text) } else { text.clone() } }
 
 priv fn is_listed(known: Option<Letters>, sound: str) -> bool {
     let .Some(letters) = known else { return false }

@@ -77,6 +77,7 @@ Home is already there underneath. Any click or key ends the opening at once and 
 
 - **Delete** replaces the entry with "Deleted" and Undo for six seconds. ⌘Z does the same as Undo. There is no question to answer first.
 - **Fix a word** turns the words of the entry into buttons. Choose a word, or neighbouring words, type the right one and press Enter or Save. Escape leaves everything as it was. **Always change**, a switch that starts off, replaces the word every time instead of favouring the right one.
+- **Change back** shows when the chosen word is one Rakta changed: “Rakta heard versal” and a quiet **Change back** button, above Always change.
 - **Questions** take one line under the entry, with two quiet buttons: “Stop listening for Nikhil?” **Stop**, **Keep**. One at a time. Starting another fix dismisses it.
 - **Words that never reached an app** say "not inserted". When there are any, a button under the heading shows only those.
 - **Words** lists what Rakta writes and what it hears. Choose a row to change it. A removed word can be brought back until you leave the page. A name that was stopped says “off” and has **Turn on** in its row. Snippets join the page when they work.

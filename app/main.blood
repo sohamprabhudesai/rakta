@@ -164,7 +164,7 @@ priv fn open_up(root: str, args: [str]) -> u8 needs { std.sys.Clock, std.sys.Env
     code?
 }
 
-priv fn live(root: str, args: [str], asks: std.sync.Channel<Errand>, answers: std.sync.Channel<Shelved>) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks, ui.WindowHost, rakta.keys.KeysLib, rakta.mic.MicLib, rakta.asr.TinyAsr, rakta.insert.InsertLib, rakta.core.Desktop, rakta.screen.ScreenLib, rakta.menu.MenuLib } fails { std.sys.IoError } {
+priv fn live(root: str, args: [str], asks: std.sync.Channel<Errand>, answers: std.sync.Channel<Shelved>) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks, ui.WindowHost, rakta.keys.KeysLib, rakta.mic.MicLib, rakta.asr.TinyAsr, rakta.insert.InsertLib, rakta.core.Desktop, rakta.core.Speller, rakta.screen.ScreenLib, rakta.menu.MenuLib } fails { std.sys.IoError } {
     let program = program_path()
     let warning = settings_problem(root)
     let .Some(settings) = settings_to_use(root, args) else { return 1 }
@@ -196,7 +196,7 @@ priv fn live(root: str, args: [str], asks: std.sync.Channel<Errand>, answers: st
     0
 }
 
-priv fn session(mut r: ui.app.Runner<Win, Msg>, mut s: State, asks: std.sync.Channel<Errand>, answers: std.sync.Channel<Shelved>, keys: rakta.keys.KeysHandle, root: str, folders: [str]) -> End needs { std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks, ui.WindowHost, rakta.keys.KeysLib, rakta.mic.MicLib, rakta.asr.TinyAsr, rakta.insert.InsertLib, rakta.core.Desktop, rakta.screen.ScreenLib, rakta.menu.MenuLib } fails { std.sys.IoError } {
+priv fn session(mut r: ui.app.Runner<Win, Msg>, mut s: State, asks: std.sync.Channel<Errand>, answers: std.sync.Channel<Shelved>, keys: rakta.keys.KeysHandle, root: str, folders: [str]) -> End needs { std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks, ui.WindowHost, rakta.keys.KeysLib, rakta.mic.MicLib, rakta.asr.TinyAsr, rakta.insert.InsertLib, rakta.core.Desktop, rakta.core.Speller, rakta.screen.ScreenLib, rakta.menu.MenuLib } fails { std.sys.IoError } {
     s.waiting = false
     s.reload = false
     s.now = .Ready

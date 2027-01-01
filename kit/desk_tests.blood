@@ -325,3 +325,18 @@ test "a question goes away when another fix starts" {
     desk.not_answered()
     assert !desk.journal.trouble.is_empty()
 }
+
+test "a word Rakta changed can be changed back from Fix a word" {
+    let desk = filled_desk()
+    let entry = rakta.core.Entry { id: 3, at_ms: 3, text: "On Vercel now", app: rakta.core.App { id: "a", name: "Notes" }, fate: .Inserted, changes: [rakta.core.Swap { heard: "versal", written: "Vercel", at: 3 }] }
+    desk.put(rakta.core.DiaryLine.new(entry, rakta.core.When { day: DAY, minute: 160 }))
+    tell_desk(mut desk, .Fix { id: 3 })
+    tell_desk(mut desk, .Pick { at: 2 })
+    let w = desk_scene(desk)
+    assert w.rect_of(mend_of(3).child("back")) is .None
+    press(mut w, mut desk, mend_of(3).child("words").child("row0").child("word1"))
+    press(mut w, mut desk, mend_of(3).child("back").child("button"))
+    assert desk.take_changes() == [Change.Back { id: 3, at: 3 }]
+    press(mut w, mut desk, mend_of(3).child("back").child("button"))
+    assert desk.take_changes().is_empty()
+}

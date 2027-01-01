@@ -1,0 +1,59 @@
+namespace rakta.dictate
+
+pub const AGAIN_LIMIT_MS: u64 = 300
+
+priv const AROUND: f64 = 0.3
+priv const SAMPLES_IN_SECOND: f64 = 16000.0
+priv const BLOCK: u64 = 1600
+priv const MS_FOR_ANY: u64 = 80
+priv const MS_FOR_SECOND: u64 = 60
+
+pub fn review(mut asr: rakta.asr.Asr, writer: rakta.core.Writer, pack: rakta.core.Pack, words: [rakta.asr.Word], samples: [f32], limit_ms: u64) -> rakta.core.Final needs { rakta.asr.TinyAsr, rakta.core.Speller } {
+    let began = std.perf.now_ns()
+    let draft = writer.draft(parts_of(words))
+    let last: Option<u64> = .None
+    for i in 0..draft.doubts.len() {
+        let doubt = draft.doubts[i].clone()
+        let part = around(samples, doubt.from, doubt.to)
+        if part.is_empty() || !fits(millis_since(began), last ?? expected_ms(part.len()), limit_ms) { continue }
+        let started = std.perf.now_ns()
+        if hears(mut asr, writer, pack, doubt.written, part, began, limit_ms) { draft.accept(i) }
+        last = .Some(millis_since(started))
+    }
+    draft.finish()
+}
+
+priv fn fits(spent_ms: u64, next_ms: u64, limit_ms: u64) -> bool { spent_ms + next_ms <= limit_ms }
+
+priv fn expected_ms(samples: u64) -> u64 { MS_FOR_ANY + (samples.to_f64() / SAMPLES_IN_SECOND * MS_FOR_SECOND.to_f64()).to_u64() }
+
+priv fn around(samples: [f32], from: f64, to: f64) -> Vec<f32> {
+    let start = (std.num.max(from - AROUND, 0.0) * SAMPLES_IN_SECOND).to_u64()
+    let end = ((to + AROUND) * SAMPLES_IN_SECOND).to_u64()
+    if to <= from || (to * SAMPLES_IN_SECOND).to_u64() > samples.len() { return [] }
+    samples[start..std.num.min(end, samples.len())].to_vec()
+}
+
+priv fn hears(mut asr: rakta.asr.Asr, writer: rakta.core.Writer, pack: rakta.core.Pack, name: str, samples: [f32], began: u64, limit_ms: u64) -> bool needs { rakta.asr.TinyAsr } {
+    let usual = asr.strength
+    asr.strength = match pack { .English => 2.6, .Hindi => 2.0 }
+    let ways = writer.ways(name)
+    let heard = try { rakta.core.says_any(only(mut asr, pack.language(), ways, samples, began, limit_ms)?, ways) } catch { rakta.asr.Failure { .. } => false }
+    asr.stop()
+    asr.strength = usual
+    heard
+}
+
+priv fn only(mut asr: rakta.asr.Asr, language: str, favoured: [str], samples: [f32], began: u64, limit_ms: u64) -> str needs { rakta.asr.TinyAsr } fails { rakta.asr.Failure } {
+    let started = std.perf.now_ns()
+    asr.start(language, favoured)?
+    let at: u64 = 0
+    while at < samples.len() {
+        if !fits(millis_since(began), 0, limit_ms) { return "" }
+        let end = std.num.min(at + BLOCK, samples.len())
+        asr.push(samples[at..end])?
+        at = end
+    }
+    if !fits(millis_since(began), millis_since(started), limit_ms) { return "" }
+    asr.finish()?
+}

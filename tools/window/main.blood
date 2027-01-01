@@ -35,13 +35,17 @@ priv fn samples() -> Vec<rakta.core.DiaryLine> {
         (TODAY - 4, 511, "Notes", "আমি দশ মিনিটের মধ্যে আসছি, তোমরা শুরু করে দাও।", .Inserted),
     ] {
         id -= 1
-        lines.push(line(id, day, minute, app, text, fate))
+        let changes: Vec<rakta.core.Swap> = []
+        if id == NOW_MS { changes.push(rakta.core.Swap { heard: "Preeya", written: "Priya", at: 0 }) }
+        lines.push(changed_line(id, day, minute, app, text, fate, changes))
     }
     lines
 }
 
-priv fn line(id: u64, day: i64, minute: u64, app: str, text: str, fate: rakta.core.Fate) -> rakta.core.DiaryLine {
-    rakta.core.DiaryLine.new(rakta.core.Entry { id, at_ms: id, text: text.clone(), app: rakta.core.App { id: "sample", name: app.clone() }, fate }, rakta.core.When { day, minute })
+priv fn line(id: u64, day: i64, minute: u64, app: str, text: str, fate: rakta.core.Fate) -> rakta.core.DiaryLine { changed_line(id, day, minute, app, text, fate, []) }
+
+priv fn changed_line(id: u64, day: i64, minute: u64, app: str, text: str, fate: rakta.core.Fate, changes: [rakta.core.Swap]) -> rakta.core.DiaryLine {
+    rakta.core.DiaryLine.new(rakta.core.Entry { id, at_ms: id, text: text.clone(), app: rakta.core.App { id: "sample", name: app.clone() }, fate, changes: changes.to_vec() }, rakta.core.When { day, minute })
 }
 
 priv fn made_up(count: u64) -> Vec<rakta.core.DiaryLine> {
@@ -77,6 +81,11 @@ priv fn make(mut s: State, change: rakta.kit.Change) {
             s.desk.fixed(line(id, TODAY, 972, "Slack", text.replace(heard, written), .Inserted), true, if asks { .Some(rakta.core.Ask { id, question: .Stop, heard: written.clone(), written: heard.clone() }) } else { .None })
             if !asks { let _ = s.words.correct(heard, written, always) }
         }
+        .Back { id, .. } => {
+            let text = s.desk.text_of(id) ?? ""
+            s.desk.fixed(line(id, TODAY, 972, "Slack", text.replace("Priya", "Preeya"), .Inserted), true, .None)
+            s.words.change_back("Preeya", "Priya")
+        }
         .Answer { ask, yes } => s.words.answer(ask, yes)
         .Words => s.desk.words_are(s.words.spellings())
         .Respell { old, rows } => {
@@ -101,6 +110,8 @@ priv fn show(mut s: State, name: str) {
         [.Fix { id: NOW_MS }]
     } else if name == "fix" {
         [.Fix { id: NOW_MS }, .Pick { at: 14 }, .Write { text: "mock-up" }]
+    } else if name == "back" {
+        [.Fix { id: NOW_MS }, .Pick { at: 0 }]
     } else if name == "stop" {
         [.Fix { id: NOW_MS }, .Pick { at: 0 }, .Write { text: "Prayer" }, .SaveFix]
     } else if name != "unsent" {

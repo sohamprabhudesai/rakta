@@ -189,6 +189,7 @@ In `~/Library/Application Support/Rakta/`: `settings.json`, `words.json` (dictio
 - **Unreadable files:** damaged files and files from a newer version are counted and left alone. Only deleting them or clearing history removes them.
 - **Password fields:** nothing is saved while a password field has focus. If a password field refuses the words, their entry is deleted.
 - **History off:** an entry is deleted once its words are inserted. Words that never arrived stay until they are dealt with.
+- **Changes:** an entry also lists the words Rakta changed: what it heard, what it wrote, and the byte where that starts. `core/changes.blood` moves the places when another word is fixed. Entries without the list still open. The version stays 1, because an older Rakta skips the list and shows the words.
 - **Access:** folders are created `0700` and files `0600`.
 
 ### Corrected words
@@ -211,7 +212,7 @@ Version 1 had only `heard` and `written`. Those files still open, and their word
 
 Snippets will be a second list beside `corrections`. Adding them raises the version, so that a Rakta that does not know them never drops them.
 
-- **Order:** Hindi is converted to English letters first, then the words marked Always change are replaced. History, insertion, Undo and the live words all get the corrected text.
+- **Order:** Hindi is converted to English letters first, then the words marked Always change are replaced, then known and near mishearings. History, insertion and Undo get the finished text. Live words get the first two.
 - **Matching:** whole words only, whatever the capitals. "Nita's" follows "nita", but "basic" does not follow "bas". The words of a longer correction may have spaces or hyphens between them, not other punctuation. The longest correction wins.
 - **Capitals:** a correction is written as the user typed it. At the start of a sentence, a correction with no capitals of its own gets one if the word had one.
 - **No chains:** what a correction wrote is never corrected again. If the user corrects such a word, the older correction is changed too. The exception is two favoured words that are each heard as the other: both stay favoured.
@@ -230,6 +231,20 @@ The design is in `docs/superpowers/specs/2027-01-01-learning-from-fixes-design.m
 - **Real words** (`core/known.blood`): the Mac's spelling checker in US, British and Indian English, Rakta's Hindi and English lists, everyday Hindi (`core/everyday.blood`) and favoured words. In Devanagari the checker is not asked.
 - **The checker** is a service, `rakta.core.Speller`, with one question. `native/mac/spell` answers it. If it takes more than 200 ms or cannot answer, the word counts as real and is left alone. It says every word in capitals is right, so words in capitals are checked in small letters.
 - **Stop listening:** changing a favoured name to a real word teaches nothing. Home asks “Stop listening for Nikhil?” instead.
+
+#### Known and near mishearings
+
+Once the key is released, Scribe checks the finished text before it is saved (`core/draft.blood` and `dictate/again.blood`). Live words do not show these changes.
+
+- **Known:** what Rakta heard before a fix, word for word, becomes the name if it is not a real word. “versal” becomes Vercel. “cloud” stays.
+- **Near:** a word that is not real, and has at least 7 letters in 10 in common with a name or a mishearing of it, is listened to again. It becomes the name only if the name is heard. Two neighbouring words can be one name.
+- **Listening again** uses the recording from 0.3 s before the word to 0.3 s after it, and favours that name alone, at strength 2.6 in English and 2.0 in Hindi.
+- **Time:** 300 ms in all. The next place is tried only if it fits, judging by the last one. A place that turns out slow is given up before its last step, which is expected to take as long as the steps before it. Nothing can stop that last step, so a very busy Mac can still go over. Places that do not fit stay as heard.
+- **Left alone:** words changed by Always change, names already right, names that are off, pairs the user changed back, and a word as near to one name as to another.
+- **Trouble:** if the library fails or the audio does not reach the word, it stays as heard.
+- **Change back** restores every place in the entry where Rakta made that change, and never makes it again. Typing the heard word back does the same. Fixing it to the name once more allows it again. Words heard right are not touched by Change back.
+
+The measurements are in `docs/names-test.md`.
 
 #### Favoured words
 

@@ -12,9 +12,9 @@ parts=6
 set="${1:-all}"
 
 case "$set" in
-    all | design | new | hinglish | unrelated) ;;
+    all | design | new | hinglish | unrelated | several) ;;
     *)
-        echo "usage: scripts/names-test.sh [design | new | hinglish | unrelated]" >&2
+        echo "usage: scripts/names-test.sh [design | new | hinglish | unrelated | several]" >&2
         exit 1
         ;;
 esac
@@ -50,12 +50,13 @@ while IFS=$'\t' read -r path voice text; do
 done < "$folder/clips.tsv"
 wait
 
-made_from="$(cat native/asr/build/* scripts/models.txt tools/names-test/sentences.txt core/letters*.blood | shasum -a 256 | cut -d' ' -f1)"
+made_from="$(cat native/asr/build/* scripts/models.txt tools/names-test/sentences.txt tools/names-test/cases.blood core/letters*.blood | shasum -a 256 | cut -d' ' -f1)"
 if [[ "$(cat "$folder/plain.txt" 2>/dev/null)" != "$made_from" ]]; then
     rm -f "$folder"/plain-*.tsv "$folder/plain.txt"
     in_parts plain
     echo "$made_from" > "$folder/plain.txt"
 fi
-rm -f "$folder"/saved-*.tsv
+rm -f "$folder"/favoured-*.tsv "$folder"/full-*.tsv "$folder"/timed-*.tsv
 in_parts saved
+"$tool" timed "$folder"
 "$tool" report "$folder"
