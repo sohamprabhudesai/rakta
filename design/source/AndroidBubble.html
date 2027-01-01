@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rakta on Android: the bubble</title>
+<style>
+@font-face{font-family:Anek;font-weight:400;src:url(../../kit/fonts/AnekLatin-Medium.ttf)}
+@font-face{font-family:Anek;font-weight:600;src:url(../../kit/fonts/AnekLatin-SemiBold.ttf)}
+@font-face{font-family:Anek;font-weight:700;src:url(../../kit/fonts/AnekLatin-Bold.ttf)}
+:root{--bg:#080506;--panel:#120D0E;--raised:#1D1517;--line:#33272A;--text:#F8F2F2;--muted:#AE9DA0;--red:#CB1530;--rb:#E4354C;--soft:#FF6B78;--ov:#150D0F;--ovl:#54343A;--lbg:#F1EDED;--lt:#1B1214;--lm:#5F5054}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:400 16px/1.45 Anek,system-ui,sans-serif}
+main{max-width:1080px;margin:0 auto;padding:40px 22px 80px}
+h1{font-size:40px;line-height:1.1;margin:0 0 10px;font-weight:700;text-wrap:balance}
+h2{font-size:26px;line-height:1.2;margin:64px 0 14px;font-weight:700}
+h3{font-size:20px;margin:0 0 4px;font-weight:700}
+p{margin:0 0 10px;max-width:66ch}.q{color:var(--muted)}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;touch-action:none;user-select:none;-webkit-user-select:none}
+:focus-visible{outline:2px solid var(--soft);outline-offset:2px}
+.steps{display:flex;flex-wrap:wrap;gap:8px;margin:22px 0 32px}
+.steps button{height:44px;padding:0 18px;border-radius:10px;background:var(--raised);border:1px solid var(--line);font-weight:600}
+.steps button[aria-pressed=true]{background:#4A0A15;border-color:#8A1A2B;color:#F0B9C0}
+.steps .play{background:var(--red);border-color:var(--rb)}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:40px 32px}
+.side{display:flex;flex-direction:column;align-items:center}
+.side header{width:360px;max-width:100%;margin-bottom:14px}
+.side header p{min-height:46px;margin:0}
+.say{width:360px;max-width:100%;min-height:72px;margin-top:14px;color:var(--muted)}
+.phone{position:relative;width:360px;height:740px;border-radius:32px;overflow:hidden;background:var(--lbg);color:var(--lt);border:1px solid var(--ovl);flex:none}
+.top{position:absolute;inset:0 0 auto;height:76px;padding:36px 18px 0;background:#F8F2F2;font-weight:700;font-size:20px}
+.chat{position:absolute;left:0;right:0;padding:0 14px 10px;transition:bottom .22s ease-out}
+.msg{width:fit-content;max-width:250px;margin:0 0 8px;padding:9px 14px 7px;border-radius:14px;background:#F8F2F2}
+.msg.me{margin-left:auto;background:#F0B9C0}
+.field{min-height:46px;width:100%;padding:11px 16px 9px;border-radius:22px;background:#F8F2F2;border:1px solid #AE9DA0;text-align:left;cursor:text;color:var(--lt);touch-action:auto}
+.field .hint,.field .may{color:var(--lm)}.field .may{text-decoration:underline;text-decoration-color:#AE9DA0;text-underline-offset:3px}
+.caret{display:inline-block;width:2px;height:19px;background:var(--red);vertical-align:-3px;margin-left:1px}
+.pane{position:absolute;left:0;right:0;bottom:0;transition:transform .22s ease-out}
+.pane.off{transform:translateY(100%)}
+.voice{height:330px;background:var(--panel);color:var(--text);border-radius:22px 22px 0 0;padding:14px 14px 20px;display:flex;flex-direction:column}
+.bar{display:flex;align-items:center;gap:10px;height:44px;font-weight:600}
+.bar img{width:36px;height:36px;border-radius:8px}.bar span{flex:1}
+.key{min-width:44px;height:48px;border-radius:10px;background:var(--raised);border:1px solid var(--line);font-weight:600;display:grid;place-items:center;padding:0 14px}
+.key[disabled]{color:var(--ovl);cursor:default}
+.voice canvas{width:100%;height:74px;margin:8px 0}
+.talk{height:84px;border-radius:14px;background:linear-gradient(#D31834,#8E0B1F);border:1px solid var(--rb);font-size:20px;font-weight:700;width:100%}
+.talk[disabled]{background:var(--raised);border-color:var(--line);color:var(--muted);font-size:16px}
+.row{display:flex;gap:8px;margin-top:auto}.row .wide{flex:1}
+.own{height:250px;background:#D9CDD0;padding:10px 5px 22px;display:flex;flex-direction:column;gap:8px;color:var(--lt)}
+.own div{display:flex;gap:5px;justify-content:center;flex:1}
+.own i{font-style:normal;flex:1;max-width:31px;border-radius:6px;background:#F8F2F2;display:grid;place-items:center;font-size:16px}
+.own i.w{max-width:46px;flex:1.5;background:#AE9DA0}.own i.s{max-width:170px;flex:6}
+.bubble{position:absolute;right:10px;width:56px;height:56px;border-radius:28px;padding:0;background:var(--ov);border:1px solid var(--ovl);transition:opacity .16s,transform .22s ease-out;display:grid;place-items:center}
+.bubble img{width:42px;height:42px;border-radius:21px}
+.bubble.on{border:2px solid #F2354E}
+.bubble.off{opacity:0;transform:translateX(30px) scale(.7);pointer-events:none}
+.box{position:absolute;left:12px;right:12px;height:92px;border-radius:10px;background:var(--ov);border:1px solid var(--ovl);color:var(--text);transition:opacity .12s,transform .2s ease-out;transform-origin:92% 130%}
+.box.off{opacity:0;transform:scale(.5);pointer-events:none}
+.box canvas{position:absolute;left:0;right:0;top:-22px;width:100%;height:48px}
+.box .live{position:absolute;left:14px;right:14px;top:31px;height:48px;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;line-height:24px}
+.box .may{color:var(--muted)}
+.box .fix{position:absolute;right:10px;top:34px;height:44px;padding:0 14px;border-radius:10px;background:var(--raised);border:1px solid var(--line);font-weight:600}
+.chip{position:absolute;right:76px;height:52px;border-radius:26px;background:var(--ov);border:1px solid var(--ovl);color:var(--text);display:flex;align-items:center;gap:14px;padding:0 4px 0 18px;font-size:15px;transition:opacity .16s}
+.chip button{height:44px;padding:0 16px;border-radius:22px;background:var(--line);font-weight:600}
+.chip.off{opacity:0;pointer-events:none}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;vertical-align:top;padding:12px 16px 12px 0;border-top:1px solid var(--line)}
+th{font-weight:600}thead th{border:0;color:var(--muted)}td:first-child{color:var(--muted);width:21%}
+.lists{display:grid;grid-template-columns:1fr 1fr;gap:32px}ul{margin:0;padding-left:20px}li{margin:0 0 8px}
+.scroll{overflow-x:auto}.scroll table{min-width:620px}
+.hero{display:grid;grid-template-columns:360px 1fr;gap:48px;margin-top:28px;align-items:start}
+.hero .steps{margin:0 0 18px}.hero .now{min-height:52px;font-size:18px}
+dl{margin:10px 0 0;display:grid;grid-template-columns:auto 1fr;gap:10px 20px}dt{font-weight:600}dd{margin:0;color:var(--muted)}
+.own{position:absolute;left:0;right:0;bottom:0;transition:transform .22s ease-out}.own.off{transform:translateY(100%)}
+.bubble{right:auto;touch-action:none;color:var(--text)}.bubble svg{display:none}.bubble.tick{background:var(--red)}.bubble.tick img{display:none}.bubble.tick svg{display:block}
+.bubble.left.off{transform:translateX(-30px) scale(.7)}.bubble.right.tuck{transform:translateX(30px);opacity:.8}.bubble.left.tuck{transform:translateX(-30px);opacity:.8}
+.bubble.tuck::before{content:"";position:absolute;inset:-4px -4px -4px -22px}.bubble.left.tuck::before{inset:-4px -22px -4px -4px}
+.bubble.away{opacity:.55}.box{transition:opacity .12s,transform .2s ease-out}.box.left{transform-origin:8% 130%}.box.dim{opacity:.55}
+.chip{right:auto;height:52px}.chip.right{right:74px}.chip.left{left:74px}.chip.only{padding:0 4px;gap:0}.chip.note{padding:0 20px}.chip.note button{display:none}
+.drop{position:absolute;left:50%;bottom:26px;transform:translateX(-50%);padding:13px 22px 11px;border-radius:26px;background:var(--ov);border:1px solid var(--ovl);color:var(--text);opacity:0;pointer-events:none;white-space:nowrap}.drop.show{opacity:1}.drop.over{background:var(--red);border-color:var(--rb)}
+figure{margin:0}figcaption{margin-top:12px;color:var(--muted);max-width:340px}figcaption b{color:var(--text)}
+.tiles,.screens{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,310px),1fr));gap:36px 24px;justify-items:center}
+.tiles figure,.screens figure{width:100%;max-width:360px}
+.crop{height:330px;overflow:hidden;border-radius:14px;position:relative;border:1px solid var(--line)}.crop .phone{position:absolute;top:-196px;left:0;width:100%;border:0;border-radius:0}
+.phone.app{width:100%;background:var(--panel);color:var(--text);border-color:var(--line);height:700px}
+.in{position:absolute;inset:0;padding:52px 20px 20px;display:flex;flex-direction:column}.in h4{font-size:32px;line-height:1.15;margin:4px 0 8px}.in h5{font-size:20px;margin:26px 0 4px}.in canvas{width:100%;height:40px;margin:14px 0 8px;flex:none}
+.in ul{margin:4px 0 16px}.in .read{font-size:20px;line-height:1.35;margin:0 0 4px}.in .meta{font-size:14px;margin:0 0 6px}.in em{font-style:normal;color:var(--soft);margin-right:8px}
+.in.home{padding-bottom:60px}.brand{display:flex;gap:10px;align-items:center;margin-bottom:22px;font-size:20px}.brand img{width:36px;height:36px;border-radius:8px}
+.app nav{position:absolute;left:0;right:0;bottom:0;height:60px;display:flex;justify-content:space-around;align-items:center;background:var(--panel);border-top:1px solid var(--line);color:var(--muted)}.app nav b{color:var(--text);font-weight:600}
+.langs{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}.langs span{padding:13px 14px;border-radius:10px;background:var(--raised);border:1px solid var(--line);color:var(--muted);font-size:14px}.langs b{display:block;font-size:20px;color:var(--text)}.langs .pick{background:#4A0A15;border-color:var(--rb);color:#F0B9C0}
+.foot{margin-top:auto;display:grid;gap:10px}.btn{height:52px;border-radius:10px;display:grid;place-items:center;background:var(--raised);border:1px solid var(--line);font-weight:600}.btn.red{background:var(--red);border-color:var(--rb)}
+.set{display:flex;justify-content:space-between;align-items:center;min-height:54px;border-bottom:1px solid var(--line)}.set b{font-weight:600;color:var(--muted)}.sw{width:46px;height:28px;border-radius:14px;background:var(--red);position:relative}.sw::after{content:"";position:absolute;right:3px;top:3px;width:22px;height:22px;border-radius:11px;background:var(--text)}
+.plan{padding-left:26px;max-width:760px}.plan>li{margin:0 0 28px}.plan>li::marker{font-weight:700;font-size:20px;color:var(--soft)}.plan ul{margin:0 0 12px}.plan li li{margin-bottom:4px}.stop{border:1px solid #8A1A2B;background:#4A0A15;color:#F0B9C0;padding:11px 16px 9px;border-radius:10px}
+tbody th{width:28%;padding-right:20px}td:first-child{width:auto}tbody td:nth-child(2){color:var(--muted)}
+@media(max-width:800px){.hero{grid-template-columns:1fr;gap:26px;justify-items:center}dl{grid-template-columns:1fr;gap:2px}dd{margin-bottom:10px}}
+@media(max-width:800px){.pair,.lists{grid-template-columns:1fr}h1{font-size:32px}main{padding:26px 14px 60px}.phone{max-width:100%}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<h1>Rakta’s bubble on Android</h1>
+<p>Tap the message field and the bubble slides in. Hold it and a made-up sentence plays as if you were saying it. Let go to insert.</p>
+
+<div class="hero">
+<div id="main"></div>
+<div>
+<div class="steps" id="steps"></div>
+<p class="now" id="now" aria-live="polite"></p>
+<h3>Try these</h3>
+<dl>
+<dt>Hold, then let go</dt><dd>Speak and insert.</dd>
+<dt>Tap</dt><dd>It keeps listening with your hands free. Tap the tick to insert.</dd>
+<dt>Hold, then slide away</dt><dd>Cancels. Nothing is inserted.</dd>
+<dt>Drag quickly</dt><dd>Moves it. It settles on the nearer side and stays there.</dd>
+<dt>Drag to the bottom</dt><dd>Hides it for 10 minutes.</dd>
+<dt>Leave it alone</dt><dd>After three seconds it tucks into the edge.</dd>
+</dl>
+</div>
+</div>
+
+<h2>Each moment</h2>
+<div class="tiles" id="tiles"></div>
+
+<h2>Setting up, and the app</h2>
+<p class="q">Android asks for two permissions: the microphone and Accessibility. The second needs a clear explanation first, which Google Play also requires.</p>
+<div class="screens">
+<figure><div class="phone app"><div class="in"><p class="q">Step 1 of 3</p><h4>What do you speak?</h4><p class="q">Rakta downloads about 35 MB for it, once.</p><div class="langs"><span class="pick"><b>English</b>English</span><span><b>हिन्दी</b>Hindi</span><span><b>ଓଡ଼ିଆ</b>Odia</span><span><b>मराठी</b>Marathi</span><span><b>বাংলা</b>Bengali</span><span><b>More</b>70 more languages</span></div><div class="foot"><span class="btn red">Continue</span></div></div></div><figcaption>The same first step as on the Mac.</figcaption></figure>
+<figure><div class="phone app"><div class="in"><p class="q">Step 2 of 3</p><h4>Let Rakta hear you</h4><canvas data-v="1"></canvas><p>It listens only while you hold the bubble, or until you tap the tick.</p><p class="q">Your voice is turned into text on this phone. It stays here unless you add your own speech server.</p><div class="foot"><span class="btn red">Allow microphone</span></div></div></div><figcaption>Android’s own question follows.</figcaption></figure>
+<figure><div class="phone app"><div class="in"><p class="q">Step 3 of 3</p><h4>Let Rakta type for you</h4><p>Rakta uses Android’s Accessibility permission to:</p><ul><li>see when you tap a text field, so the bubble can appear</li><li>put your words at the cursor, and take them back with Undo</li></ul><p>It looks at the text beside your cursor to get spaces right. It does not save or send it, and it stays out of password fields.</p><div class="foot"><span class="btn red">Agree and open settings</span><span class="btn">Not now</span></div></div></div><figcaption>Not now still leaves Rakta usable: speak in the app, then copy.</figcaption></figure>
+<figure><div class="phone app"><div class="in home"><div class="brand"><img src="../../design/logo/app-icon-small.svg" alt=""><b>Rakta</b></div><h4>Today</h4><p class="q">312 words</p><canvas data-v="2"></canvas><p class="read">I’ll send all three before lunch, and the keyboard one after that.</p><p class="q meta">WhatsApp, 4:12 pm</p><canvas data-v="3"></canvas><p class="read">Priya, meeting Monday ko shift kar do.</p><p class="q meta">Gmail, 2:40 pm</p><canvas data-v="5"></canvas><p class="read">Book the train for Friday evening.</p><p class="q meta"><em>Not inserted</em> 9:05 am</p></div><nav><b>Home</b><span>Words</span><span>Models</span><span>Settings</span></nav></div><figcaption>Home keeps everything you said, even when an app refused it.</figcaption></figure>
+<figure><div class="phone app"><div class="in"><h4>Bubble</h4><div class="set"><span>Show the bubble</span><i class="sw"></i></div><div class="set"><span>Show words as I speak</span><i class="sw"></i></div><div class="set"><span>Tuck away when idle</span><i class="sw"></i></div><div class="set"><span>Size</span><b>Medium</b></div><div class="set"><span>Hidden for now</span><b>Show again</b></div><h5>Never show in</h5><div class="set"><span>Google Pay</span><b>Remove</b></div><div class="set"><span>My bank</span><b>Remove</b></div><div class="foot"><span class="btn">Choose an app</span></div></div></div><figcaption>A few settings, and apps where it stays away.</figcaption></figure>
+</div>
+
+</main>
+<script>
+const KEYS=['qwertyuiop','asdfghjkl','zxcvbnm'];
+const KEYB=KEYS.map((r,n)=>'<div>'+(n==2?'<i class="w">⇧</i>':'')+[...r].map(c=>`<i>${c}</i>`).join('')+(n==2?'<i class="w">⌫</i>':'')+'</div>').join('')+'<div><i class="w">123</i><i>,</i><i class="s"></i><i>.</i><i class="w">↵</i></div>';
+const SAY="I’ll send all three before lunch, and the keyboard one after that".split(' ');
+const STATES={before:['Before','No text field is in use, so nothing is showing.'],ready:['Tap a field','Your own keyboard opens and the bubble slides in at the side.'],speaking:['Hold and speak','The line opens above the bubble, with your words live under it. Dim words may still change.'],locked:['Hands free','After a tap it keeps listening. The bubble becomes a tick, with Cancel beside it.'],cancel:['Slide away','Let go here and nothing is inserted.'],inserted:['Inserted','Your words are at the cursor. Undo waits for four seconds.'],refused:['App refused','The words are saved in Home, and one button copies them.'],nomic:['Microphone off','It says what is wrong, and one button fixes it.'],password:['Password','The bubble never appears here.'],hidden:['Hidden','Dragged to the bottom. It comes back after 10 minutes, or from Settings.']};
+const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const $=(r,s)=>r.querySelector(s);
+class Line{
+ constructor(c){this.c=c;this.lv=new Array(110).fill(0);this.cells=[];this.open=0;this.level=0;this.due=0}
+ step(dt,on,blocked,voice){
+  this.open+=((on?1:0)-this.open)*(still?1:Math.min(1,dt*14));
+  this.level+=(voice-this.level)*Math.min(1,dt*30);
+  this.acc=(this.acc||0)+dt;while(this.acc>1/60){this.acc-=1/60;this.lv.pop();this.lv.unshift(still?this.level*.6:this.level)}
+  if(still){if(!this.cells.length)for(let i=0;i<14;i++)this.cells.push(this.cell(i/14+.03));return}
+  if(on){this.due+=dt*(1.5+34*this.level*.55);while(this.due>1){this.due--;this.cells.push(this.cell(0))}}
+  const end=blocked?.56:1.02;
+  this.cells.forEach((c,i)=>{c.x+=dt/1.82*c.v;if(blocked&&c.x>end-c.o*.16)c.x=end-c.o*.16;c.a+=c.s*dt});
+  this.cells=this.cells.filter(c=>c.x<1.01).slice(-60)
+ }
+ cell(x){return{x,y:Math.random()*2-1,r:3.6+Math.random()*1.1,a:Math.random()*6,s:Math.random()*10-5,v:.9+Math.random()*.2,o:Math.random()}}
+ draw(blocked,cx){
+  const c=this.c,w=c.clientWidth,h=c.clientHeight,d=devicePixelRatio||1;if(!w)return;
+  if(c.width!=w*d|0){c.width=w*d;c.height=h*d}
+  const g=c.getContext('2d');g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,w,h);
+  const full=w-20,len=40+(full-40)*this.open,x0=(w-len)/2,y=h/2,N=90;
+  const half=t=>{let v=this.lv[Math.min(109,t*109|0)]*this.open;let b=8+Math.min(21,h-30)*v;if(blocked)b=8+17*Math.exp(-(((t-.5)/.06)**2))-(t>.56&&t<.6?6:0);return Math.max(1,b/2*Math.min(1,.45+Math.sqrt(Math.min(t,1-t)*len/9)))};
+  const path=o=>{g.beginPath();for(let i=0;i<=N;i++)g.lineTo(x0-o+(len+2*o)*i/N,y-half(i/N)-o);for(let i=N;i>=0;i--)g.lineTo(x0-o+(len+2*o)*i/N,y+half(i/N)+o);g.closePath()};
+  path(2.4);g.fillStyle='#150D0F';g.fill();path(0);g.fillStyle='#5E0A18';g.fill();
+  g.save();path(0);g.clip();
+  const list=this.open<.1?[.2,.4,.6,.8].map(x=>({x,y:0,r:2.9,a:.3})):this.cells;
+  for(const k of list){const H=half(Math.max(0,Math.min(1,k.x))),thin=H<k.r+1.5;g.save();g.translate(x0+k.x*len,y+(thin?0:k.y*(H-k.r)));g.rotate(thin?0:k.a);g.scale(thin?1.4:1,thin?.55:.68);
+   g.beginPath();g.arc(0,0,k.r,0,7);g.fillStyle='#F2354E';g.fill();g.lineWidth=.8;g.strokeStyle='#FF97A1';g.stroke();g.beginPath();g.arc(0,0,k.r*.45,0,7);g.fillStyle='#A30D25';g.fill();g.restore()}
+  g.restore();path(0);g.lineWidth=1.3;g.strokeStyle='#E3203C';g.stroke()
+ }
+}
+const html=`<div class="top">Priya</div><div class="chat"><p class="msg">Are the new screens ready?</p><p class="msg me">Almost. Give me an hour.</p><button class="field" aria-label="Message"></button></div><div class="own" aria-hidden="true">${KEYB}</div><div class="drop">Hide for 10 minutes</div><div class="box"><canvas></canvas><div class="live"><div></div></div><button class="fix"></button></div><div class="chip"><span></span><button></button></div><button class="bubble" aria-label="Hold to speak"><img src="../../design/logo/app-icon-tiny.svg" alt="" draggable="false"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.500l4.500 4.500L19 7.500"/></svg></button>`;
+class Phone{
+ constructor(host,live){this.live=live;const e=this.el=document.createElement('div');e.className='phone';e.innerHTML=html;host.append(e);this.line=new Line($(e,'canvas'));this.text='';this.last='';this.side='right';this.y=346;this.idle=0;this.set('before');
+  if(!live){e.inert=true;return}
+  const b=$(e,'.bubble');
+  b.onpointerdown=v=>{v.preventDefault();manual();b.setPointerCapture(v.pointerId);if(this.s=='locked'){this.finish();return}if(this.s=='nomic'||this.s=='refused')this.set('ready');this.p={x:v.clientX,y:v.clientY,t:performance.now(),y0:this.y};this.set('speaking')};
+  b.onpointermove=v=>{const p=this.p;if(!p)return;const dx=v.clientX-p.x,dy=v.clientY-p.y,d=Math.hypot(dx,dy);
+   if(!p.drag&&d>12&&performance.now()-p.t<300){p.drag=true;this.set('ready')}
+   if(p.drag){const r=e.getBoundingClientRect();b.style.transition='none';b.style.left=v.clientX-r.left-28+'px';b.style.right='auto';this.y=Math.max(20,Math.min(600,p.y0-dy));b.style.bottom=this.y+'px';this.over=this.y<90;$(e,'.drop').className='drop show'+(this.over?' over':'');p.px=v.clientX-r.left}
+   else{const c=d>90;if(c!=(this.s=='cancel')){this.s=c?'cancel':'speaking';this.show()}}};
+  const up=()=>{const p=this.p;if(!p)return;this.p=null;b.style.transition='';$(e,'.drop').className='drop';
+   if(p.drag){if(this.over){this.over=false;this.y=346;this.set('hidden')}else{this.side=p.px<180?'left':'right';this.y=Math.max(330,Math.min(500,this.y));this.set('ready')}return}
+   if(this.s=='cancel'){this.set('ready');return}
+   if(performance.now()-p.t<350){this.s='locked';this.show()}else this.finish()};
+  b.onpointerup=up;b.onpointercancel=()=>{if(this.p){this.p=null;b.style.transition='';$(e,'.drop').className='drop';this.set('ready')}};
+  b.onkeydown=v=>{if((v.key==' '||v.key=='Enter')&&!v.repeat){v.preventDefault();manual();this.s=='locked'?this.finish():this.set('locked')}if(v.key=='Escape'&&this.s=='locked')this.set('ready')};
+  $(e,'.field').onclick=()=>{if(this.s=='before'||this.s=='hidden'){manual();this.set('ready')}};
+  $(e,'.chip button').onclick=()=>{manual();if(this.s=='inserted'){this.text=this.text.slice(0,this.text.length-this.last.length);this.last=''}this.set('ready')};
+  $(e,'.fix').onclick=()=>{manual();this.set('ready')}
+ }
+ set(s){if(s=='speaking'||s=='locked'){this.t=0;this.n=0;this.line.cells=[]}if(['before','password','nomic','refused','hidden'].includes(s)){this.text='';this.last=''}this.s=s;this.left=s=='inserted'?4:0;this.idle=0;this.show()}
+ finish(){const n=Math.max(1,this.n);this.last=(this.text&&!this.text.endsWith(' ')?' ':'')+SAY.slice(0,n).join(' ')+(n==SAY.length?'.':'');this.text+=this.last;this.set('inserted')}
+ jump(s){if(s=='inserted'){this.text='';this.n=SAY.length;this.finish()}else{this.text='';this.set(s=='cancel'?'speaking':s);if(s=='cancel'){this.s=s;this.n=6;this.t=2.4;this.show()}}}
+ tick(dt){const on=['speaking','locked','cancel'].includes(this.s);let v=0;
+  if(on){this.t+=dt;if(!this.live&&this.t>4.1)this.t=3.1;const k=this.t*2.6,w=Math.min(SAY.length,Math.floor(k));if(k<SAY.length+1)v=Math.max(0,Math.sin((k%1)*Math.PI))*(.45+.5*Math.abs(Math.sin(Math.floor(k)*2.3)));if(w!=this.n&&(this.live||w>this.n)){this.n=w;this.show()}}
+  if(this.live&&this.s=='inserted'&&this.left>0&&(this.left-=dt)<=0)this.show();
+  if(this.live&&(this.s=='ready'||this.s=='inserted'&&this.left<=0)&&!this.p){const a=this.idle;this.idle+=dt;if(a<3&&this.idle>=3)this.show()}
+  const p=this.s=='nomic';this.line.step(dt,on||p||this.s=='refused',p,p?.25:this.s=='cancel'?0:v);this.line.draw(p)}
+ show(){
+  const s=this.s,e=this.el,on=s!='before',talk=['speaking','locked','cancel'].includes(s),err=s=='nomic'||s=='refused',y=this.y,other=this.side=='right'?'left':'right';
+  $(e,'.own').classList.toggle('off',!on);$(e,'.chat').style.bottom=(on?250:16)+'px';
+  const c=on?'<span class="caret"></span>':'';
+  $(e,'.field').innerHTML=s=='password'?'<span class="hint">Password</span>'+c:this.text?this.text+c:c+'<span class="hint">Message</span>';
+  const b=$(e,'.bubble');b.className='bubble '+this.side+(['before','password','hidden'].includes(s)?' off':'')+(talk?' on':'')+(s=='locked'?' tick':'')+(s=='cancel'?' away':'')+(this.idle>=3?' tuck':'');b.style.bottom=y+'px';if(!this.p||!this.p.drag){b.style[this.side]='8px';b.style[other]='auto'}
+  b.setAttribute('aria-label',s=='locked'?'Insert':'Hold to speak');
+  const x=$(e,'.box');x.className='box '+this.side+(talk||err?'':' off')+(s=='cancel'?' dim':'');x.style.bottom=y+68+'px';
+  const f=$(e,'.fix');f.hidden=!err;f.textContent=s=='nomic'?'Open settings':'Copy text';
+  const i=Math.max(0,this.n-2),a=SAY.slice(0,i).join(' '),m=SAY.slice(i,this.n).join(' '),l=$(e,'.live');
+  l.firstChild.innerHTML=s=='nomic'?'Microphone is off':s=='refused'?'Could not insert here.<br>Your words are saved.':this.n&&talk?a+(a?' ':'')+`<span class="may">${m}</span>`:'<span class="may">Listening</span>';
+  l.style.justifyContent=s=='nomic'?'center':this.n>7&&talk?'flex-end':'flex-start';
+  const p=$(e,'.chip'),q=p.lastChild,done=s=='inserted'&&this.left>0;p.className='chip '+this.side+(s=='locked'||s=='cancel'||done?'':' off')+(s=='locked'?' only':'')+(s=='cancel'?' note':'');p.style.bottom=y+2+'px';
+  if(s=='locked'){p.firstChild.textContent='';q.textContent='Cancel'}else if(s=='cancel')p.firstChild.textContent='Let go to cancel';else if(done){const w=this.last.trim().split(' ').length;p.firstChild.textContent=w+(w==1?' word added':' words added');q.textContent='Undo'}
+  if(this.live){document.getElementById('now').textContent=STATES[s][1];document.querySelectorAll('#steps [data-s]').forEach(k=>k.setAttribute('aria-pressed',k.dataset.s==s))}
+ }
+}
+let timer=[];function manual(){timer.forEach(clearTimeout);timer=[]}
+const bar=document.getElementById('steps');bar.innerHTML='<button class="play">Play</button>'+Object.entries(STATES).map(([k,v])=>`<button data-s="${k}" aria-pressed="false">${v[0]}</button>`).join('');
+const hero=new Phone(document.getElementById('main'),true),phones=[hero];
+function play(){manual();hero.jump('before');[[()=>hero.set('ready'),1000],[()=>hero.set('speaking'),2300],[()=>hero.finish(),7800]].forEach(([f,t])=>timer.push(setTimeout(f,t)))}
+bar.onclick=v=>{const b=v.target.closest('button');if(!b)return;manual();b.dataset.s?hero.jump(b.dataset.s):play()};
+for(const k of ['speaking','locked','cancel','inserted','refused','nomic']){const f=document.createElement('figure');f.innerHTML=`<div class="crop"></div><figcaption><b>${STATES[k][0]}</b><br>${STATES[k][1]}</figcaption>`;document.getElementById('tiles').append(f);const p=new Phone(f.firstChild,false);p.jump(k);phones.push(p)}
+function calm(){document.querySelectorAll('.app canvas').forEach(c=>{const l=new Line(c),s=+c.dataset.v;l.open=1;l.lv=l.lv.map((_,i)=>Math.max(0,Math.sin(i*.19*s+s))**3*(.4+.5*Math.abs(Math.sin(i*.07*s))));for(let i=0;i<15;i++)l.cells.push(l.cell(i/15+.035));l.draw(false)})}
+calm();addEventListener('resize',calm);
+let was=performance.now();(function f(n){const dt=Math.min(.05,Math.max(0,(n-was)/1000));was=n;phones.forEach(p=>p.tick(dt));requestAnimationFrame(f)})(was);
+const h=location.hash.slice(1);STATES[h]?hero.jump(h):play();
+</script>
+</body>
+</html>
